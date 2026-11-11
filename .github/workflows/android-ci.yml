@@ -62,6 +62,22 @@ jobs:
             git push origin HEAD:main
           fi
 
+      - name: Verify Supabase publishable key is configured
+        env:
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${SUPABASE_PUBLISHABLE_KEY}" ]]; then
+            echo "::error::GitHub Actions secret SUPABASE_PUBLISHABLE_KEY is missing. Add the Supabase publishable key in repository Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          if [[ "${SUPABASE_PUBLISHABLE_KEY}" != sb_publishable_* ]]; then
+            echo "::error::SUPABASE_PUBLISHABLE_KEY must be the Supabase publishable key (sb_publishable_...), not a service_role/secret key."
+            exit 1
+          fi
+          echo "Supabase publishable key is configured (value hidden)."
+
       - name: Build and test Android app
         working-directory: android
         env:
