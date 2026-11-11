@@ -1,0 +1,1 @@
+安全提醒：原始上传 ZIP 内包含已填写的 backend/.env、本机 android/local.properties 和一份 backups/*.sql 数据库导出。本次交付已全部排除这些文件。若原 .env 中的 DJANGO_SECRET_KEY / DB_PASSWORD 是真实且仍在使用的凭据，并且原 ZIP 曾分享给不受信任的人，请轮换这些凭据；如果数据库导出含真实住户资料，应按敏感资料保管并避免继续传播。

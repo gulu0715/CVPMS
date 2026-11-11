@@ -1,0 +1,30 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+**/local.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+
+# Android / Gradle outputs
+.gradle/
+**/.gradle/
+**/build/
+.idea/
+**/.idea/
+*.iml
+
+# Python generated files and environments
+**/.venv/
+**/__pycache__/
+*.py[cod]
+
+# Local database exports and logs
+**/backups/*.sql
+/backups/*.sql
+*.sqlite3
+*.log
+.DS_Store
+Thumbs.db

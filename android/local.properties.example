@@ -1,0 +1,7 @@
+# Keep this file as a reference only. Android Studio creates android/local.properties
+# with your own sdk.dir. Add the two Supabase values below to that real local.properties.
+# Never commit or share local.properties.
+#
+# sdk.dir=C:\Users\YOUR_WINDOWS_USER\AppData\Local\Android\Sdk
+supabase.url=https://kungburtizbyaxiifkck.supabase.co
+supabase.publishableKey=sb_publishable_REPLACE_WITH_YOUR_PROJECT_KEY

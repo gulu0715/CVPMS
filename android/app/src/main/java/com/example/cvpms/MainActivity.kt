@@ -1,0 +1,1052 @@
+package com.example.cvpms
+
+import android.graphics.Bitmap
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
+import com.example.cvpms.core.auth.SecureSessionStore
+import com.example.cvpms.core.network.CvpmsApiClient
+import com.example.cvpms.core.network.jsonObject
+import com.example.cvpms.ui.CvpmsTheme
+import com.google.gson.JsonArray
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import kotlinx.coroutines.launch
+import retrofit2.HttpException
+import java.io.IOException
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val sessionStore = SecureSessionStore(applicationContext)
+        val api = CvpmsApiClient(sessionStore)
+        setContent { CvpmsTheme { CvpmsRoot(api, sessionStore) } }
+    }
+}
+
+private data class NavItem(val route: String, val title: String, val subtitle: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+private data class FieldSpec(val key: String, val label: String, val initial: String = "", val secret: Boolean = false)
+
+@Composable
+private fun CvpmsRoot(api: CvpmsApiClient, store: SecureSessionStore) {
+    var currentUser by remember { mutableStateOf<JsonObject?>(null) }
+    var checkingSession by remember { mutableStateOf(true) }
+    var globalMessage by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        val existing = store.accessToken()
+        if (!existing.isNullOrBlank()) {
+            try {
+                val response = api.get("auth/me/")
+                if (isSuccess(response)) currentUser = response.getAsJsonObject("data")
+                else globalMessage = responseMessage(response)
+            } catch (e: Exception) {
+                // A transient network error must not erase a still-valid encrypted session.
+                // Expired / invalid refresh tokens are cleared inside CvpmsApiClient.
+                globalMessage = friendlyError(e)
+            }
+        }
+        checkingSession = false
+    }
+
+    if (checkingSession) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        }
+    } else if (currentUser == null) {
+        AuthScreen(api = api, store = store, onSignedIn = { currentUser = it }, externalMessage = globalMessage, onMessage = { globalMessage = it })
+    } else {
+        CvpmsShell(api, store, currentUser!!, onLogout = {
+            scope.launch {
+                try { api.post("auth/logout/", jsonObject("refresh" to (store.refreshToken() ?: ""))) } catch (_: Exception) { }
+                store.clear()
+                currentUser = null
+            }
+        })
+    }
+}
+
+@Composable
+private fun AuthScreen(
+    api: CvpmsApiClient,
+    store: SecureSessionStore,
+    onSignedIn: (JsonObject) -> Unit,
+    externalMessage: String,
+    onMessage: (String) -> Unit,
+) {
+    var registerMode by remember { mutableStateOf(false) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf(externalMessage) }
+    val scope = rememberCoroutineScope()
+
+    Column(
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text("CVPMS", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(6.dp))
+        Text("Community Visitor & Parcel Management", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(28.dp))
+        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(if (registerMode) "Resident registration" else "Welcome back", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                Text(if (registerMode) "Submit your details for administrator approval." else "Sign in to continue to your community workspace.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (registerMode) {
+                    OutlinedTextField(name, { name = it }, label = { Text("Full name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(phone, { phone = it }, label = { Text("Phone (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                }
+                OutlinedTextField(email, { email = it }, label = { Text("Email") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(password, { password = it }, label = { Text("Password") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                Button(
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            message = ""
+                            try {
+                                if (registerMode) {
+                                    val response = api.post("auth/register/", jsonObject("email" to email, "password" to password, "display_name" to name, "phone" to phone))
+                                    if (isSuccess(response)) {
+                                        message = "Registration submitted. Wait for an administrator to approve your account."
+                                        registerMode = false
+                                    } else message = responseMessage(response)
+                                } else {
+                                    val response = api.post("auth/login/", jsonObject("email" to email, "password" to password))
+                                    if (isSuccess(response)) {
+                                        val data = response.getAsJsonObject("data")
+                                        store.save(data.get("access").asString, data.get("refresh").asString)
+                                        val me = api.get("auth/me/")
+                                        if (isSuccess(me)) onSignedIn(me.getAsJsonObject("data")) else {
+                                            store.clear(); message = responseMessage(me)
+                                        }
+                                    } else message = responseMessage(response)
+                                }
+                            } catch (e: Exception) { message = friendlyError(e) }
+                            busy = false
+                        }
+                    }
+                ) {
+                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    else Text(if (registerMode) "Submit registration" else "Sign in")
+                }
+                TextButton(onClick = { registerMode = !registerMode; message = "" }) {
+                    Text(if (registerMode) "Already registered? Sign in" else "New resident? Register here")
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("For residents, security guards and administrators", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CvpmsShell(api: CvpmsApiClient, store: SecureSessionStore, user: JsonObject, onLogout: () -> Unit) {
+    val role = user.get("role")?.asString ?: "RESIDENT"
+    val displayName = user.get("display_name")?.asString ?: "CVPMS User"
+    val items = navigationFor(role)
+    val initialRoute = if (user.get("can_accept_household_invitation")?.asBoolean == true) "household" else "dashboard"
+    var selected by remember(role, initialRoute) { mutableStateOf(initialRoute) }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val drawerScope = rememberCoroutineScope()
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = true,
+        drawerContent = {
+            ModalDrawerSheet(modifier = Modifier.widthIn(max = 320.dp)) {
+                Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                    Text("CVPMS", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text(displayName, style = MaterialTheme.typography.titleMedium)
+                    Text(roleLabel(role), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                }
+                HorizontalDivider()
+                items.forEach { item ->
+                    NavigationDrawerItem(
+                        label = { Text(item.title) },
+                        selected = selected == item.route,
+                        onClick = { selected = item.route; drawerScope.launch { drawerState.close() } },
+                        icon = { Icon(item.icon, contentDescription = null) },
+                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                NavigationDrawerItem(
+                    label = { Text("Sign out") }, selected = false, onClick = onLogout,
+                    icon = { Icon(Icons.Outlined.Logout, contentDescription = null) },
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                )
+            }
+        }
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Column { Text(items.firstOrNull { it.route == selected }?.title ?: "Dashboard", fontWeight = FontWeight.SemiBold); Text("Community Visitor & Parcel Management", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+                    navigationIcon = { IconButton(onClick = { drawerScope.launch { drawerState.open() } }) { Icon(Icons.Outlined.Menu, contentDescription = "Open menu") } },
+                    actions = { Text(roleLabel(role), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(end = 16.dp)) },
+                )
+            },
+            containerColor = MaterialTheme.colorScheme.background
+        ) { padding ->
+            FeatureScreen(
+                api = api,
+                route = selected,
+                role = role,
+                displayName = displayName,
+                modifier = Modifier.padding(padding).fillMaxSize(),
+            )
+        }
+    }
+}
+
+private fun navigationFor(role: String): List<NavItem> = when (role) {
+    "ADMIN" -> listOf(
+        NavItem("dashboard", "Dashboard", "Overview", Icons.Outlined.Dashboard),
+        NavItem("accounts", "User Account Management", "Accounts and approvals", Icons.Outlined.PeopleAlt),
+        NavItem("units", "Resident & Unit Management", "Residential units", Icons.Outlined.HomeWork),
+        NavItem("residents", "Residents", "Resident approvals and unit links", Icons.Outlined.PeopleAlt),
+        NavItem("visitors", "Visitor Record Management", "Check-in and check-out", Icons.Outlined.Badge),
+        NavItem("preapprovals", "Visitor Pre-Approval", "Visitor passes", Icons.Outlined.QrCode2),
+        NavItem("parcels", "Parcel Receiving Management", "Received parcels", Icons.Outlined.Inventory2),
+        NavItem("collections", "Parcel Collection Management", "Verified collections", Icons.Outlined.Verified),
+        NavItem("notifications", "In-App Notifications", "Parcel notifications", Icons.Outlined.Notifications),
+        NavItem("profile", "Profile", "Account settings", Icons.Outlined.AccountCircle),
+    )
+    "GUARD" -> listOf(
+        NavItem("dashboard", "Dashboard", "Gate operations", Icons.Outlined.Dashboard),
+        NavItem("units", "Residential Units", "Find the destination unit ID", Icons.Outlined.HomeWork),
+        NavItem("visitors", "Visitor Record Management", "Walk-in and visitor history", Icons.Outlined.Badge),
+        NavItem("qrvalidate", "Visitor QR Validation", "Scan one-time pass", Icons.Outlined.QrCodeScanner),
+        NavItem("parcels", "Parcel Receiving Management", "Receive parcel", Icons.Outlined.Inventory2),
+        NavItem("collections", "Parcel Collection Management", "Verify collection code", Icons.Outlined.Verified),
+        NavItem("profile", "Profile", "Account settings", Icons.Outlined.AccountCircle),
+    )
+    else -> listOf(
+        NavItem("dashboard", "Home", "Your community", Icons.Outlined.Dashboard),
+        NavItem("units", "My Unit", "Your residential unit", Icons.Outlined.HomeWork),
+        NavItem("household", "Household Members", "Shared unit access and invitations", Icons.Outlined.PeopleAlt),
+        NavItem("preapprovals", "Visitor Pre-Approval", "Invite your visitors", Icons.Outlined.QrCode2),
+        NavItem("visitors", "Visitor Record Management", "My visitor history", Icons.Outlined.Badge),
+        NavItem("parcels", "Parcel Receiving Management", "My parcels", Icons.Outlined.Inventory2),
+        NavItem("collections", "Parcel Collection Management", "My collection history", Icons.Outlined.Verified),
+        NavItem("profile", "Profile", "Account settings", Icons.Outlined.AccountCircle),
+    )
+}
+
+private fun roleLabel(role: String) = when (role) {
+    "ADMIN" -> "ADMINISTRATOR"
+    "GUARD" -> "SECURITY GUARD"
+    else -> "RESIDENT"
+}
+
+@Composable
+private fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, displayName: String, modifier: Modifier = Modifier) {
+    var response by remember(route) { mutableStateOf<JsonObject?>(null) }
+    var loading by remember(route) { mutableStateOf(true) }
+    var message by remember(route) { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var refreshKey by remember { mutableIntStateOf(0) }
+    var showForm by remember { mutableStateOf(false) }
+    var formSpec by remember { mutableStateOf<List<FieldSpec>>(emptyList()) }
+    var formTitle by remember { mutableStateOf("") }
+    var formEndpoint by remember { mutableStateOf("") }
+    var qrPayload by remember { mutableStateOf("") }
+    var secretValue by remember { mutableStateOf("") }
+    var secretTitle by remember { mutableStateOf("One-time code") }
+    var secretDescription by remember { mutableStateOf("") }
+    var actionItem by remember { mutableStateOf<JsonObject?>(null) }
+    var actionMode by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
+    val endpoint = when (route) {
+        "dashboard" -> "dashboard/summary/"
+        "accounts" -> "admin/accounts/"
+        "units" -> "units/"
+        "residents" -> "residents/"
+        "household" -> "household/overview/"
+        "visitors" -> "visitors/"
+        "preapprovals" -> "visitor-pre-approvals/"
+        "parcels" -> "parcels/"
+        "collections" -> "parcel-collections/"
+        "notifications" -> "admin/notifications/"
+        "profile" -> "auth/me/"
+        "qrvalidate" -> "visitors/"
+        else -> "dashboard/summary/"
+    }
+
+    fun reload() { refreshKey += 1 }
+    suspend fun submit(path: String, payload: JsonObject, onDone: (JsonObject) -> Unit = {}) {
+        busy = true
+        message = ""
+        try {
+            val res = api.post(path, payload)
+            if (isSuccess(res)) {
+                message = responseMessage(res)
+                onDone(res.getAsJsonObject("data") ?: JsonObject())
+                reload()
+            } else message = responseMessage(res)
+        } catch (e: Exception) { message = friendlyError(e) }
+        busy = false
+    }
+    suspend fun submitPatch(path: String, payload: JsonObject) {
+        busy = true
+        message = ""
+        try {
+            val res = api.patch(path, payload)
+            message = responseMessage(res)
+            if (isSuccess(res)) reload()
+        } catch (e: Exception) { message = friendlyError(e) }
+        busy = false
+    }
+
+    LaunchedEffect(route, refreshKey) {
+        loading = true
+        message = ""
+        response = try {
+            api.get(endpoint)
+        } catch (e: Exception) {
+            message = friendlyError(e)
+            null
+        }
+        loading = false
+    }
+
+    val createAction: (() -> Unit)? = when (route) {
+        "accounts" -> null
+        "units" -> if (role == "ADMIN") ({ formTitle = "Create residential unit"; formEndpoint = "units/"; formSpec = listOf(FieldSpec("block", "Block / Building"), FieldSpec("unit_number", "Unit number")); showForm = true }) else null
+        "household" -> if (role == "RESIDENT" && response?.getAsJsonObject("data")?.get("can_manage_members")?.asBoolean == true) ({
+            val units = response?.getAsJsonObject("data")?.getAsJsonArray("units")
+            val firstUnitId = units?.firstOrNull()?.asJsonObject?.get("id")?.asString.orEmpty()
+            formTitle = "Invite household member"
+            formEndpoint = "household-invitations/"
+            formSpec = listOf(FieldSpec("unit_id", "Unit ID", firstUnitId), FieldSpec("invitee_email", "Invitee email"))
+            showForm = true
+        }) else null
+        "visitors" -> if (role == "GUARD") ({ formTitle = "Register walk-in visitor"; formEndpoint = "visitors/"; formSpec = listOf(FieldSpec("unit_id", "Target unit ID"), FieldSpec("visitor_name", "Visitor name"), FieldSpec("visitor_phone", "Phone (optional)"), FieldSpec("vehicle_plate", "Vehicle plate (optional)"), FieldSpec("purpose", "Purpose")); showForm = true }) else null
+        "preapprovals" -> if (role == "RESIDENT") ({
+            val expected = OffsetDateTime.now().plusMinutes(30).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+            val expiry = OffsetDateTime.now().plusHours(4).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+            formTitle = "Create visitor pass"; formEndpoint = "visitor-pre-approvals/";
+            formSpec = listOf(FieldSpec("unit_id", "Your unit ID"), FieldSpec("visitor_name", "Visitor name"), FieldSpec("visitor_phone", "Phone (optional)"), FieldSpec("vehicle_plate", "Vehicle plate (optional)"), FieldSpec("purpose", "Purpose"), FieldSpec("expected_at", "Expected time (ISO 8601)", expected), FieldSpec("expires_at", "Pass expiry (ISO 8601)", expiry)); showForm = true
+        }) else null
+        "parcels" -> if (role == "GUARD") ({ formTitle = "Receive new parcel"; formEndpoint = "parcels/"; formSpec = listOf(FieldSpec("unit_id", "Target unit ID"), FieldSpec("recipient_name", "Resident / recipient name"), FieldSpec("courier_company", "Courier company"), FieldSpec("tracking_number", "Tracking number (optional)"), FieldSpec("description", "Description (optional)"), FieldSpec("condition_notes", "Condition / notes (optional)")); showForm = true }) else null
+        else -> null
+    }
+
+    Column(modifier.background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 14.dp)) {
+        when (route) {
+            "dashboard" -> DashboardContent(response, role, displayName, loading, message, onRetry = { reload() })
+            "qrvalidate" -> QrValidationContent(api, message = message, onMessage = { message = it }, onRefresh = { reload() })
+            "profile" -> ProfileContent(response, loading, message, onEditProfile = { actionMode = "edit_profile"; actionItem = JsonObject() }, onChangePassword = { actionMode = "change_password"; actionItem = JsonObject() })
+            "household" -> HouseholdContent(
+                response = response,
+                loading = loading,
+                message = message,
+                canManageMembers = response?.getAsJsonObject("data")?.get("can_manage_members")?.asBoolean == true,
+                canAcceptInvitation = response?.getAsJsonObject("data")?.get("can_accept_household_invitation")?.asBoolean == true,
+                onAccept = {
+                    formTitle = "Accept household invitation"
+                    formEndpoint = "household-invitations/accept/"
+                    formSpec = listOf(FieldSpec("token", "One-time invitation token"))
+                    showForm = true
+                },
+                onRevokeInvitation = { item -> actionItem = item; actionMode = "revoke_invitation" },
+                onRevokeMember = { item -> actionItem = item; actionMode = "revoke_member" },
+                onRetry = { reload() },
+            )
+            else -> {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text(routeTitle(route), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        Text(routeSubtitle(route, role), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    createAction?.let {
+                        FilledTonalButton(onClick = it) { Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(4.dp)); Text("Add") }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                if (message.isNotBlank()) MessageStrip(message)
+                when {
+                    loading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    response == null -> EmptyState("Unable to load records", message.ifBlank { "Check your Supabase connection and try again." }, onRetry = { reload() })
+                    else -> {
+                        val data = response?.get("data")
+                        val rows = data?.takeIf { it.isJsonArray }?.asJsonArray ?: JsonArray()
+                        if (route == "profile") ProfileContent(response, false, message, onEditProfile = { actionMode = "edit_profile"; actionItem = JsonObject() }, onChangePassword = { actionMode = "change_password"; actionItem = JsonObject() })
+                        else if (rows.size() == 0) EmptyState("No records yet", emptyDescription(route), onRetry = { reload() })
+                        else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+                            items(rows.toList()) { element ->
+                                if (element.isJsonObject) {
+                                    val item = element.asJsonObject
+                                    DataRecordCard(
+                                        item = item,
+                                        route = route,
+                                        role = role,
+                                        onAction = { mode -> actionItem = item; actionMode = mode },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (route == "accounts" && role == "ADMIN") {
+                    Text("Users register from the sign-in screen as Residents. Approve a new primary Resident with a unit, approve a Guard without a unit, or approve an existing invited household member.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (route == "parcels" && role == "GUARD") {
+                    Text("The OTP is shown once after parcel registration. Give it securely to the resident; automatic email/SMS delivery is not configured yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                        if (route == "notifications") {
+                    Text("These are in-app parcel notifications. Email, SMS and push delivery are not enabled in this version.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+
+    if (showForm) {
+        CvpmsFormDialog(title = formTitle, fields = formSpec, busy = busy, onDismiss = { showForm = false }, onSubmit = { payload ->
+            scope.launch {
+                submit(formEndpoint, payload) { data ->
+                    if (formEndpoint == "visitor-pre-approvals/" && data.has("pass_payload")) {
+                        qrPayload = data.get("pass_payload").asString
+                    }
+                    if (formEndpoint == "household-invitations/" && data.has("invitation_token")) {
+                        secretTitle = "Household invitation created"
+                        secretDescription = "Share this one-time token with the invited person. It is stored as a hash and will not be shown again."
+                        secretValue = data.get("invitation_token").asString
+                    }
+                    if (formEndpoint == "parcels/" && data.has("collection_otp")) {
+                        secretTitle = "Parcel collection OTP"
+                        secretDescription = "Pass this one-time code securely to the resident. The database stores only its hash; it cannot be retrieved later."
+                        secretValue = data.get("collection_otp").asString
+                    }
+                }
+                showForm = false
+            }
+        })
+    }
+
+    if (actionItem != null && actionMode.isNotBlank()) {
+        when (actionMode) {
+            "approve" -> ConfirmInputDialog("Approve Resident", "Enter the target unit ID. The resident becomes the unit's primary resident.", "Unit ID", { actionItem = null; actionMode = "" }) { value ->
+                scope.launch { submit("admin/accounts/${actionItem!!.get("id").asString}/approval/", jsonObject("unit_id" to value)); actionItem = null; actionMode = "" }
+            }
+            "approve_guard" -> ConfirmActionDialog("Approve as Guard?", "This account will receive active Guard permissions and will not be assigned to a residential unit.", { actionItem = null; actionMode = "" }) {
+                scope.launch { submit("admin/accounts/${actionItem!!.get("id").asString}/approval/", jsonObject("action" to "approve_guard")); actionItem = null; actionMode = "" }
+            }
+            "approve_member" -> ConfirmActionDialog("Approve existing household member?", "This only works after the Resident has accepted a valid household invitation and has an active membership in an active unit.", { actionItem = null; actionMode = "" }) {
+                scope.launch { submit("admin/accounts/${actionItem!!.get("id").asString}/approval/", jsonObject("action" to "approve_member")); actionItem = null; actionMode = "" }
+            }
+            "deactivate" -> ConfirmActionDialog("Deactivate this account?", "This user will no longer be able to access protected API functions.", { actionItem = null; actionMode = "" }) {
+                scope.launch { submit("admin/accounts/${actionItem!!.get("id").asString}/status/", jsonObject("action" to "deactivate", "role" to (actionItem!!.get("role")?.asString ?: "RESIDENT"))); actionItem = null; actionMode = "" }
+            }
+            "activate" -> ConfirmActionDialog("Reactivate this account?", "The account will regain access according to its assigned role.", { actionItem = null; actionMode = "" }) {
+                scope.launch { submit("admin/accounts/${actionItem!!.get("id").asString}/status/", jsonObject("action" to "activate", "role" to (actionItem!!.get("role")?.asString ?: "RESIDENT"))); actionItem = null; actionMode = "" }
+            }
+            "unit_deactivate", "unit_activate" -> {
+                val targetStatus = if (actionMode == "unit_deactivate") "INACTIVE" else "ACTIVE"
+                ConfirmActionDialog(if (targetStatus == "INACTIVE") "Deactivate this unit?" else "Activate this unit?", "This changes whether new visitor passes and parcel receiving can use this unit.", { actionItem = null; actionMode = "" }) {
+                    scope.launch {
+                        submitPatch("units/${actionItem!!.get("id").asString}/", JsonObject().apply {
+                            addProperty("status", targetStatus)
+                            addProperty("block", actionItem!!.get("block")?.asString.orEmpty())
+                            addProperty("unit_number", actionItem!!.get("unit_number")?.asString.orEmpty())
+                            addProperty("floor_label", actionItem!!.get("floor_label")?.asString.orEmpty())
+                        })
+                        actionItem = null; actionMode = ""
+                    }
+                }
+            }
+            "revoke_invitation" -> ConfirmActionDialog("Revoke this invitation?", "The one-time invitation can no longer be accepted.", { actionItem = null; actionMode = "" }) {
+                scope.launch { submit("household-invitations/${actionItem!!.get("id").asString}/revoke/", JsonObject()); actionItem = null; actionMode = "" }
+            }
+            "revoke_member" -> ConfirmActionDialog("Remove household access?", "This member will lose access to the shared unit.", { actionItem = null; actionMode = "" }) {
+                scope.launch { submit("units/${actionItem!!.get("unit_id").asString}/members/${actionItem!!.get("id").asString}/revoke/", JsonObject()); actionItem = null; actionMode = "" }
+            }
+            "reject" -> ConfirmActionDialog("Reject resident registration?", "The account will remain unable to access resident features.", { actionItem = null; actionMode = "" }) {
+                scope.launch { submit("admin/accounts/${actionItem!!.get("id").asString}/approval/", jsonObject("action" to "reject")); actionItem = null; actionMode = "" }
+            }
+            "checkout" -> ConfirmActionDialog("Check visitor out?", "This records the visitor's departure time.", { actionItem = null; actionMode = "" }) {
+                scope.launch { submit("visitors/${actionItem!!.get("id").asString}/check-out/", JsonObject()); actionItem = null; actionMode = "" }
+            }
+            "cancel_pass" -> ConfirmActionDialog("Cancel visitor pass?", "A cancelled QR pass can no longer be used.", { actionItem = null; actionMode = "" }) {
+                scope.launch { submit("visitor-pre-approvals/${actionItem!!.get("id").asString}/cancel/", JsonObject()); actionItem = null; actionMode = "" }
+            }
+            "verify_collection" -> VerifyCollectionDialog(busy = busy, onDismiss = { actionItem = null; actionMode = "" }) { code ->
+                scope.launch { submit("parcels/${actionItem!!.get("id").asString}/verify-collection/", jsonObject("code" to code)); actionItem = null; actionMode = "" }
+            }
+            "change_password" -> ChangePasswordDialog(busy = busy, onDismiss = { actionItem = null; actionMode = "" }) { old, new ->
+                scope.launch { submit("auth/change-password/", jsonObject("old_password" to old, "new_password" to new)); actionItem = null; actionMode = "" }
+            }
+            "edit_profile" -> EditProfileDialog(
+                initialName = userField(response, "display_name"),
+                initialPhone = userField(response, "phone"),
+                busy = busy,
+                onDismiss = { actionItem = null; actionMode = "" },
+                onConfirm = { name, phone ->
+                    scope.launch {
+                        submitPatch("auth/me/", jsonObject("display_name" to name, "phone" to phone))
+                        actionItem = null; actionMode = ""
+                    }
+                }
+            )
+        }
+    }
+
+    if (qrPayload.isNotBlank()) {
+        QrPassDialog(qrPayload = qrPayload, onDismiss = { qrPayload = "" })
+    }
+    if (secretValue.isNotBlank()) {
+        OneTimeSecretDialog(
+            title = secretTitle,
+            description = secretDescription,
+            value = secretValue,
+            onDismiss = { secretValue = "" },
+        )
+    }
+}
+
+@Composable
+private fun DashboardContent(data: JsonObject?, role: String, name: String, loading: Boolean, message: String, onRetry: () -> Unit) {
+    if (loading) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column {
+            Text("Hello, $name", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Text(when (role) { "ADMIN" -> "Here's the community overview."; "GUARD" -> "Your gate operations at a glance."; else -> "Your home and community updates." }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (!message.isNullOrBlank()) MessageStrip(message)
+        val values = data?.getAsJsonObject("data")
+        if (values == null || values.entrySet().isEmpty()) {
+            EmptyState("No dashboard data", "Sign in again or check that your account is active.", onRetry)
+        } else {
+            val entries = values.entrySet().toList()
+            entries.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { entry ->
+                        SummaryTile(title = readable(entry.key), value = entry.value.asStringOrValue(), modifier = Modifier.weight(1f))
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(14.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Quick guide", fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                Text(when (role) {
+                    "ADMIN" -> "Review new resident accounts, maintain units and monitor visitor, parcel and notification activity."
+                    "GUARD" -> "Use Visitor QR Validation for pre-approved guests. Register walk-ins and record parcel collection only after OTP verification."
+                    else -> "Create a visitor pass before your guest arrives. Check your unit's parcel list for collection updates and invite household members where permitted."
+                }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryTile(title: String, value: String, modifier: Modifier = Modifier) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp)) {
+            Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(4.dp))
+            Text(title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun DataRecordCard(item: JsonObject, route: String, role: String, onAction: (String) -> Unit) {
+    val title = when (route) {
+        "accounts" -> item.get("display_name")?.asString ?: item.get("email")?.asString ?: "Account"
+        "units" -> item.get("unit_code")?.asString ?: "Unit ${item.get("id")?.asString ?: ""}"
+        "residents" -> item.get("display_name")?.asString ?: item.get("email")?.asString ?: "Resident"
+        "household" -> item.get("invitee_email")?.asString ?: "Invitation"
+        "visitors" -> item.get("visitor_name")?.asString ?: "Visitor"
+        "preapprovals" -> item.get("visitor_name")?.asString ?: "Visitor pass"
+        "parcels" -> item.get("courier_company")?.asString ?: "Parcel"
+        "collections" -> item.get("recipient_name")?.asString ?: "Collection"
+        "notifications" -> item.get("title")?.asString ?: "Parcel notification"
+        else -> item.get("display_name")?.asString ?: "Record"
+    }
+    val keys = when (route) {
+        "accounts" -> listOf("id", "email", "role", "status")
+        "units" -> listOf("id", "block", "unit_number", "status", "member_count")
+        "residents" -> listOf("id", "email", "phone", "status", "units")
+        "household" -> listOf("unit_code", "invitee_email", "status", "expires_at", "accepted_at")
+        "visitors" -> listOf("unit_code", "vehicle_plate", "purpose", "status", "checked_in_at", "checked_out_at")
+        "preapprovals" -> listOf("unit_code", "visitor_phone", "purpose", "status", "expected_at", "expires_at")
+        "parcels" -> listOf("unit_code", "tracking_number", "description", "status", "notification_status", "received_at")
+        "collections" -> listOf("parcel_id", "unit_code", "guard_name", "collected_at")
+        "notifications" -> listOf("parcel_id", "message", "status", "created_at")
+        else -> item.keySet().toList().take(5)
+    }
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                val statusValue = item.get("status")?.asString ?: item.get("notification_status")?.asString
+                if (!statusValue.isNullOrBlank()) StatusLabel(statusValue)
+            }
+            keys.forEach { key ->
+                val element = item.get(key) ?: return@forEach
+                if (element.isJsonNull) return@forEach
+                if (key == "status") return@forEach
+                Row(Modifier.fillMaxWidth()) {
+                    Text(readable(key), modifier = Modifier.weight(0.42f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(element.asStringOrValue(), modifier = Modifier.weight(0.58f), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            val state = item.get("status")?.asString ?: ""
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                if (route == "accounts" && role == "ADMIN" && state == "PENDING_APPROVAL") {
+                    TextButton(onClick = { onAction("approve") }) { Text("Approve Resident") }
+                    TextButton(onClick = { onAction("approve_guard") }) { Text("Approve Guard") }
+                    TextButton(onClick = { onAction("approve_member") }) { Text("Approve Member") }
+                    TextButton(onClick = { onAction("reject") }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Reject") }
+                }
+                if (route == "accounts" && role == "ADMIN" && state == "ACTIVE") {
+                    TextButton(onClick = { onAction("deactivate") }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Deactivate") }
+                }
+                if (route == "accounts" && role == "ADMIN" && state == "SUSPENDED") {
+                    TextButton(onClick = { onAction("activate") }) { Text("Reactivate") }
+                }
+                if (route == "units" && role == "ADMIN" && state == "ACTIVE") {
+                    TextButton(onClick = { onAction("unit_deactivate") }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Deactivate unit") }
+                }
+                if (route == "units" && role == "ADMIN" && state == "INACTIVE") {
+                    TextButton(onClick = { onAction("unit_activate") }) { Text("Activate unit") }
+                }
+                if (route == "visitors" && role == "GUARD" && state == "CHECKED_IN") TextButton(onClick = { onAction("checkout") }) { Text("Check out") }
+                if (route == "preapprovals" && role == "RESIDENT" && state == "ACTIVE") TextButton(onClick = { onAction("cancel_pass") }) { Text("Cancel pass") }
+                if (route == "parcels" && role == "GUARD" && state == "AWAITING_COLLECTION") {
+                    TextButton(onClick = { onAction("verify_collection") }) { Text("Verify OTP") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusLabel(value: String) {
+    val normalized = value.uppercase()
+    val bg = when {
+        normalized in setOf("ACTIVE", "COLLECTED", "CHECKED_OUT", "SENT", "USED", "ACCEPTED") -> MaterialTheme.colorScheme.secondaryContainer
+        normalized.contains("PENDING") || normalized == "AWAITING_COLLECTION" || normalized == "CONSOLE" -> MaterialTheme.colorScheme.tertiaryContainer
+        normalized.contains("REJECT") || normalized.contains("FAIL") || normalized.contains("EXPIRED") || normalized.contains("CANCEL") -> MaterialTheme.colorScheme.errorContainer
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    Surface(color = bg, shape = RoundedCornerShape(6.dp)) {
+        Text(value.replace('_', ' '), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun QrValidationContent(api: CvpmsApiClient, message: String, onMessage: (String) -> Unit, onRefresh: () -> Unit) {
+    var token by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val launcher = rememberLauncherForActivityResult(ScanContract()) { result ->
+        if (result.contents != null) token = result.contents
+        else onMessage("QR scan cancelled.")
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Validate visitor pass", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Text("Scan the resident's one-time QR pass. The server checks its status and expiry before recording entry.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (message.isNotBlank()) MessageStrip(message)
+        OutlinedTextField(token, { token = it }, label = { Text("QR token / manual code") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+            val options = ScanOptions().apply { setDesiredBarcodeFormats(ScanOptions.QR_CODE); setPrompt("Scan CVPMS visitor pass"); setBeepEnabled(false); setOrientationLocked(false) }
+            launcher.launch(options)
+        }) { Icon(Icons.Outlined.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text("Scan QR with camera") }
+        Button(enabled = token.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth().height(50.dp), onClick = {
+            scope.launch {
+                busy = true
+                try {
+                    val response = api.post("visitor-passes/validate/", jsonObject("token" to token.trim()))
+                    onMessage(responseMessage(response))
+                    if (isSuccess(response)) { token = ""; onRefresh() }
+                } catch (e: Exception) { onMessage(friendlyError(e)) }
+                busy = false
+            }
+        }) {
+            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Validate and check in")
+        }
+    }
+}
+
+@Composable
+private fun HouseholdContent(
+    response: JsonObject?,
+    loading: Boolean,
+    message: String,
+    canManageMembers: Boolean,
+    canAcceptInvitation: Boolean,
+    onAccept: () -> Unit,
+    onRevokeInvitation: (JsonObject) -> Unit,
+    onRevokeMember: (JsonObject) -> Unit,
+    onRetry: () -> Unit,
+) {
+    if (loading) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
+    val data = response?.getAsJsonObject("data")
+    if (data == null) {
+        EmptyState("Unable to load household", message.ifBlank { "Check your Supabase connection and try again." }, onRetry)
+        return
+    }
+    val units = data.getAsJsonArray("units") ?: JsonArray()
+    val members = data.getAsJsonArray("members") ?: JsonArray()
+    val invitations = data.getAsJsonArray("invitations") ?: JsonArray()
+    Column(Modifier.fillMaxSize()) {
+        if (message.isNotBlank()) MessageStrip(message)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = onAccept, enabled = canAcceptInvitation, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Outlined.MarkEmailRead, null)
+                Spacer(Modifier.width(6.dp))
+                Text("Accept invitation")
+            }
+            OutlinedButton(onClick = onRetry) { Icon(Icons.Outlined.Refresh, null) }
+        }
+        Spacer(Modifier.height(10.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
+            item {
+                Text("My units", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Shared access is limited to units where your membership is active.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (units.size() == 0) item { Text("No active unit is linked to this account yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            items(units.toList()) { element ->
+                if (element.isJsonObject) {
+                    val unit = element.asJsonObject
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column {
+                                Text(unit.get("unit_code")?.asString ?: "Residential unit", fontWeight = FontWeight.SemiBold)
+                                Text("Unit ID: ${unit.get("id")?.asString ?: "—"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            StatusLabel(unit.get("status")?.asString ?: "ACTIVE")
+                        }
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(4.dp)); Text("Household members", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+            if (members.size() == 0) item { Text("No active household members found.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            items(members.toList()) { element ->
+                if (element.isJsonObject) {
+                    val member = element.asJsonObject
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(member.get("display_name")?.asString ?: "Member", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                                StatusLabel(member.get("role")?.asString ?: "MEMBER")
+                            }
+                            Text(member.get("unit_code")?.asString ?: "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (canManageMembers && member.get("role")?.asString == "MEMBER") {
+                                TextButton(onClick = { onRevokeMember(member) }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Remove access") }
+                            }
+                        }
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(4.dp)); Text("Invitations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+            if (invitations.size() == 0) item { Text("No invitations found.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            items(invitations.toList()) { element ->
+                if (element.isJsonObject) {
+                    val invitation = element.asJsonObject
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(invitation.get("invitee_email")?.asString ?: "Invitation", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                                StatusLabel(invitation.get("status")?.asString ?: "PENDING")
+                            }
+                            Text("Unit: ${invitation.get("unit_code")?.asString ?: "—"}", style = MaterialTheme.typography.bodySmall)
+                            Text("Expires: ${invitation.get("expires_at")?.asString ?: "—"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (canManageMembers && invitation.get("status")?.asString == "PENDING") {
+                                TextButton(onClick = { onRevokeInvitation(invitation) }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Revoke invitation") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileContent(data: JsonObject?, loading: Boolean, message: String, onEditProfile: () -> Unit, onChangePassword: () -> Unit) {
+    if (loading) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
+    val obj = data?.getAsJsonObject("data")
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("My profile", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        listOf("display_name", "email", "role", "status", "phone").forEach { key ->
+            val value = obj?.get(key)?.asString ?: return@forEach
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(readable(key), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(value)
+                }
+            }
+        }
+        if (message.isNotBlank()) MessageStrip(message)
+        OutlinedButton(onClick = onEditProfile, modifier = Modifier.fillMaxWidth()) { Text("Edit profile") }
+        OutlinedButton(onClick = onChangePassword, modifier = Modifier.fillMaxWidth()) { Text("Change password") }
+    }
+}
+
+private fun userField(response: JsonObject?, key: String): String = try {
+    response?.getAsJsonObject("data")?.get(key)?.asString.orEmpty()
+} catch (_: Exception) { "" }
+
+@Composable
+private fun EditProfileDialog(
+    initialName: String,
+    initialPhone: String,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (String, String) -> Unit,
+) {
+    var name by remember(initialName) { mutableStateOf(initialName) }
+    var phone by remember(initialPhone) { mutableStateOf(initialPhone) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit profile") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Display name") }, singleLine = true)
+                OutlinedTextField(phone, { phone = it }, label = { Text("Phone") }, singleLine = true)
+            }
+        },
+        confirmButton = { Button(enabled = !busy && name.isNotBlank(), onClick = { onConfirm(name.trim(), phone.trim()) }) { if (busy) CircularProgressIndicator(Modifier.size(18.dp)) else Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun CvpmsFormDialog(title: String, fields: List<FieldSpec>, busy: Boolean, onDismiss: () -> Unit, onSubmit: (JsonObject) -> Unit) {
+    val values = remember(fields) { fields.associate { it.key to mutableStateOf(it.initial) } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                fields.forEach { field ->
+                    val state = values[field.key]!!
+                    OutlinedTextField(
+                        value = state.value,
+                        onValueChange = { state.value = it },
+                        label = { Text(field.label) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = !field.key.contains("purpose") && !field.key.contains("description"),
+                        visualTransformation = if (field.secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(enabled = !busy && fields.filter { !it.label.contains("optional", true) }.all { values[it.key]?.value?.isNotBlank() == true }, onClick = {
+                val payload = JsonObject()
+                fields.forEach { field ->
+                    val value = values[field.key]?.value?.trim().orEmpty()
+                    if (value.isNotBlank()) payload.addProperty(field.key, value)
+                }
+                onSubmit(payload)
+            }) { if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun ConfirmInputDialog(title: String, description: String, label: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var value by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(description); OutlinedTextField(value, { value = it }, label = { Text(label) }, singleLine = true) }
+    }, confirmButton = { Button(enabled = value.isNotBlank(), onClick = { onConfirm(value.trim()) }) { Text("Continue") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+}
+
+@Composable
+private fun ConfirmActionDialog(title: String, description: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { Text(description) }, confirmButton = { Button(onClick = onConfirm) { Text("Confirm") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+}
+
+@Composable
+private fun VerifyCollectionDialog(busy: Boolean, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var code by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Verify parcel collection") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Enter the six-digit OTP provided by the resident. The server records the signed-in Guard who verifies collection.")
+            OutlinedTextField(code, { if (it.length <= 6 && it.all(Char::isDigit)) code = it }, label = { Text("6-digit OTP") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        }
+    }, confirmButton = { Button(enabled = !busy && code.length == 6, onClick = { onConfirm(code) }) { if (busy) CircularProgressIndicator(Modifier.size(18.dp)) else Text("Verify and collect") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+}
+
+@Composable
+private fun ChangePasswordDialog(busy: Boolean, onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) {
+    var old by remember { mutableStateOf("") }
+    var new by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Change password") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(old, { old = it }, label = { Text("Current password") }, visualTransformation = PasswordVisualTransformation())
+            OutlinedTextField(new, { new = it }, label = { Text("New password (8+ characters)") }, visualTransformation = PasswordVisualTransformation())
+        }
+    }, confirmButton = { Button(enabled = !busy && old.isNotBlank() && new.length >= 8, onClick = { onConfirm(old, new) }) { Text("Update") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+}
+
+@Composable
+private fun OneTimeSecretDialog(title: String, description: String, value: String, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(description, style = MaterialTheme.typography.bodySmall)
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
+                    Text(
+                        value,
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Text("For security, close this dialog only after you have securely shared the code.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { Button(onClick = onDismiss) { Text("Done") } },
+    )
+}
+
+@Composable
+private fun QrPassDialog(qrPayload: String, onDismiss: () -> Unit) {
+    val bitmap = remember(qrPayload) { makeQrBitmap(qrPayload) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Visitor pass created") },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (bitmap != null) Image(bitmap.asImageBitmap(), contentDescription = "Visitor QR pass", modifier = Modifier.size(220.dp))
+                Text("Show this QR at the security gate. It is valid once and expires according to the pass time.", style = MaterialTheme.typography.bodySmall)
+                Text(qrPayload, style = MaterialTheme.typography.labelSmall)
+            }
+        },
+        confirmButton = { Button(onClick = onDismiss) { Text("Done") } }
+    )
+}
+
+@Composable
+private fun MessageStrip(message: String) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(10.dp)) {
+        Text(message, modifier = Modifier.fillMaxWidth().padding(12.dp), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun EmptyState(title: String, detail: String, onRetry: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 34.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(Icons.Outlined.Inbox, contentDescription = null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(onClick = onRetry) { Text("Refresh") }
+    }
+}
+
+private fun routeTitle(route: String) = when (route) {
+    "accounts" -> "User Account Management"
+    "units" -> "Resident & Unit Management"
+    "visitors" -> "Visitor Record Management"
+    "preapprovals" -> "Visitor Pre-Approval Management"
+    "parcels" -> "Parcel Receiving Management"
+    "collections" -> "Parcel Collection Management"
+    "notifications" -> "In-App Notifications"
+    else -> "CVPMS"
+}
+
+private fun routeSubtitle(route: String, role: String) = when (route) {
+    "accounts" -> "Manage accounts, roles and resident approvals."
+    "units" -> if (role == "RESIDENT") "View your active residential unit." else "Create and maintain residential units."
+    "residents" -> "Review resident registration and unit membership."
+    "household" -> "Invite household members and accept one-time invitations."
+    "visitors" -> if (role == "GUARD") "Register walk-in visitors and record departures." else "Review visitor entry history for your unit."
+    "preapprovals" -> "Create, review and cancel one-time visitor passes."
+    "parcels" -> if (role == "GUARD") "Register parcels received at the gate." else "Track parcels awaiting collection."
+    "collections" -> "Review verified parcel collection records."
+    else -> "Review current records and status."
+}
+
+private fun emptyDescription(route: String) = when (route) {
+    "accounts" -> "No accounts found. Users must register before an administrator can approve them."
+    "units" -> "No units found. Create a residential unit first."
+    "residents" -> "No resident accounts found."
+    "household" -> "No household invitations found."
+    "visitors" -> "No visitor records found."
+    "preapprovals" -> "No visitor passes yet. Create a pass before your guest arrives."
+    "parcels" -> "No parcels found."
+    "collections" -> "No collection history yet."
+    "notifications" -> "No in-app parcel notifications yet."
+    else -> "Nothing to show yet."
+}
+
+private fun readable(key: String) = key.replace('_', ' ').replaceFirstChar { it.uppercase() }
+private fun JsonElement.asStringOrValue(): String = try { if (isJsonPrimitive) asString else toString() } catch (_: Exception) { toString() }
+private fun isSuccess(response: JsonObject): Boolean = response.get("success")?.asBoolean == true
+private fun responseMessage(response: JsonObject): String = response.get("message")?.asString ?: "Request completed."
+private fun friendlyError(error: Exception): String = when (error) {
+    is HttpException -> {
+        val text = try { error.response()?.errorBody()?.string().orEmpty() } catch (_: Exception) { "" }
+        if (text.isNotBlank()) try {
+            val obj = com.google.gson.JsonParser.parseString(text).asJsonObject
+            listOf("message", "msg", "error_description", "error").firstNotNullOfOrNull { key ->
+                obj.get(key)?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
+            } ?: "Server returned HTTP ${error.code()}."
+        } catch (_: Exception) { "Server returned HTTP ${error.code()}." }
+        else "Server returned HTTP ${error.code()}."
+    }
+    is IOException -> "Cannot reach Supabase. Check your internet connection and Supabase project status."
+    else -> error.message ?: "Unexpected error."
+}
+
+private fun makeQrBitmap(payload: String): Bitmap? = try {
+    val matrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 640, 640)
+    val bitmap = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888)
+    for (x in 0 until 640) for (y in 0 until 640) bitmap.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+    bitmap
+} catch (_: Exception) { null }

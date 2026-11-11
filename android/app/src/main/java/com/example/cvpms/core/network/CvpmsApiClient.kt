@@ -1,0 +1,698 @@
+package com.example.cvpms.core.network
+
+import com.example.cvpms.BuildConfig
+import com.example.cvpms.core.auth.SecureSessionStore
+import com.google.gson.JsonArray
+import com.google.gson.JsonElement
+import com.google.gson.JsonNull
+import com.google.gson.JsonObject
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import okhttp3.OkHttpClient
+import retrofit2.HttpException
+import retrofit2.Response
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/**
+ * Keeps the existing Compose screen API stable while replacing the old Django routes
+ * with Supabase Auth, PostgREST reads, and the project's security-checked RPC functions.
+ */
+class CvpmsApiClient(private val sessions: SecureSessionStore) {
+    private val api: SupabaseApi
+    private val apiKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY.trim()
+    private val refreshMutex = Mutex()
+
+    init {
+        val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/') + "/"
+        require(baseUrl.startsWith("https://")) { "Supabase URL must use HTTPS." }
+        api = Retrofit.Builder()
+            .baseUrl(baseUrl)
+            .client(
+                OkHttpClient.Builder()
+                    .connectTimeout(20, TimeUnit.SECONDS)
+                    .readTimeout(30, TimeUnit.SECONDS)
+                    .writeTimeout(30, TimeUnit.SECONDS)
+                    .retryOnConnectionFailure(true)
+                    .build()
+            )
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(SupabaseApi::class.java)
+    }
+
+    private fun ensureConfigured() {
+        check(apiKey.startsWith("sb_publishable_")) {
+            "Add your Supabase publishable key to android/local.properties (supabase.publishableKey)."
+        }
+    }
+
+    private fun bearer(token: String) = "Bearer $token"
+
+    private fun <T> body(response: Response<T>): T {
+        if (!response.isSuccessful) throw HttpException(response)
+        return response.body() ?: throw IOException("Supabase returned an empty response.")
+    }
+
+    private fun <T> nullableBody(response: Response<T>): T? {
+        if (!response.isSuccessful) throw HttpException(response)
+        return response.body()
+    }
+
+    private suspend fun refreshAfterUnauthorized(previousToken: String): String = refreshMutex.withLock {
+        val latest = sessions.accessToken()
+        if (!latest.isNullOrBlank() && latest != previousToken) return@withLock latest
+
+        val refresh = sessions.refreshToken()
+        if (refresh.isNullOrBlank()) {
+            sessions.clear()
+            throw IOException("Your session has expired. Please sign in again.")
+        }
+
+        try {
+            val response = api.token(apiKey, "refresh_token", jsonObject("refresh_token" to refresh))
+            val data = body(response)
+            val access = data.get("access_token")?.asString.orEmpty()
+            val nextRefresh = data.get("refresh_token")?.asString ?: refresh
+            if (access.isBlank()) throw IOException("Supabase did not return a refreshed access token.")
+            sessions.save(access, nextRefresh)
+            access
+        } catch (e: Exception) {
+            sessions.clear()
+            throw e
+        }
+    }
+
+    private suspend fun <T> authenticated(call: suspend (String) -> Response<T>): Response<T> {
+        ensureConfigured()
+        val initial = sessions.accessToken()
+        if (initial.isNullOrBlank()) throw IOException("Please sign in to continue.")
+        var response = call(bearer(initial))
+        if (response.code() == 401) {
+            val refreshed = refreshAfterUnauthorized(initial)
+            response = call(bearer(refreshed))
+        }
+        if (!response.isSuccessful) throw HttpException(response)
+        return response
+    }
+
+    private suspend fun select(table: String, query: Map<String, String>): JsonElement {
+        val response = authenticated { auth -> api.select(table, query, apiKey, auth) }
+        return nullableBody(response) ?: JsonNull.INSTANCE
+    }
+
+    private suspend fun rpc(function: String, args: JsonObject = JsonObject()): JsonElement {
+        val response = authenticated { auth -> api.rpc(function, apiKey, auth, args) }
+        return nullableBody(response) ?: JsonNull.INSTANCE
+    }
+
+    private suspend fun currentAuthUser(): JsonObject {
+        val response = authenticated { auth -> api.authUser(apiKey, auth) }
+        return body(response)
+    }
+
+    private fun success(data: JsonElement = JsonNull.INSTANCE, message: String = "Request completed."): JsonObject =
+        JsonObject().apply {
+            addProperty("success", true)
+            add("data", data)
+            addProperty("message", message)
+        }
+
+    private fun failure(message: String): JsonObject = JsonObject().apply {
+        addProperty("success", false)
+        add("data", JsonNull.INSTANCE)
+        addProperty("message", message)
+    }
+
+    private fun asArray(element: JsonElement): JsonArray = when {
+        element.isJsonArray -> element.asJsonArray
+        element.isJsonObject -> JsonArray().apply { add(element) }
+        else -> JsonArray()
+    }
+
+    private fun firstObject(element: JsonElement): JsonObject? = asArray(element).firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
+
+    private fun string(obj: JsonObject, key: String, fallback: String = ""): String =
+        try { obj.get(key)?.takeUnless { it.isJsonNull }?.asString ?: fallback } catch (_: Exception) { fallback }
+
+    private fun upper(value: String): String = value.uppercase()
+
+    private fun profileStatus(value: String): String = when (value.lowercase()) {
+        "pending" -> "PENDING_APPROVAL"
+        "active" -> "ACTIVE"
+        "rejected" -> "REJECTED"
+        "suspended" -> "SUSPENDED"
+        else -> upper(value)
+    }
+
+    private fun unitCode(unit: JsonObject?): String {
+        if (unit == null) return ""
+        val block = string(unit, "block_name")
+        val number = string(unit, "unit_number")
+        return listOf(block, number).filter { it.isNotBlank() }.joinToString(" / ")
+    }
+
+    private fun normalizeUnit(unit: JsonObject): JsonObject = JsonObject().apply {
+        add("id", unit.get("id") ?: JsonNull.INSTANCE)
+        addProperty("unit_code", unitCode(unit))
+        addProperty("block", string(unit, "block_name"))
+        addProperty("unit_number", string(unit, "unit_number"))
+        addProperty("floor_label", string(unit, "floor_label"))
+        addProperty("status", if (unit.get("is_active")?.asBoolean == true) "ACTIVE" else "INACTIVE")
+    }
+
+    private suspend fun profileMe(): JsonObject {
+        val authUser = currentAuthUser()
+        val userId = string(authUser, "id")
+        if (userId.isBlank()) throw IOException("The authenticated user ID was not returned.")
+        val profileRows = asArray(
+            select("profiles", mapOf("select" to "id,full_name,phone,app_role,account_status,created_at", "id" to "eq.$userId"))
+        )
+        val profile = profileRows.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: throw IOException("Your CVPMS profile has not been created. Please contact the administrator.")
+        val memberships = asArray(
+            select("unit_memberships", mapOf("select" to "membership_role,unit_id", "user_id" to "eq.$userId", "is_active" to "eq.true"))
+        )
+        val role = string(profile, "app_role", "resident").uppercase()
+        val status = profileStatus(string(profile, "account_status", "pending"))
+        val data = profile.deepCopy().apply {
+            addProperty("display_name", string(profile, "full_name", "CVPMS User"))
+            addProperty("email", string(authUser, "email"))
+            addProperty("role", role)
+            addProperty("status", status)
+            addProperty("can_manage_members", memberships.any { it.isJsonObject && string(it.asJsonObject, "membership_role") == "primary" })
+            addProperty("can_accept_household_invitation", role == "RESIDENT" && status in setOf("ACTIVE", "PENDING_APPROVAL"))
+        }
+        if (role == "RESIDENT") {
+            val household = try { rpc("resident_get_household_overview") } catch (_: Exception) { JsonNull.INSTANCE }
+            if (household.isJsonObject) {
+                data.addProperty("can_manage_members", household.asJsonObject.get("can_manage_members")?.asBoolean == true)
+                data.addProperty("can_accept_household_invitation", household.asJsonObject.get("can_accept_household_invitation")?.asBoolean == true)
+            }
+        }
+        return data
+    }
+
+    private suspend fun dashboard(): JsonObject {
+        val me = profileMe()
+        val role = string(me, "role", "RESIDENT")
+        val data = JsonObject()
+        when (role) {
+            "ADMIN" -> {
+                val accounts = asArray(rpc("admin_list_accounts"))
+                val units = asArray(select("residential_units", mapOf("select" to "id")))
+                val visitors = asArray(select("visitor_records", mapOf("select" to "id", "status" to "eq.checked_in")))
+                val parcels = asArray(select("parcels", mapOf("select" to "id", "status" to "in.(received,notified)")))
+                data.addProperty("Accounts", accounts.size())
+                data.addProperty("Pending approvals", accounts.count { it.isJsonObject && string(it.asJsonObject, "account_status") == "pending" })
+                data.addProperty("Residential units", units.size())
+                data.addProperty("Visitors on site", visitors.size())
+                data.addProperty("Parcels awaiting collection", parcels.size())
+            }
+            "GUARD" -> {
+                val visitors = asArray(select("visitor_records", mapOf("select" to "id", "status" to "eq.checked_in")))
+                val parcels = asArray(select("parcels", mapOf("select" to "id", "status" to "in.(received,notified)")))
+                val since = java.time.Instant.now().minus(1, java.time.temporal.ChronoUnit.DAYS)
+                val collections = asArray(select("parcel_collections", mapOf("select" to "id", "verified_at" to "gte.$since")))
+                data.addProperty("Visitors on site", visitors.size())
+                data.addProperty("Parcels awaiting collection", parcels.size())
+                data.addProperty("Collections (last 24 hours)", collections.size())
+            }
+            else -> {
+                val units = asArray(select("unit_memberships", mapOf("select" to "unit_id", "is_active" to "eq.true")))
+                val preapprovals = asArray(select("visitor_pre_approvals", mapOf("select" to "id")))
+                val visitors = asArray(select("visitor_records", mapOf("select" to "id")))
+                val parcels = asArray(select("parcels", mapOf("select" to "id", "status" to "in.(received,notified)")))
+                val notifications = asArray(select("parcel_notifications", mapOf("select" to "id", "read_at" to "is.null")))
+                data.addProperty("My units", units.size())
+                data.addProperty("Visitor passes", preapprovals.size())
+                data.addProperty("Visitor records", visitors.size())
+                data.addProperty("Parcels awaiting collection", parcels.size())
+                data.addProperty("Unread parcel notifications", notifications.size())
+            }
+        }
+        return success(data, "Dashboard updated.")
+    }
+
+    private suspend fun units(): JsonObject {
+        val rows = asArray(select("residential_units", mapOf("select" to "*", "order" to "block_name.asc,unit_number.asc")))
+        val memberships = asArray(select("unit_memberships", mapOf("select" to "unit_id", "is_active" to "eq.true")))
+        val data = JsonArray()
+        rows.forEach { row ->
+            if (!row.isJsonObject) return@forEach
+            val item = normalizeUnit(row.asJsonObject)
+            val id = string(item, "id")
+            item.addProperty("member_count", memberships.count { it.isJsonObject && string(it.asJsonObject, "unit_id") == id })
+            data.add(item)
+        }
+        return success(data, "Residential units loaded.")
+    }
+
+    private suspend fun accounts(residentsOnly: Boolean): JsonObject {
+        val rows = asArray(rpc("admin_list_accounts"))
+        val membershipRows = if (residentsOnly) asArray(select("unit_memberships", mapOf(
+            "select" to "user_id,unit_id,membership_role,is_active",
+            "is_active" to "eq.true",
+        ))) else JsonArray()
+        val unitRows = if (residentsOnly) asArray(select("residential_units", mapOf(
+            "select" to "id,block_name,unit_number",
+        ))) else JsonArray()
+        val unitCodes = unitRows.filter { it.isJsonObject }.associate { unit ->
+            string(unit.asJsonObject, "id") to unitCode(unit.asJsonObject)
+        }
+        val data = JsonArray()
+        rows.forEach { row ->
+            if (!row.isJsonObject) return@forEach
+            val source = row.asJsonObject
+            val role = string(source, "app_role").lowercase()
+            if (residentsOnly && role != "resident") return@forEach
+            data.add(JsonObject().apply {
+                add("id", source.get("user_id") ?: JsonNull.INSTANCE)
+                addProperty("display_name", string(source, "full_name", "CVPMS User"))
+                addProperty("email", string(source, "email"))
+                addProperty("phone", string(source, "phone"))
+                addProperty("role", upper(role))
+                addProperty("status", profileStatus(string(source, "account_status")))
+                addProperty("created_at", string(source, "created_at"))
+                if (residentsOnly) {
+                    val linkedUnits = membershipRows.filter { membership ->
+                        membership.isJsonObject && string(membership.asJsonObject, "user_id") == string(source, "user_id")
+                    }.mapNotNull { membership ->
+                        val m = membership.asJsonObject
+                        val code = unitCodes[string(m, "unit_id")].orEmpty()
+                        if (code.isBlank()) null else "$code (${upper(string(m, "membership_role"))})"
+                    }
+                    addProperty("units", linkedUnits.joinToString(", ").ifBlank { "Not assigned" })
+                }
+            })
+        }
+        return success(data, "Accounts loaded.")
+    }
+
+    private suspend fun household(): JsonObject {
+        val result = rpc("resident_get_household_overview")
+        if (!result.isJsonObject) throw IOException("Household information is unavailable for this account.")
+        return success(result, "Household information loaded.")
+    }
+
+    private suspend fun visitors(): JsonObject {
+        val rows = asArray(select("visitor_records", mapOf("select" to "*,residential_units(block_name,unit_number)", "order" to "checked_in_at.desc")))
+        val data = JsonArray()
+        rows.forEach { row ->
+            if (!row.isJsonObject) return@forEach
+            val source = row.asJsonObject
+            val unit = source.getAsJsonObject("residential_units")
+            data.add(JsonObject().apply {
+                add("id", source.get("id") ?: JsonNull.INSTANCE)
+                add("unit_id", source.get("unit_id") ?: JsonNull.INSTANCE)
+                addProperty("unit_code", unitCode(unit))
+                addProperty("visitor_name", string(source, "visitor_name"))
+                addProperty("visitor_phone", string(source, "visitor_phone"))
+                addProperty("vehicle_plate", string(source, "visitor_vehicle_no"))
+                addProperty("purpose", string(source, "notes"))
+                addProperty("entry_method", string(source, "entry_method"))
+                addProperty("status", if (string(source, "status") == "checked_in") "CHECKED_IN" else "CHECKED_OUT")
+                addProperty("checked_in_at", string(source, "checked_in_at"))
+                addProperty("checked_out_at", string(source, "checked_out_at"))
+            })
+        }
+        return success(data, "Visitor records loaded.")
+    }
+
+    private suspend fun preApprovals(): JsonObject {
+        val rows = asArray(select("visitor_pre_approvals", mapOf("select" to "*,residential_units(block_name,unit_number)", "order" to "created_at.desc")))
+        val data = JsonArray()
+        rows.forEach { row ->
+            if (!row.isJsonObject) return@forEach
+            val source = row.asJsonObject
+            data.add(JsonObject().apply {
+                add("id", source.get("id") ?: JsonNull.INSTANCE)
+                add("unit_id", source.get("unit_id") ?: JsonNull.INSTANCE)
+                addProperty("unit_code", unitCode(source.getAsJsonObject("residential_units")))
+                addProperty("visitor_name", string(source, "visitor_name"))
+                addProperty("visitor_phone", string(source, "visitor_phone"))
+                addProperty("vehicle_plate", string(source, "visitor_vehicle_no"))
+                addProperty("purpose", string(source, "notes"))
+                addProperty("status", when (string(source, "status")) {
+                    "approved" -> "ACTIVE"
+                    "cancelled" -> "CANCELLED"
+                    "expired" -> "EXPIRED"
+                    "rejected" -> "REJECTED"
+                    else -> upper(string(source, "status"))
+                })
+                addProperty("expected_at", string(source, "expected_at"))
+                addProperty("expires_at", string(source, "expires_at"))
+            })
+        }
+        return success(data, "Visitor passes loaded.")
+    }
+
+    private suspend fun parcels(): JsonObject {
+        val rows = asArray(select("parcels", mapOf("select" to "*,residential_units(block_name,unit_number)", "order" to "received_at.desc")))
+        val data = JsonArray()
+        rows.forEach { row ->
+            if (!row.isJsonObject) return@forEach
+            val source = row.asJsonObject
+            data.add(JsonObject().apply {
+                add("id", source.get("id") ?: JsonNull.INSTANCE)
+                add("unit_id", source.get("unit_id") ?: JsonNull.INSTANCE)
+                addProperty("unit_code", unitCode(source.getAsJsonObject("residential_units")))
+                addProperty("recipient_name", string(source, "recipient_name"))
+                addProperty("courier_company", string(source, "courier_name"))
+                addProperty("tracking_number", string(source, "tracking_reference"))
+                addProperty("description", string(source, "description"))
+                addProperty("notification_status", "IN_APP")
+                addProperty("status", when (string(source, "status")) {
+                    "notified", "received" -> "AWAITING_COLLECTION"
+                    else -> upper(string(source, "status"))
+                })
+                addProperty("received_at", string(source, "received_at"))
+                addProperty("collected_at", string(source, "collected_at"))
+            })
+        }
+        return success(data, "Parcel records loaded.")
+    }
+
+    private suspend fun collections(): JsonObject {
+        val rows = asArray(select("parcel_collections", mapOf("select" to "*,parcels(id,unit_id,recipient_name,residential_units(block_name,unit_number))", "order" to "verified_at.desc")))
+        val data = JsonArray()
+        rows.forEach { row ->
+            if (!row.isJsonObject) return@forEach
+            val source = row.asJsonObject
+            val parcel = source.getAsJsonObject("parcels")
+            data.add(JsonObject().apply {
+                add("id", source.get("id") ?: JsonNull.INSTANCE)
+                add("parcel_id", source.get("parcel_id") ?: JsonNull.INSTANCE)
+                addProperty("unit_code", unitCode(parcel?.getAsJsonObject("residential_units")))
+                addProperty("recipient_name", string(parcel ?: JsonObject(), "recipient_name"))
+                addProperty("collected_at", string(source, "verified_at"))
+                addProperty("status", "COLLECTED")
+            })
+        }
+        return success(data, "Parcel collection history loaded.")
+    }
+
+    private suspend fun notifications(): JsonObject {
+        val rows = asArray(select("parcel_notifications", mapOf("select" to "*,parcels(id,recipient_name,courier_name)", "order" to "created_at.desc")))
+        val data = JsonArray()
+        rows.forEach { row ->
+            if (!row.isJsonObject) return@forEach
+            val source = row.asJsonObject
+            data.add(JsonObject().apply {
+                add("id", source.get("id") ?: JsonNull.INSTANCE)
+                add("parcel_id", source.get("parcel_id") ?: JsonNull.INSTANCE)
+                addProperty("title", string(source, "title"))
+                addProperty("message", string(source, "message"))
+                addProperty("status", if (source.get("read_at")?.isJsonNull == false) "READ" else "UNREAD")
+                addProperty("created_at", string(source, "created_at"))
+            })
+        }
+        return success(data, "In-app notifications loaded.")
+    }
+
+    suspend fun get(path: String, query: Map<String, String> = emptyMap()): JsonObject {
+        ensureConfigured()
+        return when (path.trim('/')) {
+            "auth/me" -> success(profileMe(), "Profile loaded.")
+            "dashboard/summary" -> dashboard()
+            "admin/accounts" -> accounts(residentsOnly = false)
+            "residents" -> accounts(residentsOnly = true)
+            "units" -> units()
+            "household/overview" -> household()
+            "visitors" -> visitors()
+            "visitor-pre-approvals" -> preApprovals()
+            "parcels" -> parcels()
+            "parcel-collections" -> collections()
+            "admin/notifications" -> notifications()
+            else -> throw IllegalArgumentException("Unsupported CVPMS request: GET $path")
+        }
+    }
+
+    private fun required(obj: JsonObject, name: String): String = string(obj, name).trim().also {
+        require(it.isNotBlank()) { "Please provide $name." }
+    }
+
+    private fun rpcArgs(vararg pairs: Pair<String, String?>): JsonObject = JsonObject().apply {
+        pairs.forEach { (key, value) -> if (value == null) add(key, JsonNull.INSTANCE) else addProperty(key, value) }
+    }
+
+    private fun resultId(value: JsonElement): String = when {
+        value.isJsonPrimitive -> value.asString
+        value.isJsonObject -> string(value.asJsonObject, "id")
+        value.isJsonArray -> firstObject(value)?.let { string(it, "id") }.orEmpty()
+        else -> ""
+    }
+
+    private fun pathUuid(path: String, marker: String): String {
+        val prefix = marker.trim('/').split('/')
+        val parts = path.trim('/').split('/')
+        val index = parts.indexOfFirst { it == prefix.last() }
+        return parts.getOrNull(index + 1)?.takeIf { it.isNotBlank() }
+            ?: throw IllegalArgumentException("The record ID is missing from this action.")
+    }
+
+    private suspend fun setUserAccess(userId: String, role: String, status: String) {
+        rpc("admin_set_user_access", rpcArgs(
+            "p_user_id" to userId,
+            "p_role" to role.lowercase(),
+            "p_status" to status.lowercase(),
+        ))
+    }
+
+    suspend fun post(path: String, payload: JsonObject = JsonObject()): JsonObject {
+        ensureConfigured()
+        val clean = path.trim('/')
+        return when {
+            clean == "auth/register" -> {
+                val metadata = JsonObject().apply {
+                    addProperty("full_name", required(payload, "display_name"))
+                    val phone = string(payload, "phone").trim()
+                    if (phone.isNotBlank()) addProperty("phone", phone)
+                }
+                val request = JsonObject().apply {
+                    addProperty("email", required(payload, "email").lowercase())
+                    addProperty("password", required(payload, "password"))
+                    add("data", metadata)
+                }
+                val response = body(api.signUp(apiKey, request))
+                val createdUser = response.get("user")?.takeIf { it.isJsonObject }?.asJsonObject
+                success(JsonObject().apply {
+                    addProperty("user_id", createdUser?.get("id")?.takeUnless { it.isJsonNull }?.asString
+                        ?: response.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty())
+                    addProperty("confirmation_required", response.get("access_token")?.takeUnless { it.isJsonNull }?.asString.isNullOrBlank())
+                }, "Registration submitted. Wait for email confirmation if enabled, then sign in. Your account is pending administrator approval.")
+            }
+            clean == "auth/login" -> {
+                val response = body(api.token(apiKey, "password", rpcArgs(
+                    "email" to required(payload, "email").lowercase(),
+                    "password" to required(payload, "password"),
+                )))
+                val access = required(response, "access_token")
+                val refresh = required(response, "refresh_token")
+                sessions.save(access, refresh)
+                success(JsonObject().apply {
+                    addProperty("access", access)
+                    addProperty("refresh", refresh)
+                }, "Signed in.")
+            }
+            clean == "auth/logout" -> {
+                val current = sessions.accessToken()
+                if (!current.isNullOrBlank()) {
+                    val response = authenticated { auth -> api.signOut(apiKey, auth) }
+                    if (!response.isSuccessful) throw HttpException(response)
+                }
+                sessions.clear()
+                success(message = "Signed out.")
+            }
+            clean == "units" -> {
+                val result = rpc("admin_create_unit", rpcArgs(
+                    "p_block_name" to required(payload, "block"),
+                    "p_unit_number" to required(payload, "unit_number"),
+                    "p_floor_label" to string(payload, "floor_label").ifBlank { null },
+                ))
+                success(JsonObject().apply { add("id", result) }, "Residential unit created.")
+            }
+            clean == "household-invitations" -> {
+                val invitationArgs = rpcArgs(
+                    "p_unit_id" to required(payload, "unit_id"),
+                    "p_invitee_email" to required(payload, "invitee_email").lowercase(),
+                ).apply { addProperty("p_valid_days", 7) }
+                val result = rpc("resident_invite_household_member", invitationArgs)
+                val row = firstObject(result) ?: throw IOException("Invitation was not created.")
+                success(JsonObject().apply {
+                    add("id", row.get("invitation_id") ?: JsonNull.INSTANCE)
+                    add("invitation_token", row.get("invitation_token") ?: JsonNull.INSTANCE)
+                    add("expires_at", row.get("expires_at") ?: JsonNull.INSTANCE)
+                }, "Invitation created. Share the one-time token with the invitee.")
+            }
+            clean == "household-invitations/accept" -> {
+                val result = rpc("resident_accept_household_invitation", rpcArgs("p_token" to required(payload, "token")))
+                success(JsonObject().apply { add("unit_id", result) }, "Household invitation accepted.")
+            }
+            clean.matches(Regex("household-invitations/[^/]+/revoke")) -> {
+                val invitationId = clean.split('/')[1]
+                rpc("resident_revoke_household_invitation", rpcArgs("p_invitation_id" to invitationId))
+                success(message = "Invitation revoked.")
+            }
+            clean.matches(Regex("units/[^/]+/members/[^/]+/revoke")) -> {
+                val parts = clean.split('/')
+                rpc("resident_revoke_household_member", rpcArgs(
+                    "p_unit_id" to parts[1],
+                    "p_member_user_id" to parts[3],
+                ))
+                success(message = "Household member access revoked.")
+            }
+            clean == "visitors" -> {
+                val result = rpc("guard_register_walk_in", rpcArgs(
+                    "p_unit_id" to required(payload, "unit_id"),
+                    "p_visitor_name" to required(payload, "visitor_name"),
+                    "p_visitor_phone" to string(payload, "visitor_phone").ifBlank { null },
+                    "p_vehicle_no" to string(payload, "vehicle_plate").ifBlank { null },
+                    "p_notes" to listOf(string(payload, "purpose"), string(payload, "condition_notes")).filter { it.isNotBlank() }.joinToString(" | ").ifBlank { null },
+                ))
+                success(JsonObject().apply { add("id", result) }, "Walk-in visitor checked in.")
+            }
+            clean == "visitor-passes/validate" -> {
+                val result = rpc("guard_validate_visitor_qr", rpcArgs("p_qr_token" to required(payload, "token")))
+                success(JsonObject().apply { add("visitor_record_id", result) }, "QR pass accepted. Visitor checked in.")
+            }
+            clean == "visitor-pre-approvals" -> {
+                val result = rpc("resident_create_visitor_preapproval", rpcArgs(
+                    "p_unit_id" to required(payload, "unit_id"),
+                    "p_visitor_name" to required(payload, "visitor_name"),
+                    "p_visitor_phone" to string(payload, "visitor_phone").ifBlank { null },
+                    "p_vehicle_no" to string(payload, "vehicle_plate").ifBlank { null },
+                    "p_expected_at" to required(payload, "expected_at"),
+                    "p_expires_at" to required(payload, "expires_at"),
+                    "p_notes" to string(payload, "purpose").ifBlank { null },
+                ))
+                val row = firstObject(result) ?: throw IOException("Visitor pass was not created.")
+                success(JsonObject().apply {
+                    add("id", row.get("preapproval_id") ?: JsonNull.INSTANCE)
+                    add("pass_payload", row.get("qr_token") ?: JsonNull.INSTANCE)
+                    add("expires_at", row.get("qr_expires_at") ?: JsonNull.INSTANCE)
+                }, "Visitor pass created. Show the QR code to your visitor.")
+            }
+            clean.matches(Regex("visitor-pre-approvals/[^/]+/cancel")) -> {
+                val preapprovalId = clean.split('/')[1]
+                rpc("resident_cancel_visitor_preapproval", rpcArgs("p_preapproval_id" to preapprovalId))
+                success(message = "Visitor pass cancelled.")
+            }
+            clean.matches(Regex("visitors/[^/]+/check-out")) -> {
+                val recordId = clean.split('/')[1]
+                rpc("guard_check_out_visitor", rpcArgs("p_record_id" to recordId))
+                success(message = "Visitor checked out.")
+            }
+            clean == "parcels" -> {
+                val notes = listOf(string(payload, "description"), string(payload, "condition_notes")).filter { it.isNotBlank() }.joinToString(" | ").ifBlank { null }
+                val result = rpc("guard_register_parcel", rpcArgs(
+                    "p_unit_id" to required(payload, "unit_id"),
+                    "p_recipient_name" to required(payload, "recipient_name"),
+                    "p_courier_name" to string(payload, "courier_company").ifBlank { null },
+                    "p_tracking_reference" to string(payload, "tracking_number").ifBlank { null },
+                    "p_description" to notes,
+                ))
+                val row = firstObject(result) ?: throw IOException("Parcel was not registered.")
+                success(JsonObject().apply {
+                    add("parcel_id", row.get("parcel_id") ?: JsonNull.INSTANCE)
+                    add("collection_otp", row.get("collection_otp") ?: JsonNull.INSTANCE)
+                    add("otp_expires_at", row.get("otp_expires_at") ?: JsonNull.INSTANCE)
+                }, "Parcel registered. Give the one-time collection OTP to the resident securely.")
+            }
+            clean.matches(Regex("parcels/[^/]+/verify-collection")) -> {
+                val parcelId = clean.split('/')[1]
+                val result = rpc("guard_verify_parcel_otp", rpcArgs(
+                    "p_parcel_id" to parcelId,
+                    "p_otp" to required(payload, "code"),
+                ))
+                if (result.isJsonNull) failure("Incorrect OTP. The failed attempt has been recorded; repeated failures will temporarily lock verification.")
+                else success(JsonObject().apply {
+                    add("collection_id", result)
+                }, "OTP verified. Parcel collection completed.")
+            }
+            clean.matches(Regex("admin/accounts/[^/]+/approval")) -> {
+                val userId = clean.split('/')[2]
+                val action = string(payload, "action")
+                if (action == "reject") {
+                    setUserAccess(userId, "resident", "rejected")
+                    success(message = "Resident application rejected.")
+                } else if (action == "approve_guard") {
+                    setUserAccess(userId, "guard", "active")
+                    success(message = "Account approved with Guard access.")
+                } else if (action == "approve_member") {
+                    rpc("admin_approve_existing_household_member", rpcArgs("p_user_id" to userId))
+                    success(message = "Existing household member account approved.")
+                } else {
+                    rpc("admin_approve_resident_to_unit", rpcArgs(
+                        "p_user_id" to userId,
+                        "p_unit_id" to required(payload, "unit_id"),
+                    ))
+                    success(message = "Resident approved and assigned to the unit.")
+                }
+            }
+            clean.matches(Regex("admin/accounts/[^/]+/status")) -> {
+                val userId = clean.split('/')[2]
+                val current = string(payload, "action")
+                val role = string(payload, "role", "resident").lowercase()
+                val status = if (current == "deactivate") "suspended" else "active"
+                setUserAccess(userId, role, status)
+                success(message = if (status == "active") "Account reactivated." else "Account suspended.")
+            }
+            clean == "auth/change-password" -> changePassword(required(payload, "old_password"), required(payload, "new_password"))
+            else -> throw IllegalArgumentException("This action is not available in the Supabase backend: POST $path")
+        }
+    }
+
+    private suspend fun changePassword(oldPassword: String, newPassword: String): JsonObject {
+        require(newPassword.length >= 8) { "New password must contain at least 8 characters." }
+        val user = currentAuthUser()
+        val email = required(user, "email")
+        val reauthenticated = body(api.token(apiKey, "password", rpcArgs(
+            "email" to email,
+            "password" to oldPassword,
+        )))
+        val access = required(reauthenticated, "access_token")
+        val refresh = string(reauthenticated, "refresh_token", sessions.refreshToken().orEmpty())
+        body(api.updateAuthUser(apiKey, bearer(access), jsonObject("password" to newPassword)))
+        sessions.save(access, refresh)
+        return success(message = "Password updated.")
+    }
+
+    suspend fun patch(path: String, payload: JsonObject): JsonObject {
+        ensureConfigured()
+        val clean = path.trim('/')
+        return when {
+            clean.matches(Regex("units/[^/]+")) -> {
+                val unitId = clean.split('/')[1]
+                val unitArgs = rpcArgs(
+                    "p_unit_id" to unitId,
+                    "p_block_name" to required(payload, "block"),
+                    "p_unit_number" to required(payload, "unit_number"),
+                    "p_floor_label" to string(payload, "floor_label").ifBlank { null },
+                ).apply { addProperty("p_is_active", string(payload, "status").equals("ACTIVE", true)) }
+                val result = rpc("admin_update_unit", unitArgs)
+                success(result, "Unit updated.")
+            }
+            clean == "auth/me" -> {
+                val me = currentAuthUser()
+                val userId = required(me, "id")
+                val update = JsonObject().apply {
+                    if (payload.has("display_name")) add("full_name", payload.get("display_name"))
+                    if (payload.has("phone")) add("phone", payload.get("phone"))
+                }
+                val response = authenticated { auth ->
+                    api.patch("profiles", mapOf("id" to "eq.$userId"), apiKey, auth, "return=minimal", update)
+                }
+                if (!response.isSuccessful) throw HttpException(response)
+                success(message = "Profile updated.")
+            }
+            else -> throw IllegalArgumentException("This edit is not available in the Supabase backend: PATCH $path")
+        }
+    }
+}
+
+fun jsonObject(vararg pairs: Pair<String, String>): JsonObject = JsonObject().apply {
+    pairs.forEach { (key, value) -> addProperty(key, value) }
+}
