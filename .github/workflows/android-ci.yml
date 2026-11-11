@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'android/**'
+      - 'bootstrap/**'
       - 'docs/**'
       - 'supabase/**'
       - '.github/workflows/android-ci.yml'
