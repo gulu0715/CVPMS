@@ -929,7 +929,7 @@ private fun ProfileContent(data: JsonObject?, loading: Boolean, message: String,
         listOf("display_name", "email", "phone").forEach { key ->
             val value = field(key)
             if (value.isNotBlank()) {
-                Card(colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Surface), shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, CvpmsTokens.Border), elevation = CardDefaults.cardElevation(0.dp)) {
+                Card(colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Surface), shape = RoundedCornerShape(14.dp), elevation = CardDefaults.cardElevation(0.dp)) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(readable(key), Modifier.weight(0.42f), style = MaterialTheme.typography.labelMedium, color = CvpmsTokens.SecondaryText)
                         Text(value, Modifier.weight(0.58f), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = CvpmsTokens.PrimaryText)
@@ -1172,7 +1172,7 @@ private fun OneTimeSecretDialog(title: String, description: String, value: Strin
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 Text(description, style = MaterialTheme.typography.bodySmall)
-                Surface(color = CvpmsTokens.SoftBlue, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, CvpmsTokens.Border)) {
+                Surface(color = CvpmsTokens.SoftBlue, shape = RoundedCornerShape(16.dp)) {
                     Text(value, modifier = Modifier.fillMaxWidth().padding(18.dp), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
                 }
                 Text("For security, this value is shown once. Share it securely before closing this screen.", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
@@ -1202,7 +1202,7 @@ private fun QrPassDialog(qrPayload: String, onDismiss: () -> Unit) {
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 if (bitmap != null) {
-                    Surface(color = Color.White, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, CvpmsTokens.Border)) {
+                    Surface(color = Color.White, shape = RoundedCornerShape(16.dp)) {
                         Image(bitmap.asImageBitmap(), contentDescription = "One-time visitor QR pass", modifier = Modifier.padding(10.dp).size(208.dp))
                     }
                 }
