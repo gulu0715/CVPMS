@@ -1,43 +1,35 @@
 # Native Android UI implementation status
 
-## Baseline and safety rules
+## Accepted UI source of truth
+- Accepted visual and interaction reference: user-supplied `magicpath-project.zip`.
+- MagicPath project: `CVPMS — Premium Android UI/UX Concepts (Copy)` (`471943605536301056`).
+- Component: `CVPMS Role-Based Mobile Dashboard Prototype` (`471943605536301058`), generated name `steady-stream-5971`, revision `471943605536301057`.
+- The ZIP passed archive integrity testing; its generated TSX was checked against the active component source. This is the accepted project snapshot for the migration.
+- The React/TypeScript source is a design reference only. The shipped Android UI remains Kotlin + Jetpack Compose.
 
-- Repository: `gulu0715/CVPMS`
-- Package: `com.example.cvpms`
-- Source baseline: uploaded `CVPMS-main (1).zip`, archive commit `210817d7514cd6bcfe829d704790a6506a7094af`; repository `main` was inspected against the same Android source before work began.
-- Preserve `CvpmsApiClient`, `SupabaseApi`, `SecureSessionStore`, Supabase Auth, PostgREST, RLS and all existing role-checked RPC contracts.
-- No mock records are inserted into the hosted database. No service-role key is placed in Android or Git.
-- Existing six module names and three unique features remain unchanged.
+## Preserve the existing backend
+- Repository: `gulu0715/CVPMS`; package: `com.example.cvpms`.
+- Keep `CvpmsApiClient`, `SupabaseApi`, `SecureSessionStore`, Supabase Auth, authenticated PostgREST reads, RLS and existing role-checked RPC contracts.
+- No business data is fabricated or seeded. Dashboard metrics and list records continue to come from authenticated Supabase responses.
+- No service-role key is included in Android or Git.
+- The six functional module names and three unique feature workflows remain unchanged.
 
-## Implementation sequence
+## Native UI slice wired in this PR
+1. Premium sign-in / resident registration screen; reuses existing Auth endpoints and secure session storage.
+2. Role-aware native application shell with branded header, bottom navigation and More sheet.
+3. Admin, Guard and Resident dashboards with API-backed metric cards and role-specific quick access.
+4. Shared premium record cards, status badges, feedback and empty states for the six modules and related routes.
+5. Visitor QR validation screen with ZXing camera scan and manual token fallback; acceptance still depends on the existing backend validation response.
+6. Household and Profile screens now use the shared status/feedback components while retaining their existing invitation/member/profile actions.
 
-1. Design tokens and role dashboards.
-2. Shared application shell, navigation and responsive layout.
-3. User Account Management and Resident & Unit Management.
-4. Visitor Record Management and Visitor Pre-Approval Management, including real camera QR scanning and one-time validation.
-5. Parcel Receiving Management and Parcel Collection Management, including one-time OTP handling.
-6. Household invitation and shared-unit workflows.
-7. Loading, empty, error, offline and permission-denied states; accessibility and small-screen review.
-8. Android CI, debug APK artifact, install and real-device acceptance.
+## Route and API mapping
+- Admin: dashboard, accounts/approvals, residents, units, visitors, pre-approvals, parcels, collections, notifications and profile.
+- Guard: dashboard, read-only units, visitors, QR validation, parcels, collections and profile.
+- Resident: dashboard, My Unit, household, pre-approvals, visitors, parcels, collections and profile.
+- Admin approvals remain inside the existing Accounts workflow because the backend exposes the current approval operations through the existing account API adapter.
+- Notifications remain Admin-only, matching the current API scope.
 
-## First native UI slice
-
-- Added the premium property-management palette as shared native design tokens.
-- Replaced the generic dashboard metric list with role-aware Admin, Guard and Resident metric cards.
-- Metric values continue to come from `CvpmsApiClient.dashboard()` and its authenticated Supabase reads; the screen contains no demo business records.
-- The dashboard is extracted to `ui/screens/DashboardScreen.kt`; the existing app shell and backend compatibility layer remain in place.
-
-## Backend status observed during UI work
-
-- Supabase project `cvpms-backend` is `ACTIVE_HEALTHY` (PostgreSQL 17.11, ap-southeast-1).
-- Eleven migrations are applied, including the Android read models and atomic approval workflows.
-- All 12 public business tables have RLS enabled. No anonymous table grants; protected writes use authenticated RPCs.
-- At inspection time, `profiles` contained one row; all 11 other business tables were empty. This is a clean backend, not proof of real multi-role acceptance.
-- No test users or seeded business records were created by this work.
-- Security Advisor still reports authenticated-callable `SECURITY DEFINER` RPC entry points and leaked-password protection disabled. The RPCs are documented as intentional role-checked endpoints, but require real-user authorization testing and Auth hardening before production.
-
-## Build / device acceptance
-
-- The local build environment could not download Gradle 9.6.0 (`services.gradle.org` DNS unavailable); Android SDK is not installed in this environment.
-- GitHub Actions must compile and package the APK. A successful CI build is still not a substitute for installation and testing on a physical Android device.
-- Required real-device tests: sign up/sign in, session refresh/logout, Admin/Guard/Resident role isolation, CRUD/RPC success and denial, QR valid/expired/reused/revoked/network failure, OTP wrong/expired/locked/success, household invitation accept/revoke, and process recreation.
+## Validation boundary
+- Previous foundations/dashboard PR CI run `43410253510` passed. This UI migration needs its own PR CI run before it is called build-verified.
+- CI does not replace physical Android device acceptance. Multi-role sign-in, RLS, real RPC success/denial, camera permission and OTP/invitation workflows still require authorised test accounts and device testing.
+- Do not claim physical-device testing unless it has occurred.
