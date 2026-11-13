@@ -902,26 +902,56 @@ private fun EditProfileDialog(
     var phone by remember(initialPhone) { mutableStateOf(initialPhone) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit profile") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Display name") }, singleLine = true)
-                OutlinedTextField(phone, { phone = it }, label = { Text("Phone") }, singleLine = true)
+        shape = RoundedCornerShape(24.dp),
+        containerColor = CvpmsTokens.Surface,
+        titleContentColor = CvpmsTokens.Navy,
+        textContentColor = CvpmsTokens.SecondaryText,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("ACCOUNT SETTINGS", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("Edit profile", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         },
-        confirmButton = { Button(enabled = !busy && name.isNotBlank(), onClick = { onConfirm(name.trim(), phone.trim()) }) { if (busy) CircularProgressIndicator(Modifier.size(18.dp)) else Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Display name") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(13.dp))
+                OutlinedTextField(phone, { phone = it }, label = { Text("Phone") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(13.dp))
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !busy && name.isNotBlank(),
+                onClick = { onConfirm(name.trim(), phone.trim()) },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text("Save changes")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = CvpmsTokens.SecondaryText) } }
     )
 }
 
 @Composable
 private fun CvpmsFormDialog(title: String, fields: List<FieldSpec>, busy: Boolean, onDismiss: () -> Unit, onSubmit: (JsonObject) -> Unit) {
     val values = remember(fields) { fields.associate { it.key to mutableStateOf(it.initial) } }
+    val requiredFields = fields.filter { !it.label.contains("optional", true) }
+    val canSubmit = requiredFields.all { values[it.key]?.value?.isNotBlank() == true }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        shape = RoundedCornerShape(24.dp),
+        containerColor = CvpmsTokens.Surface,
+        titleContentColor = CvpmsTokens.Navy,
+        textContentColor = CvpmsTokens.SecondaryText,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("COMMUNITY SERVICES", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+        },
         text = {
-            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Column(Modifier.heightIn(max = 500.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Text("Complete the details below. The server validates your role and permissions before saving.", style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
                 fields.forEach { field ->
                     val state = values[field.key]!!
                     OutlinedTextField(
@@ -929,82 +959,167 @@ private fun CvpmsFormDialog(title: String, fields: List<FieldSpec>, busy: Boolea
                         onValueChange = { state.value = it },
                         label = { Text(field.label) },
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = !field.key.contains("purpose") && !field.key.contains("description"),
+                        singleLine = !field.key.contains("purpose") && !field.key.contains("description") && !field.key.contains("notes"),
+                        minLines = if (field.key.contains("purpose") || field.key.contains("description") || field.key.contains("notes")) 2 else 1,
                         visualTransformation = if (field.secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                        shape = RoundedCornerShape(13.dp),
+                        keyboardOptions = if (field.key.contains("phone") || field.key.contains("plate")) KeyboardOptions(keyboardType = KeyboardType.Text) else KeyboardOptions.Default,
                     )
                 }
             }
         },
         confirmButton = {
-            Button(enabled = !busy && fields.filter { !it.label.contains("optional", true) }.all { values[it.key]?.value?.isNotBlank() == true }, onClick = {
-                val payload = JsonObject()
-                fields.forEach { field ->
-                    val value = values[field.key]?.value?.trim().orEmpty()
-                    if (value.isNotBlank()) payload.addProperty(field.key, value)
-                }
-                onSubmit(payload)
-            }) { if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Save") }
+            Button(
+                enabled = !busy && canSubmit,
+                onClick = {
+                    val payload = JsonObject()
+                    fields.forEach { field ->
+                        val value = values[field.key]?.value?.trim().orEmpty()
+                        if (value.isNotBlank()) payload.addProperty(field.key, value)
+                    }
+                    onSubmit(payload)
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text("Review and submit")
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = CvpmsTokens.SecondaryText) } }
     )
 }
 
 @Composable
 private fun ConfirmInputDialog(title: String, description: String, label: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var value by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(description); OutlinedTextField(value, { value = it }, label = { Text(label) }, singleLine = true) }
-    }, confirmButton = { Button(enabled = value.isNotBlank(), onClick = { onConfirm(value.trim()) }) { Text("Continue") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = CvpmsTokens.Surface,
+        titleContentColor = CvpmsTokens.Navy,
+        textContentColor = CvpmsTokens.SecondaryText,
+        title = { Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Text(description, style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(value, { value = it }, label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp))
+            }
+        },
+        confirmButton = {
+            Button(enabled = value.isNotBlank(), onClick = { onConfirm(value.trim()) }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) { Text("Continue") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @Composable
 private fun ConfirmActionDialog(title: String, description: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { Text(description) }, confirmButton = { Button(onClick = onConfirm) { Text("Confirm") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = CvpmsTokens.Surface,
+        titleContentColor = CvpmsTokens.Navy,
+        textContentColor = CvpmsTokens.SecondaryText,
+        title = { Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
+        text = { Text(description, style = MaterialTheme.typography.bodySmall) },
+        confirmButton = {
+            Button(onClick = onConfirm, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) { Text("Confirm") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @Composable
 private fun VerifyCollectionDialog(busy: Boolean, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var code by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Verify parcel collection") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Enter the six-digit OTP provided by the resident. The server records the signed-in Guard who verifies collection.")
-            OutlinedTextField(code, { if (it.length <= 6 && it.all(Char::isDigit)) code = it }, label = { Text("6-digit OTP") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-        }
-    }, confirmButton = { Button(enabled = !busy && code.length == 6, onClick = { onConfirm(code) }) { if (busy) CircularProgressIndicator(Modifier.size(18.dp)) else Text("Verify and collect") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = CvpmsTokens.Surface,
+        titleContentColor = CvpmsTokens.Navy,
+        textContentColor = CvpmsTokens.SecondaryText,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("PARCEL COLLECTION", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("Verify collection", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Text("Enter the six-digit OTP provided by the resident. The server verifies the code, expiry and attempt limit, then records the signed-in Guard.", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { input -> if (input.length <= 6 && input.all(Char::isDigit)) code = input },
+                    label = { Text("6-digit OTP") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(13.dp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                )
+                Text("The parcel is not marked collected unless the backend confirms the OTP.", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+            }
+        },
+        confirmButton = {
+            Button(enabled = !busy && code.length == 6, onClick = { onConfirm(code) }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text("Verify and collect")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @Composable
 private fun ChangePasswordDialog(busy: Boolean, onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) {
     var old by remember { mutableStateOf("") }
     var new by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Change password") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(old, { old = it }, label = { Text("Current password") }, visualTransformation = PasswordVisualTransformation())
-            OutlinedTextField(new, { new = it }, label = { Text("New password (8+ characters)") }, visualTransformation = PasswordVisualTransformation())
-        }
-    }, confirmButton = { Button(enabled = !busy && old.isNotBlank() && new.length >= 8, onClick = { onConfirm(old, new) }) { Text("Update") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = CvpmsTokens.Surface,
+        titleContentColor = CvpmsTokens.Navy,
+        textContentColor = CvpmsTokens.SecondaryText,
+        title = { Text("Change password", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(old, { old = it }, label = { Text("Current password") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(13.dp))
+                OutlinedTextField(new, { new = it }, label = { Text("New password (8+ characters)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(13.dp))
+            }
+        },
+        confirmButton = {
+            Button(enabled = !busy && old.isNotBlank() && new.length >= 8, onClick = { onConfirm(old, new) }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text("Update password")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @Composable
 private fun OneTimeSecretDialog(title: String, description: String, value: String, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(description, style = MaterialTheme.typography.bodySmall)
-                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
-                    Text(
-                        value,
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                Text("For security, close this dialog only after you have securely shared the code.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        shape = RoundedCornerShape(24.dp),
+        containerColor = CvpmsTokens.Surface,
+        titleContentColor = CvpmsTokens.Navy,
+        textContentColor = CvpmsTokens.SecondaryText,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("ONE-TIME SECURITY CREDENTIAL", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         },
-        confirmButton = { Button(onClick = onDismiss) { Text("Done") } },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Text(description, style = MaterialTheme.typography.bodySmall)
+                Surface(color = CvpmsTokens.SoftBlue, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, CvpmsTokens.Border)) {
+                    Text(value, modifier = Modifier.fillMaxWidth().padding(18.dp), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
+                }
+                Text("For security, this value is shown once. Share it securely before closing this screen.", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) { Text("Done") }
+        }
     )
 }
 
@@ -1013,15 +1128,30 @@ private fun QrPassDialog(qrPayload: String, onDismiss: () -> Unit) {
     val bitmap = remember(qrPayload) { makeQrBitmap(qrPayload) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Visitor pass created") },
-        text = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (bitmap != null) Image(bitmap.asImageBitmap(), contentDescription = "Visitor QR pass", modifier = Modifier.size(220.dp))
-                Text("Show this QR at the security gate. It is valid once and expires according to the pass time.", style = MaterialTheme.typography.bodySmall)
-                Text(qrPayload, style = MaterialTheme.typography.labelSmall)
+        shape = RoundedCornerShape(24.dp),
+        containerColor = CvpmsTokens.Surface,
+        titleContentColor = CvpmsTokens.Navy,
+        textContentColor = CvpmsTokens.SecondaryText,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("VISITOR PRE-APPROVAL", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
+                Text("Visitor pass created", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         },
-        confirmButton = { Button(onClick = onDismiss) { Text("Done") } }
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                if (bitmap != null) {
+                    Surface(color = Color.White, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, CvpmsTokens.Border)) {
+                        Image(bitmap.asImageBitmap(), contentDescription = "One-time visitor QR pass", modifier = Modifier.padding(10.dp).size(208.dp))
+                    }
+                }
+                Text("Show this QR at the security gate. The pass is validated by the backend and can be used only once before expiry.", style = MaterialTheme.typography.bodySmall)
+                Text("Keep the QR private. Anyone holding it may attempt to present it before it expires.", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Warning)
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) { Text("Done") }
+        }
     )
 }
 
