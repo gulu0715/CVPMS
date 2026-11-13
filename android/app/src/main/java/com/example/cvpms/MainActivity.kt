@@ -86,9 +86,9 @@ private fun CvpmsRoot(api: CvpmsApiClient, store: SecureSessionStore) {
             CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
         }
     } else if (currentUser == null) {
-        AuthScreen(api = api, store = store, onSignedIn = { currentUser = it }, externalMessage = globalMessage, onMessage = { globalMessage = it })
+        PremiumAuthScreen(api = api, store = store, onSignedIn = { currentUser = it }, externalMessage = globalMessage, onMessage = { globalMessage = it })
     } else {
-        CvpmsShell(api, store, currentUser!!, onLogout = {
+        CvpmsNativeShell(api, store, currentUser!!, onLogout = {
             scope.launch {
                 try { api.post("auth/logout/", jsonObject("refresh" to (store.refreshToken() ?: ""))) } catch (_: Exception) { }
                 store.clear()
@@ -279,7 +279,7 @@ private fun roleLabel(role: String) = when (role) {
 }
 
 @Composable
-private fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, displayName: String, modifier: Modifier = Modifier) {
+internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, displayName: String, modifier: Modifier = Modifier, onNavigate: (String) -> Unit = {}) {
     var response by remember(route) { mutableStateOf<JsonObject?>(null) }
     var loading by remember(route) { mutableStateOf(true) }
     var message by remember(route) { mutableStateOf("") }
@@ -374,8 +374,8 @@ private fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, disp
 
     Column(modifier.background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 14.dp)) {
         when (route) {
-            "dashboard" -> DashboardScreen(response, role, displayName, loading, message, onRetry = { reload() })
-            "qrvalidate" -> QrValidationContent(api, message = message, onMessage = { message = it }, onRefresh = { reload() })
+            "dashboard" -> DashboardScreen(response, role, displayName, loading, message, onRetry = { reload() }, onNavigate = onNavigate)
+            "qrvalidate" -> PremiumQrValidationScreen(api, message = message, onMessage = { message = it }, onRefresh = { reload() })
             "profile" -> ProfileContent(response, loading, message, onEditProfile = { actionMode = "edit_profile"; actionItem = JsonObject() }, onChangePassword = { actionMode = "change_password"; actionItem = JsonObject() })
             "household" -> HouseholdContent(
                 response = response,
@@ -404,20 +404,20 @@ private fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, disp
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                if (message.isNotBlank()) MessageStrip(message)
+                if (message.isNotBlank()) PremiumMessageStrip(message)
                 when {
                     loading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    response == null -> EmptyState("Unable to load records", message.ifBlank { "Check your Supabase connection and try again." }, onRetry = { reload() })
+                    response == null -> PremiumEmptyState("Unable to load records", message.ifBlank { "Check your Supabase connection and try again." }, onRetry = { reload() })
                     else -> {
                         val data = response?.get("data")
                         val rows = data?.takeIf { it.isJsonArray }?.asJsonArray ?: JsonArray()
                         if (route == "profile") ProfileContent(response, false, message, onEditProfile = { actionMode = "edit_profile"; actionItem = JsonObject() }, onChangePassword = { actionMode = "change_password"; actionItem = JsonObject() })
-                        else if (rows.size() == 0) EmptyState("No records yet", emptyDescription(route), onRetry = { reload() })
+                        else if (rows.size() == 0) PremiumEmptyState("No records yet", emptyDescription(route), onRetry = { reload() })
                         else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
                             items(rows.toList()) { element ->
                                 if (element.isJsonObject) {
                                     val item = element.asJsonObject
-                                    DataRecordCard(
+                                    PremiumDataRecordCard(
                                         item = item,
                                         route = route,
                                         role = role,
@@ -575,7 +575,7 @@ private fun DataRecordCard(item: JsonObject, route: String, role: String, onActi
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 val statusValue = item.get("status")?.asString ?: item.get("notification_status")?.asString
-                if (!statusValue.isNullOrBlank()) StatusLabel(statusValue)
+                if (!statusValue.isNullOrBlank()) PremiumStatusBadge(statusValue)
             }
             keys.forEach { key ->
                 val element = item.get(key) ?: return@forEach
@@ -642,7 +642,7 @@ private fun QrValidationContent(api: CvpmsApiClient, message: String, onMessage:
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Validate visitor pass", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Text("Scan the resident's one-time QR pass. The server checks its status and expiry before recording entry.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (message.isNotBlank()) MessageStrip(message)
+        if (message.isNotBlank()) PremiumMessageStrip(message)
         OutlinedTextField(token, { token = it }, label = { Text("QR token / manual code") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
         OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
             val options = ScanOptions().apply { setDesiredBarcodeFormats(ScanOptions.QR_CODE); setPrompt("Scan CVPMS visitor pass"); setBeepEnabled(false); setOrientationLocked(false) }
@@ -682,14 +682,14 @@ private fun HouseholdContent(
     }
     val data = response?.getAsJsonObject("data")
     if (data == null) {
-        EmptyState("Unable to load household", message.ifBlank { "Check your Supabase connection and try again." }, onRetry)
+        PremiumEmptyState("Unable to load household", message.ifBlank { "Check your Supabase connection and try again." }, onRetry)
         return
     }
     val units = data.getAsJsonArray("units") ?: JsonArray()
     val members = data.getAsJsonArray("members") ?: JsonArray()
     val invitations = data.getAsJsonArray("invitations") ?: JsonArray()
     Column(Modifier.fillMaxSize()) {
-        if (message.isNotBlank()) MessageStrip(message)
+        if (message.isNotBlank()) PremiumMessageStrip(message)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(onClick = onAccept, enabled = canAcceptInvitation, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Outlined.MarkEmailRead, null)
@@ -714,7 +714,7 @@ private fun HouseholdContent(
                                 Text(unit.get("unit_code")?.asString ?: "Residential unit", fontWeight = FontWeight.SemiBold)
                                 Text("Unit ID: ${unit.get("id")?.asString ?: "—"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            StatusLabel(unit.get("status")?.asString ?: "ACTIVE")
+                            PremiumStatusBadge(unit.get("status")?.asString ?: "ACTIVE")
                         }
                     }
                 }
@@ -728,7 +728,7 @@ private fun HouseholdContent(
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(member.get("display_name")?.asString ?: "Member", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                                StatusLabel(member.get("role")?.asString ?: "MEMBER")
+                                PremiumStatusBadge(member.get("role")?.asString ?: "MEMBER")
                             }
                             Text(member.get("unit_code")?.asString ?: "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (canManageMembers && member.get("role")?.asString == "MEMBER") {
@@ -747,7 +747,7 @@ private fun HouseholdContent(
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(invitation.get("invitee_email")?.asString ?: "Invitation", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                                StatusLabel(invitation.get("status")?.asString ?: "PENDING")
+                                PremiumStatusBadge(invitation.get("status")?.asString ?: "PENDING")
                             }
                             Text("Unit: ${invitation.get("unit_code")?.asString ?: "—"}", style = MaterialTheme.typography.bodySmall)
                             Text("Expires: ${invitation.get("expires_at")?.asString ?: "—"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -777,7 +777,7 @@ private fun ProfileContent(data: JsonObject?, loading: Boolean, message: String,
                 }
             }
         }
-        if (message.isNotBlank()) MessageStrip(message)
+        if (message.isNotBlank()) PremiumMessageStrip(message)
         OutlinedButton(onClick = onEditProfile, modifier = Modifier.fillMaxWidth()) { Text("Edit profile") }
         OutlinedButton(onClick = onChangePassword, modifier = Modifier.fillMaxWidth()) { Text("Change password") }
     }
