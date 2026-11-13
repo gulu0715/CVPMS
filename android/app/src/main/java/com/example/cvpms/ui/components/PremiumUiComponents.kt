@@ -1,0 +1,128 @@
+package com.example.cvpms
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.cvpms.ui.theme.CvpmsTokens
+import com.google.gson.JsonObject
+
+@Composable
+fun PremiumMessageStrip(message:String) {
+    Surface(color=CvpmsTokens.SoftBlue,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal=13.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+            Icon(Icons.Outlined.Info,null,tint=CvpmsTokens.Blue,modifier=Modifier.size(18.dp))
+            Text(message,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.Navy)
+        }
+    }
+}
+
+@Composable
+fun PremiumEmptyState(title:String,detail:String,onRetry:()->Unit) {
+    Card(modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=CvpmsTokens.Surface),shape=RoundedCornerShape(18.dp),border=BorderStroke(1.dp,CvpmsTokens.Border),elevation=CardDefaults.cardElevation(0.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal=22.dp,vertical=28.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(9.dp)) {
+            Surface(color=CvpmsTokens.SoftBlue,shape=RoundedCornerShape(16.dp),modifier=Modifier.size(54.dp)){Icon(Icons.Outlined.Inbox,null,modifier=Modifier.padding(15.dp),tint=CvpmsTokens.Blue)}
+            Text(title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy)
+            Text(detail,style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.SecondaryText)
+            OutlinedButton(onClick=onRetry,shape=RoundedCornerShape(11.dp)){Icon(Icons.Outlined.Refresh,null);Spacer(Modifier.width(6.dp));Text("Refresh data")}
+        }
+    }
+}
+
+@Composable
+fun PremiumStatusBadge(value:String) {
+    val state=value.uppercase()
+    val (bg,fg)=when {
+        state in setOf("ACTIVE","COLLECTED","CHECKED_OUT","SENT","USED","ACCEPTED")->CvpmsTokens.SoftTeal to CvpmsTokens.Success
+        state.contains("PENDING")||state=="AWAITING_COLLECTION"->CvpmsTokens.SoftAmber to CvpmsTokens.Warning
+        state.contains("REJECT")||state.contains("FAIL")||state.contains("EXPIRED")||state.contains("CANCEL")||state=="SUSPENDED"->CvpmsTokens.SoftRed to CvpmsTokens.Error
+        else->CvpmsTokens.SoftBlue to CvpmsTokens.Blue
+    }
+    Surface(color=bg,contentColor=fg,shape=RoundedCornerShape(50)){Text(value.replace('_',' '),Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold,maxLines=1)}
+}
+
+@Composable
+fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(String)->Unit) {
+    val title=when(route) {
+        "accounts"->item.get("display_name")?.asString?:item.get("email")?.asString?:"Account"
+        "units"->item.get("unit_code")?.asString?:"Residential unit"
+        "residents"->item.get("display_name")?.asString?:item.get("email")?.asString?:"Resident"
+        "household"->item.get("invitee_email")?.asString?:"Invitation"
+        "visitors"->item.get("visitor_name")?.asString?:"Visitor"
+        "preapprovals"->item.get("visitor_name")?.asString?:"Visitor pass"
+        "parcels"->item.get("recipient_name")?.asString?:item.get("courier_company")?.asString?:"Parcel"
+        "collections"->item.get("recipient_name")?.asString?:"Collection"
+        "notifications"->item.get("title")?.asString?:"Parcel notification"
+        else->item.get("display_name")?.asString?:"Record"
+    }
+    val keys=when(route) {
+        "accounts"->listOf("email","role","status")
+        "units"->listOf("block","unit_number","member_count","status")
+        "residents"->listOf("email","phone","status","units")
+        "household"->listOf("unit_code","invitee_email","status","expires_at","accepted_at")
+        "visitors"->listOf("unit_code","vehicle_plate","purpose","status","checked_in_at","checked_out_at")
+        "preapprovals"->listOf("unit_code","visitor_phone","purpose","status","expected_at","expires_at")
+        "parcels"->listOf("unit_code","courier_company","tracking_number","description","status","notification_status","received_at")
+        "collections"->listOf("parcel_id","unit_code","guard_name","collected_at")
+        "notifications"->listOf("parcel_id","message","status","created_at")
+        else->item.keySet().toList().take(5)
+    }
+    val status=item.get("status")?.takeUnless{it.isJsonNull}?.asString?:item.get("notification_status")?.takeUnless{it.isJsonNull}?.asString
+    val initials=title.trim().split(Regex("\\\\s+")).filter{it.isNotBlank()}.take(2).mapNotNull{it.firstOrNull()?.uppercase()}.joinToString("").ifBlank{"CV"}
+    Card(colors=CardDefaults.cardColors(containerColor=CvpmsTokens.Surface),shape=RoundedCornerShape(18.dp),border=BorderStroke(1.dp,CvpmsTokens.Border),elevation=CardDefaults.cardElevation(0.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(11.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)) {
+                Surface(color=CvpmsTokens.SoftBlue,shape=RoundedCornerShape(13.dp),modifier=Modifier.size(42.dp)){Box(contentAlignment=Alignment.Center){Text(initials,color=CvpmsTokens.Blue,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelLarge)}}
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                    Text(title,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,color=CvpmsTokens.PrimaryText)
+                    Text(recordContext(route,role),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.SecondaryText,maxLines=1)
+                }
+                if(!status.isNullOrBlank()) PremiumStatusBadge(status)
+            }
+            val display=keys.filter{it!="status"&&item.get(it)!=null&&!item.get(it).isJsonNull}
+            if(display.isNotEmpty()) {
+                HorizontalDivider(color=CvpmsTokens.Border.copy(alpha=0.75f))
+                display.forEach{key->
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top) {
+                        Text(key.replace('_',' ').replaceFirstChar{it.uppercase()},Modifier.weight(0.42f),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.SecondaryText)
+                        Text(item.get(key).toString().let{e->runCatching{item.get(key).asString}.getOrDefault(e)},Modifier.weight(0.58f),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.PrimaryText,fontWeight=FontWeight.Medium)
+                    }
+                }
+            }
+            val state=item.get("status")?.takeUnless{it.isJsonNull}?.asString.orEmpty()
+            val actions=mutableListOf<Pair<String,String>>()
+            if(route=="accounts"&&role=="ADMIN"&&state=="PENDING_APPROVAL"){actions+="Approve Resident" to "approve";actions+="Approve Guard" to "approve_guard";actions+="Approve Member" to "approve_member";actions+="Reject" to "reject"}
+            if(route=="accounts"&&role=="ADMIN"&&state=="ACTIVE") actions+="Deactivate" to "deactivate"
+            if(route=="accounts"&&role=="ADMIN"&&state=="SUSPENDED") actions+="Reactivate" to "activate"
+            if(route=="units"&&role=="ADMIN"&&state=="ACTIVE") actions+="Deactivate unit" to "unit_deactivate"
+            if(route=="units"&&role=="ADMIN"&&state=="INACTIVE") actions+="Activate unit" to "unit_activate"
+            if(route=="visitors"&&role=="GUARD"&&state=="CHECKED_IN") actions+="Check out" to "checkout"
+            if(route=="preapprovals"&&role=="RESIDENT"&&state=="ACTIVE") actions+="Cancel pass" to "cancel_pass"
+            if(route=="parcels"&&role=="GUARD"&&state=="AWAITING_COLLECTION") actions+="Verify OTP" to "verify_collection"
+            if(actions.isNotEmpty()) {
+                HorizontalDivider(color=CvpmsTokens.Border.copy(alpha=0.75f))
+                Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                    actions.forEach{(label,action)->
+                        TextButton(onClick={onAction(action)},colors=ButtonDefaults.textButtonColors(contentColor=if(action in setOf("reject","deactivate","unit_deactivate","cancel_pass")) CvpmsTokens.Error else CvpmsTokens.Blue),contentPadding=PaddingValues(horizontal=8.dp,vertical=2.dp)){Text(label,fontWeight=FontWeight.SemiBold)}
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun recordContext(route:String,role:String)=when(route) {
+    "accounts"->"Account access and approval";"residents"->"Resident membership";"units"->"Residential unit record"
+    "household"->"Shared household access";"visitors"->if(role=="GUARD")"Gate visitor record" else "Visitor history for your unit"
+    "preapprovals"->"One-time visitor pass";"parcels"->"Parcel receiving record";"collections"->"Parcel handover history"
+    "notifications"->"In-app parcel notification";else->"Community record"
+}
