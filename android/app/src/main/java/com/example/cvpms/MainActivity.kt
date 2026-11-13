@@ -5,7 +5,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -823,7 +822,6 @@ private fun HouseholdContent(
                 Card(
                     colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Surface),
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, CvpmsTokens.Border),
                     elevation = CardDefaults.cardElevation(0.dp),
                 ) {
                     Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
@@ -847,7 +845,6 @@ private fun HouseholdContent(
                 Card(
                     colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Surface),
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, CvpmsTokens.Border),
                     elevation = CardDefaults.cardElevation(0.dp),
                 ) {
                     Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
@@ -876,7 +873,6 @@ private fun HouseholdContent(
                 Card(
                     colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Surface),
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, CvpmsTokens.Border),
                     elevation = CardDefaults.cardElevation(0.dp),
                 ) {
                     Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
