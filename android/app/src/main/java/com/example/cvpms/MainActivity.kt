@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -286,6 +287,8 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     var response by remember(route) { mutableStateOf<JsonObject?>(null) }
     var loading by remember(route) { mutableStateOf(true) }
     var message by remember(route) { mutableStateOf("") }
+    var searchQuery by remember(route) { mutableStateOf("") }
+    var statusFilter by remember(route) { mutableStateOf("All") }
     var busy by remember { mutableStateOf(false) }
     var refreshKey by remember { mutableIntStateOf(0) }
     var showForm by remember { mutableStateOf(false) }
@@ -397,35 +400,97 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                 onRetry = { reload() },
             )
             else -> {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column(Modifier.weight(1f)) {
-                        Text(routeTitle(route), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        Text(routeSubtitle(route, role), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(routeTitle(route), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
+                        Text(routeSubtitle(route, role), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
                     }
                     createAction?.let {
-                        FilledTonalButton(onClick = it) { Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(4.dp)); Text("Add") }
+                        Button(onClick = it, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy), contentPadding = PaddingValues(horizontal = 13.dp, vertical = 10.dp)) {
+                            Icon(Icons.Outlined.Add, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(5.dp)); Text("Add")
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
                 if (message.isNotBlank()) PremiumMessageStrip(message)
                 when {
-                    loading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    loading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = CvpmsTokens.Teal) }
                     response == null -> PremiumEmptyState("Unable to load records", message.ifBlank { "Check your Supabase connection and try again." }, onRetry = { reload() })
                     else -> {
                         val data = response?.get("data")
                         val rows = data?.takeIf { it.isJsonArray }?.asJsonArray ?: JsonArray()
                         if (route == "profile") ProfileContent(response, false, message, onEditProfile = { actionMode = "edit_profile"; actionItem = JsonObject() }, onChangePassword = { actionMode = "change_password"; actionItem = JsonObject() })
                         else if (rows.size() == 0) PremiumEmptyState("No records yet", emptyDescription(route), onRetry = { reload() })
-                        else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
-                            items(rows.toList()) { element ->
-                                if (element.isJsonObject) {
-                                    val item = element.asJsonObject
-                                    PremiumDataRecordCard(
-                                        item = item,
-                                        route = route,
-                                        role = role,
-                                        onAction = { mode -> actionItem = item; actionMode = mode },
+                        else {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                shape = RoundedCornerShape(13.dp),
+                                leadingIcon = { Icon(Icons.Outlined.Search, null, tint = CvpmsTokens.SecondaryText) },
+                                placeholder = { Text("Search " + routeTitle(route).lowercase()) },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = CvpmsTokens.Blue,
+                                    unfocusedBorderColor = CvpmsTokens.Border,
+                                    focusedContainerColor = CvpmsTokens.Surface,
+                                    unfocusedContainerColor = CvpmsTokens.Surface,
+                                ),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                listOf("All", "Pending", "Active", "Completed").forEach { option ->
+                                    FilterChip(
+                                        selected = statusFilter == option,
+                                        onClick = { statusFilter = option },
+                                        label = { Text(option) },
+                                        shape = RoundedCornerShape(50),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = CvpmsTokens.Navy,
+                                            selectedLabelColor = Color.White,
+                                        ),
                                     )
+                                }
+                            }
+                            val filteredRows = rows.toList().filter { element ->
+                                if (!element.isJsonObject) false
+                                else {
+                                    val item = element.asJsonObject
+                                    val matchesQuery = searchQuery.isBlank() || item.toString().contains(searchQuery.trim(), ignoreCase = true)
+                                    val status = item.get("status")?.takeUnless { it.isJsonNull }?.asString.orEmpty().uppercase()
+                                    val matchesStatus = when (statusFilter) {
+                                        "Pending" -> status.contains("PENDING") || status.contains("AWAITING")
+                                        "Active" -> status == "ACTIVE" || status == "CHECKED_IN"
+                                        "Completed" -> status in setOf("CHECKED_OUT", "COLLECTED", "USED")
+                                        else -> true
+                                    }
+                                    matchesQuery && matchesStatus
+                                }
+                            }
+                            if (filteredRows.isEmpty()) {
+                                PremiumEmptyState(
+                                    "No matching records",
+                                    "Try a different search term or select another status filter.",
+                                    onRetry = { searchQuery = ""; statusFilter = "All" },
+                                )
+                            } else LazyColumn(
+                                Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                contentPadding = PaddingValues(bottom = 20.dp),
+                            ) {
+                                items(filteredRows) { element ->
+                                    if (element.isJsonObject) {
+                                        val item = element.asJsonObject
+                                        PremiumDataRecordCard(
+                                            item = item,
+                                            route = route,
+                                            role = role,
+                                            onAction = { mode -> actionItem = item; actionMode = mode },
+                                        )
+                                    }
                                 }
                             }
                         }
