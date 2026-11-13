@@ -77,7 +77,7 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
         else->item.keySet().toList().take(5)
     }
     val status=item.get("status")?.takeUnless{it.isJsonNull}?.asString?:item.get("notification_status")?.takeUnless{it.isJsonNull}?.asString
-    val initials=title.trim().split(Regex("\\\\s+")).filter{it.isNotBlank()}.take(2).mapNotNull{it.firstOrNull()?.uppercase()}.joinToString("").ifBlank{"CV"}
+    val initials=title.trim().split(Regex("\\s+")).filter{it.isNotBlank()}.take(2).mapNotNull{it.firstOrNull()?.uppercase()}.joinToString("").ifBlank{"CV"}
     Card(colors=CardDefaults.cardColors(containerColor=CvpmsTokens.Surface),shape=RoundedCornerShape(18.dp),border=BorderStroke(1.dp,CvpmsTokens.Border),elevation=CardDefaults.cardElevation(0.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(11.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)) {
