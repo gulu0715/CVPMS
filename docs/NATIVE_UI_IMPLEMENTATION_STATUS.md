@@ -33,3 +33,18 @@
 - Previous foundations/dashboard PR CI run `43410253510` passed. This UI migration needs its own PR CI run before it is called build-verified.
 - CI does not replace physical Android device acceptance. Multi-role sign-in, RLS, real RPC success/denial, camera permission and OTP/invitation workflows still require authorised test accounts and device testing.
 - Do not claim physical-device testing unless it has occurred.
+
+## Latest implementation slice
+- Premium sign-in and resident registration remain wired to the existing `auth/login/`, `auth/register/`, `auth/me/` and `auth/logout/` adapters; sessions continue to be persisted by `SecureSessionStore`.
+- Role-based application navigation uses a branded mobile header, role-specific bottom navigation and a More sheet.
+- Dashboard metrics use the current role-specific API response; Quick Access cards navigate only to routes exposed for that user's role.
+- Six module list routes share native record cards and status badges while retaining the original route-specific create/update/approval/collection handlers.
+- Visitor QR validation uses the existing ZXing camera dependency plus manual token entry, and calls the existing server-side one-time validation API. The UI does not approve entry locally.
+- Household and Profile pages now use the accepted navy/teal card system and continue to use the existing household and Auth operations.
+- Parcel collection OTP confirmation remains a server-verified action; the client does not mark parcels collected before a successful RPC response.
+
+## Current CI gate
+- Latest implementation is on `feature/native-compose-premium-ui` and PR #1 remains a draft.
+- A first CI pass exposed a missing Dashboard callback parameter; this was corrected and the build/test workflow has been rerun on the updated head.
+- No APK is considered deliverable until the latest head completes CI, produces the checksum and uploads the artifact.
+- Real-device validation remains outstanding.
