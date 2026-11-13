@@ -32,6 +32,7 @@ import com.example.cvpms.core.auth.SecureSessionStore
 import com.example.cvpms.core.network.CvpmsApiClient
 import com.example.cvpms.core.network.jsonObject
 import com.example.cvpms.ui.CvpmsTheme
+import com.example.cvpms.ui.screens.DashboardScreen
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -373,7 +374,7 @@ private fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, disp
 
     Column(modifier.background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 14.dp)) {
         when (route) {
-            "dashboard" -> DashboardContent(response, role, displayName, loading, message, onRetry = { reload() })
+            "dashboard" -> DashboardScreen(response, role, displayName, loading, message, onRetry = { reload() })
             "qrvalidate" -> QrValidationContent(api, message = message, onMessage = { message = it }, onRefresh = { reload() })
             "profile" -> ProfileContent(response, loading, message, onEditProfile = { actionMode = "edit_profile"; actionItem = JsonObject() }, onChangePassword = { actionMode = "change_password"; actionItem = JsonObject() })
             "household" -> HouseholdContent(
@@ -540,57 +541,6 @@ private fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, disp
             value = secretValue,
             onDismiss = { secretValue = "" },
         )
-    }
-}
-
-@Composable
-private fun DashboardContent(data: JsonObject?, role: String, name: String, loading: Boolean, message: String, onRetry: () -> Unit) {
-    if (loading) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        return
-    }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Column {
-            Text("Hello, $name", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            Text(when (role) { "ADMIN" -> "Here's the community overview."; "GUARD" -> "Your gate operations at a glance."; else -> "Your home and community updates." }, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (!message.isNullOrBlank()) MessageStrip(message)
-        val values = data?.getAsJsonObject("data")
-        if (values == null || values.entrySet().isEmpty()) {
-            EmptyState("No dashboard data", "Sign in again or check that your account is active.", onRetry)
-        } else {
-            val entries = values.entrySet().toList()
-            entries.chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    pair.forEach { entry ->
-                        SummaryTile(title = readable(entry.key), value = entry.value.asStringOrValue(), modifier = Modifier.weight(1f))
-                    }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-        }
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(14.dp)) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Quick guide", fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(6.dp))
-                Text(when (role) {
-                    "ADMIN" -> "Review new resident accounts, maintain units and monitor visitor, parcel and notification activity."
-                    "GUARD" -> "Use Visitor QR Validation for pre-approved guests. Register walk-ins and record parcel collection only after OTP verification."
-                    else -> "Create a visitor pass before your guest arrives. Check your unit's parcel list for collection updates and invite household members where permitted."
-                }, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-@Composable
-private fun SummaryTile(title: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(14.dp)) {
-        Column(Modifier.fillMaxWidth().padding(15.dp)) {
-            Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(4.dp))
-            Text(title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
     }
 }
 
