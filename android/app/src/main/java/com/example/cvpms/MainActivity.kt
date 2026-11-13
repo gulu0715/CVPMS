@@ -33,6 +33,7 @@ import com.example.cvpms.core.network.CvpmsApiClient
 import com.example.cvpms.core.network.jsonObject
 import com.example.cvpms.ui.CvpmsTheme
 import com.example.cvpms.ui.screens.DashboardScreen
+import com.example.cvpms.ui.theme.CvpmsTokens
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -677,7 +678,9 @@ private fun HouseholdContent(
     onRetry: () -> Unit,
 ) {
     if (loading) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = CvpmsTokens.Teal)
+        }
         return
     }
     val data = response?.getAsJsonObject("data")
@@ -688,72 +691,136 @@ private fun HouseholdContent(
     val units = data.getAsJsonArray("units") ?: JsonArray()
     val members = data.getAsJsonArray("members") ?: JsonArray()
     val invitations = data.getAsJsonArray("invitations") ?: JsonArray()
-    Column(Modifier.fillMaxSize()) {
-        if (message.isNotBlank()) PremiumMessageStrip(message)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(onClick = onAccept, enabled = canAcceptInvitation, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Outlined.MarkEmailRead, null)
-                Spacer(Modifier.width(6.dp))
-                Text("Accept invitation")
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 16.dp),
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("RESIDENT SERVICES", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("Your household", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
+                Text("Manage shared access to your residential unit and invitations.", style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
             }
-            OutlinedButton(onClick = onRetry) { Icon(Icons.Outlined.Refresh, null) }
         }
-        Spacer(Modifier.height(10.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
-            item {
-                Text("My units", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("Shared access is limited to units where your membership is active.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (units.size() == 0) item { Text("No active unit is linked to this account yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            items(units.toList()) { element ->
-                if (element.isJsonObject) {
-                    val unit = element.asJsonObject
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column {
-                                Text(unit.get("unit_code")?.asString ?: "Residential unit", fontWeight = FontWeight.SemiBold)
-                                Text("Unit ID: ${unit.get("id")?.asString ?: "—"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            PremiumStatusBadge(unit.get("status")?.asString ?: "ACTIVE")
+        if (message.isNotBlank()) item { PremiumMessageStrip(message) }
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Navy),
+                shape = RoundedCornerShape(18.dp),
+                elevation = CardDefaults.cardElevation(0.dp),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("HOUSEHOLD ACCESS", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.78f), fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.weight(1f)) {
+                            Text(units.size().toString(), style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Active units", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.82f))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(members.size().toString(), style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Household members", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.82f))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(invitations.count { it.isJsonObject && it.asJsonObject.get("status")?.asString == "PENDING" }.toString(), style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Pending invites", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.82f))
                         }
                     }
                 }
             }
-            item { Spacer(Modifier.height(4.dp)); Text("Household members", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
-            if (members.size() == 0) item { Text("No active household members found.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            items(members.toList()) { element ->
-                if (element.isJsonObject) {
-                    val member = element.asJsonObject
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(member.get("display_name")?.asString ?: "Member", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                                PremiumStatusBadge(member.get("role")?.asString ?: "MEMBER")
-                            }
-                            Text(member.get("unit_code")?.asString ?: "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = onAccept,
+                    enabled = canAcceptInvitation,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
+                ) {
+                    Icon(Icons.Outlined.MarkEmailRead, null)
+                    Spacer(Modifier.width(7.dp))
+                    Text("Accept invitation")
+                }
+                OutlinedButton(onClick = onRetry, shape = RoundedCornerShape(12.dp)) {
+                    Icon(Icons.Outlined.Refresh, null)
+                }
+            }
+        }
+        item { Text("My units", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy) }
+        if (units.size() == 0) item { PremiumEmptyState("No active unit", "No active unit is linked to this account yet.", onRetry) }
+        items(units.toList()) { element ->
+            if (element.isJsonObject) {
+                val unit = element.asJsonObject
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Surface),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, CvpmsTokens.Border),
+                    elevation = CardDefaults.cardElevation(0.dp),
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                        Surface(color = CvpmsTokens.SoftBlue, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Outlined.HomeWork, null, tint = CvpmsTokens.Blue, modifier = Modifier.padding(10.dp))
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(unit.get("unit_code")?.asString ?: "Residential unit", fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
+                            Text("Unit ID: " + (unit.get("id")?.asString ?: "—"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                        }
+                        PremiumStatusBadge(unit.get("status")?.asString ?: "ACTIVE")
+                    }
+                }
+            }
+        }
+        item { Text("Household members", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy) }
+        if (members.size() == 0) item { Text("No active household members found.", style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText) }
+        items(members.toList()) { element ->
+            if (element.isJsonObject) {
+                val member = element.asJsonObject
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Surface),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, CvpmsTokens.Border),
+                    elevation = CardDefaults.cardElevation(0.dp),
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                        Surface(color = CvpmsTokens.SoftTeal, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Outlined.Person, null, tint = CvpmsTokens.Teal, modifier = Modifier.padding(10.dp))
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(member.get("display_name")?.asString ?: "Member", fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
+                            Text(member.get("unit_code")?.asString ?: "", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            PremiumStatusBadge(member.get("role")?.asString ?: "MEMBER")
                             if (canManageMembers && member.get("role")?.asString == "MEMBER") {
-                                TextButton(onClick = { onRevokeMember(member) }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Remove access") }
+                                TextButton(onClick = { onRevokeMember(member) }, colors = ButtonDefaults.textButtonColors(contentColor = CvpmsTokens.Error)) { Text("Remove access") }
                             }
                         }
                     }
                 }
             }
-            item { Spacer(Modifier.height(4.dp)); Text("Invitations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
-            if (invitations.size() == 0) item { Text("No invitations found.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            items(invitations.toList()) { element ->
-                if (element.isJsonObject) {
-                    val invitation = element.asJsonObject
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(invitation.get("invitee_email")?.asString ?: "Invitation", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                                PremiumStatusBadge(invitation.get("status")?.asString ?: "PENDING")
-                            }
-                            Text("Unit: ${invitation.get("unit_code")?.asString ?: "—"}", style = MaterialTheme.typography.bodySmall)
-                            Text("Expires: ${invitation.get("expires_at")?.asString ?: "—"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (canManageMembers && invitation.get("status")?.asString == "PENDING") {
-                                TextButton(onClick = { onRevokeInvitation(invitation) }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Revoke invitation") }
-                            }
+        }
+        item { Text("Invitations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy) }
+        if (invitations.size() == 0) item { Text("No invitations found.", style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText) }
+        items(invitations.toList()) { element ->
+            if (element.isJsonObject) {
+                val invitation = element.asJsonObject
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Surface),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, CvpmsTokens.Border),
+                    elevation = CardDefaults.cardElevation(0.dp),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(invitation.get("invitee_email")?.asString ?: "Invitation", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
+                            PremiumStatusBadge(invitation.get("status")?.asString ?: "PENDING")
+                        }
+                        Text("Unit: " + (invitation.get("unit_code")?.asString ?: "—"), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
+                        Text("Expires: " + (invitation.get("expires_at")?.asString ?: "—"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                        if (canManageMembers && invitation.get("status")?.asString == "PENDING") {
+                            TextButton(onClick = { onRevokeInvitation(invitation) }, colors = ButtonDefaults.textButtonColors(contentColor = CvpmsTokens.Error)) { Text("Revoke invitation") }
                         }
                     }
                 }
@@ -764,22 +831,56 @@ private fun HouseholdContent(
 
 @Composable
 private fun ProfileContent(data: JsonObject?, loading: Boolean, message: String, onEditProfile: () -> Unit, onChangePassword: () -> Unit) {
-    if (loading) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
+    if (loading) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = CvpmsTokens.Teal) }
+        return
+    }
     val obj = data?.getAsJsonObject("data")
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("My profile", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        listOf("display_name", "email", "role", "status", "phone").forEach { key ->
-            val value = obj?.get(key)?.asString ?: return@forEach
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(readable(key), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(value)
+    fun field(key: String): String = obj?.get(key)?.takeUnless { it.isJsonNull }?.let { runCatching { it.asString }.getOrDefault(it.toString()) }.orEmpty()
+    val displayName = field("display_name").ifBlank { "CVPMS User" }
+    val email = field("email")
+    val role = field("role")
+    val status = field("status")
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 2.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("ACCOUNT SETTINGS", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("My profile", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
+            Text("Review your account details and security settings.", style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Navy), shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(0.dp)) {
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                Surface(color = Color.White.copy(alpha = 0.13f), shape = RoundedCornerShape(15.dp), modifier = Modifier.size(52.dp)) {
+                    Box(contentAlignment = Alignment.Center) { Text(displayName.trim().firstOrNull()?.uppercase() ?: "U", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(displayName, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(email, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text(role.replace('_', ' '), color = Color.White.copy(alpha = 0.84f), style = MaterialTheme.typography.labelSmall)
+                        if (status.isNotBlank()) PremiumStatusBadge(status)
+                    }
+                }
+            }
+        }
+        Text("Personal information", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
+        listOf("display_name", "email", "phone").forEach { key ->
+            val value = field(key)
+            if (value.isNotBlank()) {
+                Card(colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Surface), shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, CvpmsTokens.Border), elevation = CardDefaults.cardElevation(0.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(readable(key), Modifier.weight(0.42f), style = MaterialTheme.typography.labelMedium, color = CvpmsTokens.SecondaryText)
+                        Text(value, Modifier.weight(0.58f), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = CvpmsTokens.PrimaryText)
+                    }
                 }
             }
         }
         if (message.isNotBlank()) PremiumMessageStrip(message)
-        OutlinedButton(onClick = onEditProfile, modifier = Modifier.fillMaxWidth()) { Text("Edit profile") }
-        OutlinedButton(onClick = onChangePassword, modifier = Modifier.fillMaxWidth()) { Text("Change password") }
+        Button(onClick = onEditProfile, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) {
+            Icon(Icons.Outlined.Edit, null); Spacer(Modifier.width(7.dp)); Text("Edit profile")
+        }
+        OutlinedButton(onClick = onChangePassword, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {
+            Icon(Icons.Outlined.Lock, null); Spacer(Modifier.width(7.dp)); Text("Change password")
+        }
     }
 }
 
