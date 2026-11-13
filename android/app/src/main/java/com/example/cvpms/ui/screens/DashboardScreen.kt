@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material.icons.outlined.Inventory2
@@ -57,6 +58,7 @@ fun DashboardScreen(
     loading: Boolean,
     message: String,
     onRetry: () -> Unit,
+    onNavigate: (String) -> Unit = {},
 ) {
     if (loading) {
         Column(
@@ -150,6 +152,37 @@ fun DashboardScreen(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Quick access", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
+            quickLinks(role).chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(11.dp), modifier = Modifier.fillMaxWidth()) {
+                    pair.forEach { link ->
+                        Card(
+                            onClick = { onNavigate(link.route) },
+                            modifier = Modifier.weight(1f),
+                            colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Surface),
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, CvpmsTokens.Border),
+                            elevation = CardDefaults.cardElevation(0.dp),
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(color = CvpmsTokens.SoftBlue, shape = RoundedCornerShape(10.dp), modifier = Modifier.size(34.dp)) {
+                                        Icon(link.icon, null, tint = CvpmsTokens.Blue, modifier = Modifier.padding(8.dp))
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    Icon(Icons.Outlined.ArrowForward, null, tint = CvpmsTokens.SecondaryText, modifier = Modifier.size(16.dp))
+                                }
+                                Text(link.title, style = MaterialTheme.typography.titleSmall, color = CvpmsTokens.PrimaryText, fontWeight = FontWeight.Bold)
+                                Text(link.detail, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText, lineHeight = 15.sp)
+                            }
+                        }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Quick guide", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -181,6 +214,29 @@ private fun MetricCard(metric: DashboardMetric, value: String, modifier: Modifie
             }
         }
     }
+}
+
+private data class DashboardQuickLink(val route: String, val title: String, val detail: String, val icon: ImageVector)
+
+private fun quickLinks(role: String): List<DashboardQuickLink> = when (role) {
+    "ADMIN" -> listOf(
+        DashboardQuickLink("accounts", "Approvals", "Review account requests", Icons.Outlined.Verified),
+        DashboardQuickLink("units", "Residential units", "Manage unit records", Icons.Outlined.HomeWork),
+        DashboardQuickLink("visitors", "Visitor records", "Review gate activity", Icons.Outlined.Badge),
+        DashboardQuickLink("parcels", "Parcel receiving", "Review parcel records", Icons.Outlined.Inventory2),
+    )
+    "GUARD" -> listOf(
+        DashboardQuickLink("qrvalidate", "QR validation", "Scan a visitor pass", Icons.Outlined.QrCode2),
+        DashboardQuickLink("visitors", "Visitors", "Register a walk-in", Icons.Outlined.Badge),
+        DashboardQuickLink("parcels", "Receive parcel", "Register a delivery", Icons.Outlined.Inventory2),
+        DashboardQuickLink("collections", "Collections", "Verify collection OTP", Icons.Outlined.Verified),
+    )
+    else -> listOf(
+        DashboardQuickLink("preapprovals", "Visitor pass", "Pre-approve a guest", Icons.Outlined.QrCode2),
+        DashboardQuickLink("units", "My unit", "View shared unit access", Icons.Outlined.HomeWork),
+        DashboardQuickLink("household", "Household", "Manage invitations", Icons.Outlined.PeopleAlt),
+        DashboardQuickLink("parcels", "My parcels", "Review parcel status", Icons.Outlined.Inventory2),
+    )
 }
 
 private fun metricsFor(role: String): List<DashboardMetric> {
