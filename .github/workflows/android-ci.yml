@@ -1,6 +1,12 @@
 name: Android CI
 
 on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'docs/**'
+      - 'supabase/**'
+      - '.github/workflows/android-ci.yml'
   push:
     branches: [main]
     paths:
