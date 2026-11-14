@@ -318,6 +318,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     var secretDescription by remember { mutableStateOf("") }
     var actionItem by remember { mutableStateOf<JsonObject?>(null) }
     var actionMode by remember { mutableStateOf("") }
+    var availableUnits by remember { mutableStateOf(JsonArray()) }
     val scope = rememberCoroutineScope()
 
     val endpoint = when (route) {
@@ -373,6 +374,16 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
         loading = false
     }
 
+    LaunchedEffect(actionMode) {
+        if (actionMode == "change_unit") {
+            try {
+                availableUnits = api.registrationUnits()
+            } catch (e: Exception) {
+                message = friendlyError(e)
+            }
+        }
+    }
+
     val createAction: (() -> Unit)? = when (route) {
         "accounts" -> null
         "units" -> if (role == "ADMIN") ({ formTitle = "Create residential unit"; formEndpoint = "units/"; formSpec = listOf(FieldSpec("block", "Block / Building"), FieldSpec("unit_number", "Unit number")); showForm = true }) else null
@@ -399,7 +410,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
         when (route) {
             "dashboard" -> DashboardScreen(response, role, displayName, loading, message, onRetry = { reload() }, onNavigate = onNavigate)
             "qrvalidate" -> PremiumQrValidationScreen(api, message = message, onMessage = { message = it }, onRefresh = { reload() })
-            "profile" -> ProfileContent(response, loading, message, onEditProfile = { actionMode = "edit_profile"; actionItem = JsonObject() }, onChangePassword = { actionMode = "change_password"; actionItem = JsonObject() })
+            "profile" -> ProfileContent(response, loading, message, onEditProfile = { actionMode = "edit_profile"; actionItem = JsonObject() }, onChangePassword = { actionMode = "change_password"; actionItem = JsonObject() }, onChangeUnit = { actionMode = "change_unit"; actionItem = JsonObject() })
             "household" -> HouseholdContent(
                 response = response,
                 loading = loading,
@@ -436,7 +447,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                     else -> {
                         val data = response?.get("data")
                         val rows = data?.takeIf { it.isJsonArray }?.asJsonArray ?: JsonArray()
-                        if (route == "profile") ProfileContent(response, false, message, onEditProfile = { actionMode = "edit_profile"; actionItem = JsonObject() }, onChangePassword = { actionMode = "change_password"; actionItem = JsonObject() })
+                        if (route == "profile") ProfileContent(response, false, message, onEditProfile = { actionMode = "edit_profile"; actionItem = JsonObject() }, onChangePassword = { actionMode = "change_password"; actionItem = JsonObject() }, onChangeUnit = { actionMode = "change_unit"; actionItem = JsonObject() })
                         else if (rows.size() == 0) PremiumEmptyState("No records yet", emptyDescription(route), onRetry = { reload() })
                         else {
                             OutlinedTextField(
@@ -601,6 +612,19 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             "change_password" -> ChangePasswordDialog(busy = busy, onDismiss = { actionItem = null; actionMode = "" }) { old, new ->
                 scope.launch { submit("auth/change-password/", jsonObject("old_password" to old, "new_password" to new)); actionItem = null; actionMode = "" }
             }
+            "change_unit" -> ChangeUnitDialog(
+                units = availableUnits,
+                currentUnitId = userField(response, "unit_id"),
+                busy = busy,
+                onDismiss = { actionItem = null; actionMode = "" },
+                onConfirm = { unitId, key ->
+                    scope.launch {
+                        submit("resident/change-unit/", jsonObject("unit_id" to unitId, "registration_key" to key))
+                        actionItem = null
+                        actionMode = ""
+                    }
+                },
+            )
             "edit_profile" -> EditProfileDialog(
                 initialName = userField(response, "display_name"),
                 initialPhone = userField(response, "phone"),
@@ -911,7 +935,90 @@ private fun HouseholdContent(
 }
 
 @Composable
-private fun ProfileContent(data: JsonObject?, loading: Boolean, message: String, onEditProfile: () -> Unit, onChangePassword: () -> Unit) {
+private fun ChangeUnitDialog(
+    units: JsonArray,
+    currentUnitId: String,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (String, String) -> Unit,
+) {
+    var selectedUnitId by remember(currentUnitId) { mutableStateOf(currentUnitId) }
+    var selectedLabel by remember(units, currentUnitId) {
+        mutableStateOf(units.firstOrNull {
+            it.isJsonObject && it.asJsonObject.get("id")?.asString == currentUnitId
+        }?.asJsonObject?.let {
+            listOf(it.get("block_name")?.asString.orEmpty(), it.get("unit_number")?.asString.orEmpty()).filter(String::isNotBlank).joinToString(" · ")
+        }.orEmpty())
+    }
+    var key by remember { mutableStateOf("") }
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = CvpmsTokens.Surface,
+        titleContentColor = CvpmsTokens.Navy,
+        textContentColor = CvpmsTokens.SecondaryText,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(tx("PROFILE SETTINGS","个人资料设置"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
+                Text(tx("Change residential unit","更改住宅单位"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Text(tx("Choose the new unit and confirm the shared development registration key. Existing household invitations are retained.",
+                    "选择新的住宅单位，并再次输入统一开发注册密钥。现有家庭共享邀请会保留。"),
+                    style = MaterialTheme.typography.bodySmall)
+                Box {
+                    OutlinedButton(onClick = { menuExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
+                        Text(selectedLabel.ifBlank { tx("Select a unit","选择住宅单位") }, modifier = Modifier.weight(1f))
+                        Text("⌄")
+                    }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, modifier = Modifier.heightIn(max = 300.dp)) {
+                        units.forEach { element ->
+                            if (element.isJsonObject) {
+                                val unit = element.asJsonObject
+                                val id = unit.get("id")?.asString.orEmpty()
+                                val label = listOf(unit.get("block_name")?.asString.orEmpty(), unit.get("unit_number")?.asString.orEmpty(), unit.get("floor_label")?.asString.orEmpty())
+                                    .filter(String::isNotBlank).joinToString(" · ")
+                                DropdownMenuItem(text = { Text(label) }, onClick = {
+                                    selectedUnitId = id
+                                    selectedLabel = label
+                                    menuExpanded = false
+                                })
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = key,
+                    onValueChange = { key = it },
+                    label = { Text(tx("Registration key","注册密钥")) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(13.dp),
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !busy && selectedUnitId.isNotBlank() && key.isNotBlank(),
+                onClick = { onConfirm(selectedUnitId, key.trim()) },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                else Text(tx("Update unit","更新单位"))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel","取消"), color = CvpmsTokens.SecondaryText) } },
+    )
+}
+
+@Composable
+private fun ProfileContent(data: JsonObject?, loading: Boolean, message: String, onEditProfile: () -> Unit, onChangePassword: () -> Unit, onChangeUnit: () -> Unit) {
     if (loading) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = CvpmsTokens.Teal) }
         return
@@ -951,6 +1058,26 @@ private fun ProfileContent(data: JsonObject?, loading: Boolean, message: String,
                     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(readable(key), Modifier.weight(0.42f), style = MaterialTheme.typography.labelMedium, color = CvpmsTokens.SecondaryText)
                         Text(value, Modifier.weight(0.58f), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = CvpmsTokens.PrimaryText)
+                    }
+                }
+            }
+        }
+        if (role == "RESIDENT") {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Surface),
+                shape = RoundedCornerShape(14.dp),
+                elevation = CardDefaults.cardElevation(0.dp),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(tx("Residential unit","住宅单位"), style = MaterialTheme.typography.labelMedium, color = CvpmsTokens.SecondaryText)
+                    Text(field("unit_code").ifBlank { tx("No unit linked","尚未关联单位") }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
+                    Text(tx("You can update your registered unit by confirming the development registration key.",
+                        "你可以再次验证开发注册密钥，以更改已登记的住宅单位。"),
+                        style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
+                    OutlinedButton(onClick = onChangeUnit, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                        Icon(Icons.Outlined.HomeWork, null)
+                        Spacer(Modifier.width(7.dp))
+                        Text(tx("Change residential unit","更改住宅单位"))
                     }
                 }
             }
