@@ -14,6 +14,8 @@ import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.io.IOException
+import java.util.Base64
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 /**
@@ -61,9 +63,26 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         return response.body()
     }
 
+    private fun tokenExpiryEpochSeconds(token: String): Long? = try {
+        val payload = token.split('.').getOrNull(1) ?: return null
+        val decoded = Base64.getUrlDecoder().decode(payload)
+        val claims = com.google.gson.JsonParser.parseString(String(decoded, Charsets.UTF_8)).asJsonObject
+        claims.get("exp")?.takeUnless { it.isJsonNull }?.asLong
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun tokenNeedsRefresh(token: String): Boolean {
+        val expiresAt = tokenExpiryEpochSeconds(token) ?: return false
+        // Refresh slightly early to handle device clock skew and slow mobile networks.
+        return expiresAt <= Instant.now().epochSecond + 90
+    }
+
     private suspend fun refreshAfterUnauthorized(previousToken: String): String = refreshMutex.withLock {
         val latest = sessions.accessToken()
-        if (!latest.isNullOrBlank() && latest != previousToken) return@withLock latest
+        if (!latest.isNullOrBlank() && latest != previousToken && !tokenNeedsRefresh(latest)) {
+            return@withLock latest
+        }
 
         val refresh = sessions.refreshToken()
         if (refresh.isNullOrBlank()) {
@@ -71,28 +90,40 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             throw IOException("Your session has expired. Please sign in again.")
         }
 
-        try {
-            val response = api.token(apiKey, "refresh_token", jsonObject("refresh_token" to refresh))
-            val data = body(response)
-            val access = data.get("access_token")?.asString.orEmpty()
-            val nextRefresh = data.get("refresh_token")?.asString ?: refresh
-            if (access.isBlank()) throw IOException("Supabase did not return a refreshed access token.")
-            sessions.save(access, nextRefresh)
-            access
+        val response = try {
+            api.token(apiKey, "refresh_token", jsonObject("refresh_token" to refresh))
         } catch (e: Exception) {
-            sessions.clear()
+            // A temporary network failure must not destroy a valid refresh token.
             throw e
         }
+        if (!response.isSuccessful) {
+            if (response.code() in setOf(400, 401, 403)) {
+                // These statuses from the refresh endpoint mean the stored refresh token
+                // has been rejected or revoked. Preserve it for all other server failures.
+                sessions.clear()
+            }
+            throw HttpException(response)
+        }
+
+        val data = response.body() ?: throw IOException("Supabase returned an empty refresh response.")
+        val access = data.get("access_token")?.asString.orEmpty()
+        val nextRefresh = data.get("refresh_token")?.asString ?: refresh
+        if (access.isBlank()) throw IOException("Supabase did not return a refreshed access token.")
+        sessions.save(access, nextRefresh)
+        access
     }
 
     private suspend fun <T> authenticated(call: suspend (String) -> Response<T>): Response<T> {
         ensureConfigured()
         val initial = sessions.accessToken()
         if (initial.isNullOrBlank()) throw IOException("Please sign in to continue.")
-        var response = call(bearer(initial))
+
+        // Proactively rotate the access token before it reaches expiry.
+        var activeToken = if (tokenNeedsRefresh(initial)) refreshAfterUnauthorized(initial) else initial
+        var response = call(bearer(activeToken))
         if (response.code() == 401) {
-            val refreshed = refreshAfterUnauthorized(initial)
-            response = call(bearer(refreshed))
+            activeToken = refreshAfterUnauthorized(activeToken)
+            response = call(bearer(activeToken))
         }
         if (!response.isSuccessful) throw HttpException(response)
         return response
@@ -186,6 +217,20 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             addProperty("can_accept_household_invitation", role == "RESIDENT" && status in setOf("ACTIVE", "PENDING_APPROVAL"))
         }
         if (role == "RESIDENT") {
+            val primaryMembership = memberships.firstOrNull {
+                it.isJsonObject && string(it.asJsonObject, "membership_role") == "primary"
+            } ?: memberships.firstOrNull { it.isJsonObject }
+            val unitId = primaryMembership?.takeIf { it.isJsonObject }?.asJsonObject?.let { string(it, "unit_id") }.orEmpty()
+            if (unitId.isNotBlank()) {
+                val unit = firstObject(select("residential_units", mapOf(
+                    "select" to "id,block_name,unit_number,floor_label",
+                    "id" to "eq.$unitId",
+                )))
+                if (unit != null) {
+                    data.addProperty("unit_id", unitId)
+                    data.addProperty("unit_code", unitCode(unit))
+                }
+            }
             val household = try { rpc("resident_get_household_overview") } catch (_: Exception) { JsonNull.INSTANCE }
             if (household.isJsonObject) {
                 data.addProperty("can_manage_members", household.asJsonObject.get("can_manage_members")?.asBoolean == true)
@@ -412,6 +457,12 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         return success(data, "In-app notifications loaded.")
     }
 
+    suspend fun registrationUnits(): JsonArray {
+        ensureConfigured()
+        val response = body(api.registrationUnits(apiKey))
+        return asArray(response.get("data") ?: JsonNull.INSTANCE)
+    }
+
     suspend fun get(path: String, query: Map<String, String> = emptyMap()): JsonObject {
         ensureConfigured()
         return when (path.trim('/')) {
@@ -466,23 +517,13 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         val clean = path.trim('/')
         return when {
             clean == "auth/register" -> {
-                val metadata = JsonObject().apply {
-                    addProperty("full_name", required(payload, "display_name"))
-                    val phone = string(payload, "phone").trim()
-                    if (phone.isNotBlank()) addProperty("phone", phone)
-                }
-                val request = JsonObject().apply {
-                    addProperty("email", required(payload, "email").lowercase())
-                    addProperty("password", required(payload, "password"))
-                    add("data", metadata)
-                }
-                val response = body(api.signUp(apiKey, request))
-                val createdUser = response.get("user")?.takeIf { it.isJsonObject }?.asJsonObject
-                success(JsonObject().apply {
-                    addProperty("user_id", createdUser?.get("id")?.takeUnless { it.isJsonNull }?.asString
-                        ?: response.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty())
-                    addProperty("confirmation_required", response.get("access_token")?.takeUnless { it.isJsonNull }?.asString.isNullOrBlank())
-                }, "Registration submitted. Wait for email confirmation if enabled, then sign in. Your account is pending administrator approval.")
+                val request = payload.deepCopy().apply { addProperty("action", "register") }
+                body(api.residentRegistration(apiKey, null, request))
+            }
+            clean == "resident/change-unit" -> {
+                val request = payload.deepCopy().apply { addProperty("action", "change_unit") }
+                val response = authenticated { auth -> api.residentRegistration(apiKey, auth, request) }
+                body(response)
             }
             clean == "auth/login" -> {
                 val response = body(api.token(apiKey, "password", rpcArgs(
