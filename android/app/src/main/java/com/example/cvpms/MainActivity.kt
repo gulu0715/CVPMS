@@ -66,6 +66,7 @@ private fun CvpmsRoot(api: CvpmsApiClient, store: SecureSessionStore) {
     var currentUser by remember { mutableStateOf<JsonObject?>(null) }
     var checkingSession by remember { mutableStateOf(true) }
     var globalMessage by remember { mutableStateOf("") }
+    var language by remember { mutableStateOf(store.language()) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -84,20 +85,37 @@ private fun CvpmsRoot(api: CvpmsApiClient, store: SecureSessionStore) {
         checkingSession = false
     }
 
-    if (checkingSession) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-        }
-    } else if (currentUser == null) {
-        PremiumAuthScreen(api = api, store = store, onSignedIn = { currentUser = it }, externalMessage = globalMessage, onMessage = { globalMessage = it })
-    } else {
-        CvpmsNativeShell(api, store, currentUser!!, onLogout = {
-            scope.launch {
-                try { api.post("auth/logout/", jsonObject("refresh" to (store.refreshToken() ?: ""))) } catch (_: Exception) { }
-                store.clear()
-                currentUser = null
+    CompositionLocalProvider(LocalCvpmsLanguage provides language) {
+        if (checkingSession) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
-        })
+        } else if (currentUser == null) {
+            PremiumAuthScreen(
+                api = api,
+                store = store,
+                onSignedIn = { currentUser = it },
+                externalMessage = globalMessage,
+                onMessage = { globalMessage = it },
+                language = language,
+                onLanguageChange = { value -> language = value; store.saveLanguage(value) },
+            )
+        } else {
+            CvpmsNativeShell(
+                api = api,
+                store = store,
+                user = currentUser!!,
+                language = language,
+                onLanguageChange = { value -> language = value; store.saveLanguage(value) },
+                onLogout = {
+                    scope.launch {
+                        try { api.post("auth/logout/", jsonObject("refresh" to (store.refreshToken() ?: ""))) } catch (_: Exception) { }
+                        store.clear()
+                        currentUser = null
+                    }
+                },
+            )
+        }
     }
 }
 
