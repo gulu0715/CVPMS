@@ -1,51 +1,69 @@
-# CVPMS Test Data Guide
+# CVPMS Development Test Data Guide
 
-These fixtures are for development and UI / workflow testing only. They are not real residents, visitors, units, parcels, notifications, or collection events. Do not seed them into a production database.
+All fixtures are artificial development data, not real residents, visitors, homes, parcels, delivery records or collections. Do not run this seed script on a production database.
 
-## Seed data
+## Residential units
 
-Run `supabase/test_seed.sql` against the development Supabase database. The script is transactional and idempotent: re-running it does not create duplicate units or fixture records. All seeded business records carry the marker `CVPMS_TEST_SEED_V1` in notes, descriptions, notification text, or audit metadata. Unit names use the `TEST-BLOCK` prefix.
+Run `supabase/test_seed.sql` against the development Supabase database. It is transactional and idempotent. It creates the requested layout:
 
-## Fixture inventory
+- **3 blocks:** TEST-BLOCK-A, TEST-BLOCK-B, TEST-BLOCK-C
+- **4 floors per block:** Floor 1 to Floor 4
+- **2 units per floor:** F1-U1 / F1-U2, ... F4-U1 / F4-U2
+- **24 test residential units total**
 
-| Area | Test fixture |
-|---|---|
-| Residential units | TEST-BLOCK / T-01, T-02, T-03 |
-| Visitor pre-approval | TEST VISITOR - QR VALIDATION (approved) |
-| Visitor pre-approval | TEST VISITOR - PENDING (pending) |
-| Visitor history | TEST VISITOR - WALK IN (checked in) |
-| Visitor history | TEST VISITOR - COMPLETED (checked out) |
-| Parcel receiving | Tracking reference TEST-OTP-001 (notified; OTP available) |
-| Parcel collection history | Tracking reference TEST-COL-002 (completed test history) |
-| In-app notification | TEST DATA - Parcel received |
+Existing earlier test units TEST-BLOCK / T-01 to T-03 are renamed into the first three slots while preserving their foreign-key relationships.
 
-## Manual test values
+## Feature sample inventory
 
-Use the currently configured development Admin account.
+| Feature / data | Seeded examples |
+|---|---:|
+| Residential units | 24 (3 × 4 × 2) |
+| Visitor pre-approvals | 3 (2 approved, 1 pending) |
+| One-time QR passes | 2 |
+| Visitor records | 3 (2 checked in, 1 checked out) |
+| Parcels | 5 (2 awaiting collection, 3 completed) |
+| Active OTP credentials | 2 |
+| In-app parcel notifications | 5 |
+| Parcel collection history | 3 |
 
-- QR validation test token: `CVPMS-DEMO-QR-ONE-TIME-2026-TEST-ONLY`
-- Parcel collection test OTP: `246810`
-- Parcel OTP fixture: tracking reference `TEST-OTP-001`
-- Completed collection fixture: tracking reference `TEST-COL-002`
+Every fixture includes the `CVPMS_TEST_SEED_V1` marker in a notes, description, notification or audit field. The unit names begin with `TEST-BLOCK-`.
 
-The QR value is stored only as a SHA-256 digest in `visitor_passes`. The OTP is stored only as a bcrypt hash in `parcel_credentials`. Both are test-only values, not real credentials.
+## Development registration key
+
+- Shared development registration key: `CVPMS-DEMO-2026`
+
+This is deliberately a single shared key for the student-project demo. The server stores only a bcrypt hash in the private `app_private.registration_access_keys` table. It is not a per-property ownership proof and must be replaced with an individually issued, revocable property-linked key before a real deployment.
+
+A valid key + active selected unit creates an active Resident profile and links the selected unit without manual Admin approval. Supabase email confirmation still applies if it is enabled in the project's Auth settings.
+
+## QR and parcel OTP test values
+
+Use the existing development Admin account to test the current Admin-authorised QR / parcel verification RPC paths.
+
+- QR pass 1: `CVPMS-DEMO-QR-ONE-TIME-2026-TEST-ONLY`
+- QR pass 2: `CVPMS-DEMO-QR-SECOND-2026-TEST-ONLY`
+- Parcel TEST-OTP-001: `246810`
+- Parcel TEST-OTP-002: `135790`
+- Completed parcels: TEST-COL-001, TEST-COL-002, TEST-COL-003
+
+The database stores QR token hashes using SHA-256 and parcel OTP hashes using bcrypt. Each credential is one-time and expires. The seed script does not reset a consumed credential on rerun; request a fresh development fixture to repeat a consumed-token workflow.
 
 ## Suggested checks
 
-1. Open Residential Units and confirm the three TEST-BLOCK units appear.
-2. Open Visitor Pre-Approvals and confirm one approved and one pending test record appear.
-3. Open QR Validation and enter the QR test token manually (or scan the companion QR image). A successful validation creates a QR visitor check-in. The pass is one-time and cannot be reused.
-4. Open Visitor Records and confirm the walk-in examples appear; after step 3, confirm a QR check-in appears too.
-5. Open Parcel Receiving and confirm TEST-OTP-001 appears with its test notification.
-6. Use the collection verification flow with OTP 246810. A successful verification consumes the OTP and marks that test parcel collected.
-7. Open Parcel Collection history and confirm TEST-COL-002 is present. After step 6, TEST-OTP-001 should also appear as collected.
+1. Open Resident & Unit Management. Confirm the three TEST-BLOCK blocks, four floors in each block, and two units on every floor.
+2. Open Visitor Pre-Approval Management. Confirm two approved examples and one pending example.
+3. Open QR Validation. Validate QR pass 1. It should create a visitor check-in; reusing the same token must fail. Pass 2 is available for a second test.
+4. Open Visitor Record Management. Confirm three seeded walk-in records and the new QR check-in after step 3.
+5. Open Parcel Receiving Management. Confirm TEST-OTP-001 and TEST-OTP-002 are awaiting collection with in-app notifications.
+6. Open the collection verification flow and test OTP 246810 for TEST-OTP-001 or 135790 for TEST-OTP-002. A successful verification must consume the OTP and mark that parcel collected.
+7. Open Parcel Collection Management. Confirm TEST-COL-001 through TEST-COL-003 are completed history records; a successfully verified OTP parcel should be added after step 6.
 
-The QR test token expires two days after seeding. The OTP expires seven days after seeding. Their one-time state is intentionally not reset by rerunning the seed script. To repeat a consumed QR / OTP test, request a fresh development test fixture rather than weakening the one-time validation behavior.
+## Account and role limitations
 
-## Current account limitation
+The development database currently contains one active Admin profile. The seed script intentionally does not fabricate Guard or Resident Auth users, because profiles require a real Auth user foreign key and the Guard / Resident permission model should be tested with actual accounts. The 24 units and sample business records can be inspected by the Admin account under existing RLS policies. Test Resident and Guard accounts should be created through the app's registration / Admin approval flows when needed.
 
-The development database currently has one active Admin profile. These fixtures are visible to the Admin role and can exercise the Admin-allowed QR / parcel verification RPCs. They do not create Guard or Resident Auth accounts, and they do not prove Resident-only household invitation / shared-unit access behavior. Those flows still require real test accounts created through Supabase Auth and then activated / assigned through the existing Admin workflow.
+There are not yet two or three real household-member relationships; those require actual Resident identities so the shared-unit invitation workflows can be tested correctly.
 
 ## Cleanup
 
-No automatic cleanup is performed. This avoids accidentally deleting unrelated records. The fixtures are identifiable by the `CVPMS_TEST_SEED_V1` marker and the `TEST-BLOCK` unit prefix; review dependent records before deleting them.
+No automatic cleanup is performed. This avoids accidentally deleting unrelated records or dependent rows. Fixtures are marked with `CVPMS_TEST_SEED_V1` and units have a `TEST-BLOCK-` prefix. Review dependencies before removing any of them.
