@@ -15,6 +15,18 @@ import retrofit2.http.QueryMap
 
 /** Direct Supabase Auth + PostgREST transport. Only the publishable key is used by this app. */
 interface SupabaseApi {
+    @GET("functions/v1/resident-registration")
+    suspend fun registrationUnits(
+        @Header("apikey") apiKey: String,
+    ): Response<JsonObject>
+
+    @POST("functions/v1/resident-registration")
+    suspend fun residentRegistration(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") authorization: String?,
+        @Body body: JsonObject,
+    ): Response<JsonObject>
+
     @POST("auth/v1/signup")
     suspend fun signUp(
         @Header("apikey") apiKey: String,
