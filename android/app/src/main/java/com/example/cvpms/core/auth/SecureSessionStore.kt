@@ -25,8 +25,15 @@ class SecureSessionStore(context: Context) {
     fun accessToken(): String? = prefs.getString("access", null)?.let(::decrypt)
     fun refreshToken(): String? = prefs.getString("refresh", null)?.let(::decrypt)
 
+    fun language(): String = prefs.getString("language", "en")?.takeIf { it == "zh" } ?: "en"
+
+    fun saveLanguage(language: String) {
+        prefs.edit().putString("language", if (language == "zh") "zh" else "en").apply()
+    }
+
     fun clear() {
-        prefs.edit().clear().apply()
+        // Keep the user's language preference when signing out or recovering a session.
+        prefs.edit().remove("access").remove("refresh").apply()
     }
 
     private fun key(): SecretKey {
