@@ -267,24 +267,6 @@ private fun metricsFor(role: String): List<DashboardMetric> {
     }
 }
 
-private fun roleTitle(role: String) = when (role) {
-    "ADMIN" -> "ADMINISTRATOR WORKSPACE"
-    "GUARD" -> "SECURITY OPERATIONS"
-    else -> "RESIDENT PORTAL"
-}
-
-private fun roleMessage(role: String) = when (role) {
-    "ADMIN" -> "Manage residents, units and daily community activity."
-    "GUARD" -> "Keep visitor entry and parcel handover moving securely."
-    else -> "Stay up to date with visitors, household access and parcels."
-}
-
-private fun roleGuide(role: String) = when (role) {
-    "ADMIN" -> "Review account approvals, maintain residential units and monitor visitor, parcel and collection activity. Sensitive changes are processed through role-checked Supabase functions."
-    "GUARD" -> "Validate one-time visitor QR passes, register walk-in visitors, receive parcels and verify collection OTPs. Each protected action is checked by the backend."
-    else -> "Create visitor passes before guests arrive, review parcel notifications and manage household invitations when you are the Primary Resident. Your data is restricted to your active unit memberships."
-}
-
 @Composable
 private fun localizedMetricLabel(key: String): String = tx(
     key,
