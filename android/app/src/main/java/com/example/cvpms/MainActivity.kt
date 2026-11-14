@@ -435,7 +435,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                     }
                     createAction?.let {
                         Button(onClick = it, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy), contentPadding = PaddingValues(horizontal = 13.dp, vertical = 10.dp)) {
-                            Icon(Icons.Outlined.Add, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(5.dp)); Text("Add")
+                            Icon(Icons.Outlined.Add, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(5.dp)); Text(tx("Add","新增"))
                         }
                     }
                 }
@@ -698,27 +698,27 @@ private fun DataRecordCard(item: JsonObject, route: String, role: String, onActi
             val state = item.get("status")?.asString ?: ""
             Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 if (route == "accounts" && role == "ADMIN" && state == "PENDING_APPROVAL") {
-                    TextButton(onClick = { onAction("approve") }) { Text("Approve Resident") }
-                    TextButton(onClick = { onAction("approve_guard") }) { Text("Approve Guard") }
-                    TextButton(onClick = { onAction("approve_member") }) { Text("Approve Member") }
-                    TextButton(onClick = { onAction("reject") }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Reject") }
+                    TextButton(onClick = { onAction("approve") }) { Text(tx("Approve Resident","批准住户")) }
+                    TextButton(onClick = { onAction("approve_guard") }) { Text(tx("Approve Guard","批准保安")) }
+                    TextButton(onClick = { onAction("approve_member") }) { Text(tx("Approve Member","批准家庭成员")) }
+                    TextButton(onClick = { onAction("reject") }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(tx("Reject","拒绝")) }
                 }
                 if (route == "accounts" && role == "ADMIN" && state == "ACTIVE") {
-                    TextButton(onClick = { onAction("deactivate") }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Deactivate") }
+                    TextButton(onClick = { onAction("deactivate") }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(tx("Deactivate","停用")) }
                 }
                 if (route == "accounts" && role == "ADMIN" && state == "SUSPENDED") {
-                    TextButton(onClick = { onAction("activate") }) { Text("Reactivate") }
+                    TextButton(onClick = { onAction("activate") }) { Text(tx("Reactivate","重新启用")) }
                 }
                 if (route == "units" && role == "ADMIN" && state == "ACTIVE") {
-                    TextButton(onClick = { onAction("unit_deactivate") }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Deactivate unit") }
+                    TextButton(onClick = { onAction("unit_deactivate") }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(tx("Deactivate unit","停用单位")) }
                 }
                 if (route == "units" && role == "ADMIN" && state == "INACTIVE") {
-                    TextButton(onClick = { onAction("unit_activate") }) { Text("Activate unit") }
+                    TextButton(onClick = { onAction("unit_activate") }) { Text(tx("Activate unit","启用单位")) }
                 }
-                if (route == "visitors" && role == "GUARD" && state == "CHECKED_IN") TextButton(onClick = { onAction("checkout") }) { Text("Check out") }
-                if (route == "preapprovals" && role == "RESIDENT" && state == "ACTIVE") TextButton(onClick = { onAction("cancel_pass") }) { Text("Cancel pass") }
+                if (route == "visitors" && role == "GUARD" && state == "CHECKED_IN") TextButton(onClick = { onAction("checkout") }) { Text(tx("Check out","办理离场")) }
+                if (route == "preapprovals" && role == "RESIDENT" && state == "ACTIVE") TextButton(onClick = { onAction("cancel_pass") }) { Text(tx("Cancel pass","取消通行证")) }
                 if (route == "parcels" && role == "GUARD" && state == "AWAITING_COLLECTION") {
-                    TextButton(onClick = { onAction("verify_collection") }) { Text("Verify OTP") }
+                    TextButton(onClick = { onAction("verify_collection") }) { Text(tx("Verify OTP","验证 OTP")) }
                 }
             }
         }
@@ -749,14 +749,14 @@ private fun QrValidationContent(api: CvpmsApiClient, message: String, onMessage:
         else onMessage("QR scan cancelled.")
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Validate visitor pass", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        Text("Scan the resident's one-time QR pass. The server checks its status and expiry before recording entry.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tx("Validate visitor pass","验证访客通行证"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Text(tx("Scan the resident's one-time QR pass. The server checks its status and expiry before recording entry.","扫描住户的一次性 QR 通行证。服务器会检查状态与有效期，然后记录访客入场。"), color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (message.isNotBlank()) PremiumMessageStrip(message)
-        OutlinedTextField(token, { token = it }, label = { Text("QR token / manual code") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+        OutlinedTextField(token, { token = it }, label = { Text(tx("QR token / manual code","QR 令牌 / 手动输入代码")) }, modifier = Modifier.fillMaxWidth(), minLines = 2)
         OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
             val options = ScanOptions().apply { setDesiredBarcodeFormats(ScanOptions.QR_CODE); setPrompt("Scan CVPMS visitor pass"); setBeepEnabled(false); setOrientationLocked(false) }
             launcher.launch(options)
-        }) { Icon(Icons.Outlined.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text("Scan QR with camera") }
+        }) { Icon(Icons.Outlined.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text(tx("Scan QR with camera","使用相机扫描 QR")) }
         Button(enabled = token.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth().height(50.dp), onClick = {
             scope.launch {
                 busy = true
@@ -768,7 +768,7 @@ private fun QrValidationContent(api: CvpmsApiClient, message: String, onMessage:
                 busy = false
             }
         }) {
-            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Validate and check in")
+            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text(tx("Validate and check in","验证并登记入场"))
         }
     }
 }
@@ -807,9 +807,9 @@ private fun HouseholdContent(
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("RESIDENT SERVICES", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Text("Your household", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
-                Text("Manage shared access to your residential unit and invitations.", style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
+                Text(tx("RESIDENT SERVICES","住户服务"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(tx("Your household","我的家庭"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
+                Text(tx("Manage shared access to your residential unit and invitations.","管理住宅单位的共享权限及家庭邀请。"), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
             }
         }
         if (message.isNotBlank()) item { PremiumMessageStrip(message) }
@@ -820,19 +820,19 @@ private fun HouseholdContent(
                 elevation = CardDefaults.cardElevation(0.dp),
             ) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("HOUSEHOLD ACCESS", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.78f), fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text(tx("HOUSEHOLD ACCESS","家庭共享权限"), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.78f), fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.weight(1f)) {
                             Text(units.size().toString(), style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
-                            Text("Active units", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.82f))
+                            Text(tx("Active units","有效住宅单位"), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.82f))
                         }
                         Column(Modifier.weight(1f)) {
                             Text(members.size().toString(), style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
-                            Text("Household members", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.82f))
+                            Text(tx("Household members","家庭成员"), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.82f))
                         }
                         Column(Modifier.weight(1f)) {
                             Text(invitations.count { it.isJsonObject && it.asJsonObject.get("status")?.asString == "PENDING" }.toString(), style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
-                            Text("Pending invites", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.82f))
+                            Text(tx("Pending invites","待处理邀请"), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.82f))
                         }
                     }
                 }
@@ -849,14 +849,14 @@ private fun HouseholdContent(
                 ) {
                     Icon(Icons.Outlined.MarkEmailRead, null)
                     Spacer(Modifier.width(7.dp))
-                    Text("Accept invitation")
+                    Text(tx("Accept invitation","接受邀请"))
                 }
                 OutlinedButton(onClick = onRetry, shape = RoundedCornerShape(12.dp)) {
                     Icon(Icons.Outlined.Refresh, null)
                 }
             }
         }
-        item { Text("My units", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy) }
+        item { Text(tx("My units","我的住宅单位"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy) }
         if (units.size() == 0) item { PremiumEmptyState("No active unit", "No active unit is linked to this account yet.", onRetry) }
         items(units.toList()) { element ->
             if (element.isJsonObject) {
@@ -880,7 +880,7 @@ private fun HouseholdContent(
             }
         }
         item { Text("Household members", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy) }
-        if (members.size() == 0) item { Text("No active household members found.", style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText) }
+        if (members.size() == 0) item { Text(tx("No active household members found.","没有找到有效的家庭成员。"), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText) }
         items(members.toList()) { element ->
             if (element.isJsonObject) {
                 val member = element.asJsonObject
@@ -900,15 +900,15 @@ private fun HouseholdContent(
                         Column(horizontalAlignment = Alignment.End) {
                             PremiumStatusBadge(member.get("role")?.asString ?: "MEMBER")
                             if (canManageMembers && member.get("role")?.asString == "MEMBER") {
-                                TextButton(onClick = { onRevokeMember(member) }, colors = ButtonDefaults.textButtonColors(contentColor = CvpmsTokens.Error)) { Text("Remove access") }
+                                TextButton(onClick = { onRevokeMember(member) }, colors = ButtonDefaults.textButtonColors(contentColor = CvpmsTokens.Error)) { Text(tx("Remove access","移除访问权限")) }
                             }
                         }
                     }
                 }
             }
         }
-        item { Text("Invitations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy) }
-        if (invitations.size() == 0) item { Text("No invitations found.", style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText) }
+        item { Text(tx("Invitations","邀请记录"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy) }
+        if (invitations.size() == 0) item { Text(tx("No invitations found.","没有找到邀请记录。"), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText) }
         items(invitations.toList()) { element ->
             if (element.isJsonObject) {
                 val invitation = element.asJsonObject
@@ -1032,8 +1032,8 @@ private fun ProfileContent(data: JsonObject?, loading: Boolean, message: String,
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 2.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text("ACCOUNT SETTINGS", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Text("My profile", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
-            Text("Review your account details and security settings.", style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
+            Text(tx("My profile","我的个人资料"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
+            Text(tx("Review your account details and security settings.","查看账号资料与安全设置。"), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
         }
         Card(colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Navy), shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(0.dp)) {
             Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
@@ -1050,7 +1050,7 @@ private fun ProfileContent(data: JsonObject?, loading: Boolean, message: String,
                 }
             }
         }
-        Text("Personal information", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
+        Text(tx("Personal information","个人资料"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
         listOf("display_name", "email", "phone").forEach { key ->
             val value = field(key)
             if (value.isNotBlank()) {
@@ -1084,10 +1084,10 @@ private fun ProfileContent(data: JsonObject?, loading: Boolean, message: String,
         }
         if (message.isNotBlank()) PremiumMessageStrip(message)
         Button(onClick = onEditProfile, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) {
-            Icon(Icons.Outlined.Edit, null); Spacer(Modifier.width(7.dp)); Text("Edit profile")
+            Icon(Icons.Outlined.Edit, null); Spacer(Modifier.width(7.dp)); Text(tx("Edit profile","编辑个人资料"))
         }
         OutlinedButton(onClick = onChangePassword, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {
-            Icon(Icons.Outlined.Lock, null); Spacer(Modifier.width(7.dp)); Text("Change password")
+            Icon(Icons.Outlined.Lock, null); Spacer(Modifier.width(7.dp)); Text(tx("Change password","更改密码"))
         }
     }
 }
@@ -1131,7 +1131,7 @@ private fun EditProfileDialog(
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
             ) {
-                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text("Save changes")
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text(tx("Save changes","保存更改"))
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = CvpmsTokens.SecondaryText) } }
@@ -1188,7 +1188,7 @@ private fun CvpmsFormDialog(title: String, fields: List<FieldSpec>, busy: Boolea
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
             ) {
-                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text("Review and submit")
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text(tx("Review and submit","确认并提交"))
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = CvpmsTokens.SecondaryText) } }
@@ -1212,7 +1212,7 @@ private fun ConfirmInputDialog(title: String, description: String, label: String
             }
         },
         confirmButton = {
-            Button(enabled = value.isNotBlank(), onClick = { onConfirm(value.trim()) }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) { Text("Continue") }
+            Button(enabled = value.isNotBlank(), onClick = { onConfirm(value.trim()) }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) { Text(tx("Continue","继续")) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
@@ -1229,7 +1229,7 @@ private fun ConfirmActionDialog(title: String, description: String, onDismiss: (
         title = { Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
         text = { Text(description, style = MaterialTheme.typography.bodySmall) },
         confirmButton = {
-            Button(onClick = onConfirm, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) { Text("Confirm") }
+            Button(onClick = onConfirm, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) { Text(tx("Confirm","确认")) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
@@ -1247,7 +1247,7 @@ private fun VerifyCollectionDialog(busy: Boolean, onDismiss: () -> Unit, onConfi
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("PARCEL COLLECTION", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Text("Verify collection", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(tx("Verify collection","验证包裹领取"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         },
         text = {
@@ -1256,7 +1256,7 @@ private fun VerifyCollectionDialog(busy: Boolean, onDismiss: () -> Unit, onConfi
                 OutlinedTextField(
                     value = code,
                     onValueChange = { input -> if (input.length <= 6 && input.all(Char::isDigit)) code = input },
-                    label = { Text("6-digit OTP") },
+                    label = { Text(tx("6-digit OTP","六位 OTP")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(13.dp),
@@ -1267,7 +1267,7 @@ private fun VerifyCollectionDialog(busy: Boolean, onDismiss: () -> Unit, onConfi
         },
         confirmButton = {
             Button(enabled = !busy && code.length == 6, onClick = { onConfirm(code) }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) {
-                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text("Verify and collect")
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text(tx("Verify and collect","验证并完成领取"))
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
@@ -1287,13 +1287,13 @@ private fun ChangePasswordDialog(busy: Boolean, onDismiss: () -> Unit, onConfirm
         title = { Text("Change password", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(old, { old = it }, label = { Text("Current password") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(13.dp))
-                OutlinedTextField(new, { new = it }, label = { Text("New password (8+ characters)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(13.dp))
+                OutlinedTextField(old, { old = it }, label = { Text(tx("Current password","当前密码")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(13.dp))
+                OutlinedTextField(new, { new = it }, label = { Text(tx("New password (8+ characters)","新密码（至少 8 个字符）")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(13.dp))
             }
         },
         confirmButton = {
             Button(enabled = !busy && old.isNotBlank() && new.length >= 8, onClick = { onConfirm(old, new) }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) {
-                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text("Update password")
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text(tx("Update password","更新密码"))
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
@@ -1341,7 +1341,7 @@ private fun QrPassDialog(qrPayload: String, onDismiss: () -> Unit) {
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("VISITOR PRE-APPROVAL", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
-                Text("Visitor pass created", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(tx("Visitor pass created","访客通行证已建立"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         },
         text = {
@@ -1351,7 +1351,7 @@ private fun QrPassDialog(qrPayload: String, onDismiss: () -> Unit) {
                         Image(bitmap.asImageBitmap(), contentDescription = "One-time visitor QR pass", modifier = Modifier.padding(10.dp).size(208.dp))
                     }
                 }
-                Text("Show this QR at the security gate. The pass is validated by the backend and can be used only once before expiry.", style = MaterialTheme.typography.bodySmall)
+                Text(tx("Show this QR at the security gate. The pass is validated by the backend and can be used only once before expiry.","请在保安岗亭出示此 QR。通行证由后端验证，并且只能在有效期内使用一次。"), style = MaterialTheme.typography.bodySmall)
                 Text("Keep the QR private. Anyone holding it may attempt to present it before it expires.", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Warning)
             }
         },
@@ -1374,47 +1374,121 @@ private fun EmptyState(title: String, detail: String, onRetry: () -> Unit) {
         Icon(Icons.Outlined.Inbox, contentDescription = null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TextButton(onClick = onRetry) { Text("Refresh") }
+        TextButton(onClick = onRetry) { Text(tx("Refresh","刷新")) }
     }
 }
 
-private fun routeTitle(route: String) = when (route) {
-    "accounts" -> "User Account Management"
-    "units" -> "Resident & Unit Management"
-    "visitors" -> "Visitor Record Management"
-    "preapprovals" -> "Visitor Pre-Approval Management"
-    "parcels" -> "Parcel Receiving Management"
-    "collections" -> "Parcel Collection Management"
-    "notifications" -> "In-App Notifications"
-    else -> "CVPMS"
-}
+@Composable
+private fun routeTitle(route: String) = tx(
+    when (route) {
+        "accounts" -> "User Account Management"
+        "units" -> "Resident & Unit Management"
+        "visitors" -> "Visitor Record Management"
+        "preapprovals" -> "Visitor Pre-Approval Management"
+        "parcels" -> "Parcel Receiving Management"
+        "collections" -> "Parcel Collection Management"
+        "notifications" -> "In-App Notifications"
+        else -> "CVPMS"
+    },
+    when (route) {
+        "accounts" -> "用户账号管理"
+        "units" -> "住户与单位管理"
+        "visitors" -> "访客记录管理"
+        "preapprovals" -> "访客预先批准管理"
+        "parcels" -> "包裹接收管理"
+        "collections" -> "包裹领取管理"
+        "notifications" -> "应用内通知"
+        else -> "CVPMS"
+    }
+)
 
-private fun routeSubtitle(route: String, role: String) = when (route) {
-    "accounts" -> "Manage accounts, roles and resident approvals."
-    "units" -> if (role == "RESIDENT") "View your active residential unit." else "Create and maintain residential units."
-    "residents" -> "Review resident registration and unit membership."
-    "household" -> "Invite household members and accept one-time invitations."
-    "visitors" -> if (role == "GUARD") "Register walk-in visitors and record departures." else "Review visitor entry history for your unit."
-    "preapprovals" -> "Create, review and cancel one-time visitor passes."
-    "parcels" -> if (role == "GUARD") "Register parcels received at the gate." else "Track parcels awaiting collection."
-    "collections" -> "Review verified parcel collection records."
-    else -> "Review current records and status."
-}
+@Composable
+private fun routeSubtitle(route: String, role: String) = tx(
+    when (route) {
+        "accounts" -> "Manage accounts, roles and resident approvals."
+        "units" -> if (role == "RESIDENT") "View your active residential unit." else "Create and maintain residential units."
+        "residents" -> "Review resident registration and unit membership."
+        "household" -> "Invite household members and accept one-time invitations."
+        "visitors" -> if (role == "GUARD") "Register walk-in visitors and record departures." else "Review visitor entry history for your unit."
+        "preapprovals" -> "Create, review and cancel one-time visitor passes."
+        "parcels" -> if (role == "GUARD") "Register parcels received at the gate." else "Track parcels awaiting collection."
+        "collections" -> "Review verified parcel collection records."
+        else -> "Review current records and status."
+    },
+    when (route) {
+        "accounts" -> "管理账号、角色及住户审批。"
+        "units" -> if (role == "RESIDENT") "查看已关联的住宅单位。" else "建立并维护住宅单位。"
+        "residents" -> "审核住户注册及单位关联。"
+        "household" -> "邀请家庭成员并接受一次性邀请。"
+        "visitors" -> if (role == "GUARD") "登记临时访客及离场记录。" else "查看本单位访客出入记录。"
+        "preapprovals" -> "建立、查看及取消一次性访客通行证。"
+        "parcels" -> if (role == "GUARD") "登记门岗接收的包裹。" else "追踪等待领取的包裹。"
+        "collections" -> "查看已验证的包裹领取记录。"
+        else -> "查看当前记录与状态。"
+    }
+)
 
-private fun emptyDescription(route: String) = when (route) {
-    "accounts" -> "No accounts found. Users must register before an administrator can approve them."
-    "units" -> "No units found. Create a residential unit first."
-    "residents" -> "No resident accounts found."
-    "household" -> "No household invitations found."
-    "visitors" -> "No visitor records found."
-    "preapprovals" -> "No visitor passes yet. Create a pass before your guest arrives."
-    "parcels" -> "No parcels found."
-    "collections" -> "No collection history yet."
-    "notifications" -> "No in-app parcel notifications yet."
-    else -> "Nothing to show yet."
-}
+@Composable
+private fun emptyDescription(route: String) = tx(
+    when (route) {
+        "accounts" -> "No accounts found. Users must register before an administrator can approve them."
+        "units" -> "No units found. Create a residential unit first."
+        "residents" -> "No resident accounts found."
+        "household" -> "No household invitations found."
+        "visitors" -> "No visitor records found."
+        "preapprovals" -> "No visitor passes yet. Create a pass before your guest arrives."
+        "parcels" -> "No parcels found."
+        "collections" -> "No collection history yet."
+        "notifications" -> "No in-app parcel notifications yet."
+        else -> "Nothing to show yet."
+    },
+    when (route) {
+        "accounts" -> "目前没有账号。用户注册后，管理员才能审核。"
+        "units" -> "目前没有住宅单位，请先建立住宅单位。"
+        "residents" -> "目前没有住户账号。"
+        "household" -> "目前没有家庭邀请记录。"
+        "visitors" -> "目前没有访客记录。"
+        "preapprovals" -> "目前没有访客通行证。请在访客抵达前建立通行证。"
+        "parcels" -> "目前没有包裹记录。"
+        "collections" -> "目前没有领取历史。"
+        "notifications" -> "目前没有应用内包裹通知。"
+        else -> "目前没有可显示的资料。"
+    }
+)
 
-private fun readable(key: String) = key.replace('_', ' ').replaceFirstChar { it.uppercase() }
+@Composable
+private fun readable(key: String): String = tx(
+    key.replace('_', ' ').replaceFirstChar { it.uppercase() },
+    when (key) {
+        "display_name" -> "显示名称"
+        "email" -> "电子邮箱"
+        "phone" -> "电话"
+        "role" -> "角色"
+        "status" -> "状态"
+        "unit_code" -> "住宅单位"
+        "unit_number" -> "单位编号"
+        "block" -> "楼栋"
+        "floor_label" -> "楼层"
+        "member_count" -> "成员数量"
+        "vehicle_plate" -> "车牌号码"
+        "purpose" -> "访客目的"
+        "checked_in_at" -> "入场时间"
+        "checked_out_at" -> "离场时间"
+        "visitor_phone" -> "访客电话"
+        "expected_at" -> "预计到访时间"
+        "expires_at" -> "有效期限"
+        "courier_company" -> "快递公司"
+        "tracking_number" -> "物流单号"
+        "description" -> "说明"
+        "notification_status" -> "通知状态"
+        "received_at" -> "接收时间"
+        "parcel_id" -> "包裹编号"
+        "collected_at" -> "领取时间"
+        "guard_name" -> "保安姓名"
+        "created_at" -> "建立时间"
+        else -> key.replace('_', ' ').replaceFirstChar { it.uppercase() }
+    }
+)
 private fun JsonElement.asStringOrValue(): String = try { if (isJsonPrimitive) asString else toString() } catch (_: Exception) { toString() }
 private fun isSuccess(response: JsonObject): Boolean = response.get("success")?.asBoolean == true
 private fun responseMessage(response: JsonObject): String = response.get("message")?.asString ?: "Request completed."
