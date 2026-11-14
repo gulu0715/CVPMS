@@ -70,7 +70,7 @@ fun PremiumAuthScreen(
             try {
                 unitRows = api.registrationUnits()
                 if (unitRows.size() == 0) {
-                    message = tx("No active residential units are available yet. Contact the administrator.",
+                    message = authText(language, "No active residential units are available yet. Contact the administrator.",
                         "目前没有可选的住宅单位，请联系管理员。")
                     messageIsError = true
                 }
@@ -317,10 +317,10 @@ fun PremiumAuthScreen(
                                 try {
                                     if (registerMode) {
                                         if (!passwordStrong) {
-                                            message = tx("Please meet all password requirements.","请满足全部密码强度要求。")
+                                            message = authText(language, "Please meet all password requirements.","请满足全部密码强度要求。")
                                             messageIsError = true
                                         } else if (password != confirmPassword) {
-                                            message = tx("The passwords do not match.","两次输入的密码不一致。")
+                                            message = authText(language, "The passwords do not match.","两次输入的密码不一致。")
                                             messageIsError = true
                                         } else {
                                             val response = api.post(
@@ -345,20 +345,20 @@ fun PremiumAuthScreen(
                                                         onSignedIn(me.getAsJsonObject("data"))
                                                     } else {
                                                         store.clear()
-                                                        message = me.get("message")?.asString ?: tx("Your account was created, but the profile could not be loaded. Please sign in.",
+                                                        message = me.get("message")?.asString ?: authText(language, "Your account was created, but the profile could not be loaded. Please sign in.",
                                                             "账号已建立，但暂时无法读取资料，请重新登录。")
                                                         messageIsError = false
                                                         registerMode = false
                                                     }
                                                 } else {
                                                     message = response.get("message")?.asString
-                                                        ?: tx("Registration complete. Verify your email if requested, then sign in. No administrator approval is needed.",
+                                                        ?: authText(language, "Registration complete. Verify your email if requested, then sign in. No administrator approval is needed.",
                                                             "注册完成。如系统要求，请先验证邮箱，然后登录；无需管理员审批。")
                                                     messageIsError = false
                                                     registerMode = false
                                                 }
                                             } else {
-                                                message = response.get("message")?.asString ?: tx("Registration was not accepted.","注册未成功。")
+                                                message = response.get("message")?.asString ?: authText(language, "Registration was not accepted.","注册未成功。")
                                                 messageIsError = true
                                             }
                                         }
@@ -372,11 +372,11 @@ fun PremiumAuthScreen(
                                                 onSignedIn(me.getAsJsonObject("data"))
                                             } else {
                                                 store.clear()
-                                                message = me.get("message")?.asString ?: tx("Unable to load your profile.","无法读取个人资料。")
+                                                message = me.get("message")?.asString ?: authText(language, "Unable to load your profile.","无法读取个人资料。")
                                                 messageIsError = true
                                             }
                                         } else {
-                                            message = response.get("message")?.asString ?: tx("Sign in was not successful.","登录失败。")
+                                            message = response.get("message")?.asString ?: authText(language, "Sign in was not successful.","登录失败。")
                                             messageIsError = true
                                         }
                                     }
@@ -449,3 +449,6 @@ private fun authErrorMessage(error: Exception): String {
     }
     return error.message ?: "Unexpected error."
 }
+
+private fun authText(language: String, english: String, chinese: String): String =
+    if (language == "zh") chinese else english
