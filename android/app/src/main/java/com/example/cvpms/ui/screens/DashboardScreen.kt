@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.cvpms.tx
 import com.example.cvpms.ui.theme.CvpmsTokens
 import com.google.gson.JsonObject
 
@@ -68,7 +69,7 @@ fun DashboardScreen(
         ) {
             CircularProgressIndicator(color = CvpmsTokens.Teal)
             Spacer(Modifier.height(12.dp))
-            Text("Loading your community overview", color = CvpmsTokens.SecondaryText, style = MaterialTheme.typography.bodySmall)
+            Text(tx("Loading your community overview","正在加载社区概览"), color = CvpmsTokens.SecondaryText, style = MaterialTheme.typography.bodySmall)
         }
         return
     }
@@ -76,9 +77,9 @@ fun DashboardScreen(
     val metrics = metricsFor(role)
     val values = data?.getAsJsonObject("data")
     val subtitle = when (role) {
-        "ADMIN" -> "Your community, at a glance."
-        "GUARD" -> "A clear view of today's gate operations."
-        else -> "Your home and community, in one place."
+        "ADMIN" -> tx("Your community, at a glance.","一览社区整体情况。")
+        "GUARD" -> tx("A clear view of today's gate operations.","清晰掌握今日门岗运作。")
+        else -> tx("Your home and community, in one place.","在一个地方掌握你的住家与社区资讯。")
     }
     val greeting = name.trim().substringBefore(' ').ifBlank { "there" }
 
@@ -87,7 +88,7 @@ fun DashboardScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("Good day, $greeting", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
+            Text(tx("Good day, $greeting","你好，$greeting"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = CvpmsTokens.SecondaryText)
         }
 
@@ -124,16 +125,16 @@ fun DashboardScreen(
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Community overview", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
+                Text(tx("Community overview","社区概览"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
                 Spacer(Modifier.weight(1f))
-                Text("LIVE DATA", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                Text(tx("LIVE DATA","实时数据"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
             }
             if (values == null || values.entrySet().isEmpty()) {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("No overview data available", fontWeight = FontWeight.SemiBold, color = CvpmsTokens.PrimaryText)
-                        Text("Check your account access and network connection, then try again.", style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
-                        OutlinedButton(onClick = onRetry) { Text("Refresh data") }
+                        Text(tx("No overview data available","目前没有概览数据"), fontWeight = FontWeight.SemiBold, color = CvpmsTokens.PrimaryText)
+                        Text(tx("Check your account access and network connection, then try again.","请检查账号权限与网络连接，然后重试。"), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
+                        OutlinedButton(onClick = onRetry) { Text(tx("Refresh data","刷新数据")) }
                     }
                 }
             } else {
@@ -152,7 +153,7 @@ fun DashboardScreen(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Quick access", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
+            Text(tx("Quick access","快捷入口"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
             quickLinks(role).chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(11.dp), modifier = Modifier.fillMaxWidth()) {
                     pair.forEach { link ->
@@ -172,8 +173,8 @@ fun DashboardScreen(
                                     Spacer(Modifier.weight(1f))
                                     Icon(Icons.Outlined.ArrowForward, null, tint = CvpmsTokens.SecondaryText, modifier = Modifier.size(16.dp))
                                 }
-                                Text(link.title, style = MaterialTheme.typography.titleSmall, color = CvpmsTokens.PrimaryText, fontWeight = FontWeight.Bold)
-                                Text(link.detail, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText, lineHeight = 15.sp)
+                                Text(localizedQuickTitle(link.title), style = MaterialTheme.typography.titleSmall, color = CvpmsTokens.PrimaryText, fontWeight = FontWeight.Bold)
+                                Text(localizedQuickDetail(link.detail), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText, lineHeight = 15.sp)
                             }
                         }
                     }
@@ -183,7 +184,7 @@ fun DashboardScreen(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Quick guide", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
+            Text(tx("Quick guide","使用指南"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(16.dp),
@@ -210,7 +211,7 @@ private fun MetricCard(metric: DashboardMetric, value: String, modifier: Modifie
             }
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(value, fontSize = 25.sp, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
-                Text(metric.label, style = MaterialTheme.typography.labelMedium, color = CvpmsTokens.SecondaryText, lineHeight = 17.sp)
+                Text(localizedMetricLabel(metric.key), style = MaterialTheme.typography.labelMedium, color = CvpmsTokens.SecondaryText, lineHeight = 17.sp)
             }
         }
     }
@@ -283,3 +284,89 @@ private fun roleGuide(role: String) = when (role) {
     "GUARD" -> "Validate one-time visitor QR passes, register walk-in visitors, receive parcels and verify collection OTPs. Each protected action is checked by the backend."
     else -> "Create visitor passes before guests arrive, review parcel notifications and manage household invitations when you are the Primary Resident. Your data is restricted to your active unit memberships."
 }
+
+@Composable
+private fun localizedMetricLabel(key: String): String = tx(
+    key,
+    when(key) {
+        "Accounts" -> "用户账号"
+        "Pending approvals" -> "待审批账号"
+        "Residential units" -> "住宅单位"
+        "Visitors on site" -> "当前在场访客"
+        "Parcels awaiting collection" -> "待领取包裹"
+        "Collections (last 24 hours)" -> "过去 24 小时领取"
+        "My units" -> "我的住宅单位"
+        "Visitor passes" -> "访客通行证"
+        "Visitor records" -> "访客记录"
+        "Unread parcel notifications" -> "未读包裹通知"
+        else -> key
+    }
+)
+
+@Composable
+private fun localizedQuickTitle(value: String): String = tx(value, when(value) {
+    "Approvals" -> "账号审批"
+    "Residential units" -> "住宅单位"
+    "Visitor records" -> "访客记录"
+    "Parcel receiving" -> "包裹接收"
+    "QR validation" -> "二维码验证"
+    "Visitors" -> "访客"
+    "Receive parcel" -> "接收包裹"
+    "Collections" -> "包裹领取"
+    "Visitor pass" -> "访客通行证"
+    "My unit" -> "我的单位"
+    "Household" -> "家庭成员"
+    "My parcels" -> "我的包裹"
+    else -> value
+})
+
+@Composable
+private fun localizedQuickDetail(value: String): String = tx(value, when(value) {
+    "Review account requests" -> "审核账号申请"
+    "Manage unit records" -> "管理住宅单位资料"
+    "Review gate activity" -> "查看门岗活动"
+    "Review parcel records" -> "查看包裹记录"
+    "Scan a visitor pass" -> "扫描访客通行证"
+    "Register a walk-in" -> "登记临时访客"
+    "Register a delivery" -> "登记包裹送达"
+    "Verify collection OTP" -> "验证包裹领取 OTP"
+    "Pre-approve a guest" -> "预先批准访客"
+    "View shared unit access" -> "查看住宅共享权限"
+    "Manage invitations" -> "管理家庭邀请"
+    "Review parcel status" -> "查看包裹状态"
+    else -> value
+})
+
+@Composable
+private fun roleTitle(role: String) = tx(
+    when(role) { "ADMIN" -> "ADMINISTRATOR WORKSPACE"; "GUARD" -> "SECURITY OPERATIONS"; else -> "RESIDENT PORTAL" },
+    when(role) { "ADMIN" -> "管理员工作区"; "GUARD" -> "保安工作区"; else -> "住户门户" }
+)
+
+@Composable
+private fun roleMessage(role: String) = tx(
+    when(role) {
+        "ADMIN" -> "Manage residents, units and daily community activity."
+        "GUARD" -> "Keep visitor entry and parcel handover moving securely."
+        else -> "Stay up to date with visitors, household access and parcels."
+    },
+    when(role) {
+        "ADMIN" -> "管理住户、住宅单位及社区日常活动。"
+        "GUARD" -> "安全处理访客进出与包裹交接。"
+        else -> "随时掌握访客、家庭共享权限和包裹资讯。"
+    }
+)
+
+@Composable
+private fun roleGuide(role: String) = tx(
+    when(role) {
+        "ADMIN" -> "Review account approvals, maintain residential units and monitor visitor, parcel and collection activity. Sensitive changes are processed through role-checked Supabase functions."
+        "GUARD" -> "Validate one-time visitor QR passes, register walk-in visitors, receive parcels and verify collection OTPs. Each protected action is checked by the backend."
+        else -> "Create visitor passes before guests arrive, review parcel notifications and manage household invitations when you are the Primary Resident. Your data is restricted to your active unit memberships."
+    },
+    when(role) {
+        "ADMIN" -> "审核账号申请、维护住宅单位，并查看访客、包裹及领取活动。敏感操作由经过角色权限检查的 Supabase 函数处理。"
+        "GUARD" -> "验证一次性访客二维码、登记临时访客、接收包裹并验证领取 OTP。每项受保护操作都会由后端检查权限。"
+        else -> "访客到来前先建立通行证，查看包裹通知，并在你是主要住户时管理家庭邀请。你只能访问自己有效住宅单位的资料。"
+    }
+)
