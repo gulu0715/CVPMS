@@ -22,7 +22,7 @@ private data class NativeNavItem(val route:String,val title:String,val subtitle:
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject,onLogout:()->Unit) {
+fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject,language:String,onLanguageChange:(String)->Unit,onLogout:()->Unit) {
     val role=user.get("role")?.asString?: "RESIDENT"
     val displayName=user.get("display_name")?.asString?: "CVPMS User"
     val items=nativeNavigationFor(role)
@@ -41,7 +41,10 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
                         Text("CVPMS",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy,letterSpacing=(-0.3).sp)
                         Text("${roleLabel(role)} WORKSPACE",style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.Teal,letterSpacing=0.8.sp)
                     }
-                    if(role=="ADMIN") IconButton(onClick={selected="notifications"}){Icon(Icons.Outlined.NotificationsNone,"Notifications",tint=CvpmsTokens.SecondaryText)}
+                    TextButton(onClick={onLanguageChange(if(language=="en") "zh" else "en")}) {
+                        Text(if(language=="en") "中文" else "EN",fontWeight=FontWeight.Bold,color=CvpmsTokens.Blue)
+                    }
+                    if(role=="ADMIN") IconButton(onClick={selected="notifications"}){Icon(Icons.Outlined.NotificationsNone,tx("Notifications","通知"),tint=CvpmsTokens.SecondaryText)}
                     Surface(color=CvpmsTokens.SoftTeal,shape=RoundedCornerShape(50),modifier=Modifier.size(36.dp)){Box(contentAlignment=Alignment.Center){Text(displayName.trim().firstOrNull()?.uppercase()?:"U",color=CvpmsTokens.Teal,fontWeight=FontWeight.Bold)}}
                 }
                 HorizontalDivider(color=CvpmsTokens.Border.copy(alpha=0.75f))
@@ -49,8 +52,8 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
         },
         bottomBar={
             NavigationBar(containerColor=CvpmsTokens.Surface,tonalElevation=0.dp) {
-                pinnedItems.forEach{item->NavigationBarItem(selected=selected==item.route,onClick={selected=item.route},icon={Icon(item.icon,item.title)},label={Text(bottomLabel(item.route),maxLines=1)},colors=NavigationBarItemDefaults.colors(selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,indicatorColor=CvpmsTokens.SoftBlue,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.SecondaryText))}
-                NavigationBarItem(selected=selected !in pinned,onClick={showMore=true},icon={Icon(Icons.Outlined.MoreHoriz,"More options")},label={Text("More")},colors=NavigationBarItemDefaults.colors(selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,indicatorColor=CvpmsTokens.SoftBlue,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.SecondaryText))
+                pinnedItems.forEach{item->NavigationBarItem(selected=selected==item.route,onClick={selected=item.route},icon={Icon(item.icon,item.title)},label={Text(localizedBottomLabel(item.route),maxLines=1)},colors=NavigationBarItemDefaults.colors(selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,indicatorColor=CvpmsTokens.SoftBlue,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.SecondaryText))}
+                NavigationBarItem(selected=selected !in pinned,onClick={showMore=true},icon={Icon(Icons.Outlined.MoreHoriz,"More options")},label={Text(tx("More","更多"))},colors=NavigationBarItemDefaults.colors(selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,indicatorColor=CvpmsTokens.SoftBlue,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.SecondaryText))
             }
         },
         containerColor=CvpmsTokens.Background,
@@ -59,11 +62,11 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
     }
     if(showMore) ModalBottomSheet(onDismissRequest={showMore=false},containerColor=CvpmsTokens.Surface,dragHandle={BottomSheetDefaults.DragHandle(color=CvpmsTokens.Border)}) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=18.dp).padding(bottom=18.dp)) {
-            Text("Workspace menu",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy)
-            Text("More tools for ${roleLabel(role).lowercase()}",style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.SecondaryText,modifier=Modifier.padding(top=3.dp,bottom=12.dp))
-            overflow.forEach{item->NavigationDrawerItem(label={Column{Text(item.title,fontWeight=FontWeight.SemiBold);Text(item.subtitle,style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.SecondaryText)}},selected=selected==item.route,onClick={selected=item.route;showMore=false},icon={Icon(item.icon,null)},modifier=Modifier.padding(vertical=2.dp),colors=NavigationDrawerItemDefaults.colors(selectedContainerColor=CvpmsTokens.SoftBlue,selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.PrimaryText))}
+            Text(tx("Workspace menu","工作区菜单"),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy)
+            Text(tx("More tools for ${roleLabel(role).lowercase()}","更多${if(role=="ADMIN") "管理员" else if(role=="GUARD") "保安" else "住户"}工具"),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.SecondaryText,modifier=Modifier.padding(top=3.dp,bottom=12.dp))
+            overflow.forEach{item->NavigationDrawerItem(label={Column{Text(localizedRouteTitle(item.route),fontWeight=FontWeight.SemiBold);Text(localizedRouteSubtitle(item.route),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.SecondaryText)}},selected=selected==item.route,onClick={selected=item.route;showMore=false},icon={Icon(item.icon,null)},modifier=Modifier.padding(vertical=2.dp),colors=NavigationDrawerItemDefaults.colors(selectedContainerColor=CvpmsTokens.SoftBlue,selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.PrimaryText))}
             HorizontalDivider(Modifier.padding(vertical=10.dp),color=CvpmsTokens.Border)
-            NavigationDrawerItem(label={Text("Sign out",fontWeight=FontWeight.SemiBold)},selected=false,onClick={showMore=false;onLogout()},icon={Icon(Icons.Outlined.Logout,null)},colors=NavigationDrawerItemDefaults.colors(unselectedIconColor=CvpmsTokens.Error,unselectedTextColor=CvpmsTokens.Error))
+            NavigationDrawerItem(label={Text(tx("Sign out","退出登录"),fontWeight=FontWeight.SemiBold)},selected=false,onClick={showMore=false;onLogout()},icon={Icon(Icons.Outlined.Logout,null)},colors=NavigationDrawerItemDefaults.colors(unselectedIconColor=CvpmsTokens.Error,unselectedTextColor=CvpmsTokens.Error))
         }
     }
 }
@@ -100,3 +103,16 @@ private fun nativeNavigationFor(role:String):List<NativeNavItem> = when(role) {
 }
 private fun bottomLabel(route:String)=when(route){"dashboard"->"Home";"accounts"->"Accounts";"units"->"Units";"visitors"->"Visitors";"qrvalidate"->"QR scan";"preapprovals"->"Passes";else->route}
 private fun roleLabel(role:String)=when(role){"ADMIN"->"ADMINISTRATOR";"GUARD"->"SECURITY GUARD";else->"RESIDENT"}
+
+@Composable
+private fun localizedRouteTitle(route:String):String = tx(
+    when(route){"dashboard"->"Dashboard";"accounts"->"User Account Management";"residents"->"Residents";"units"->"Resident & Unit Management";"household"->"Household Members";"visitors"->"Visitor Record Management";"preapprovals"->"Visitor Pre-Approval";"parcels"->"Parcel Receiving Management";"collections"->"Parcel Collection Management";"notifications"->"In-App Notifications";"qrvalidate"->"Visitor QR Validation";"profile"->"Profile";else->"Dashboard"},
+    when(route){"dashboard"->"控制台";"accounts"->"用户账号管理";"residents"->"住户";"units"->"住户与单位管理";"household"->"家庭成员";"visitors"->"访客记录管理";"preapprovals"->"访客预先批准";"parcels"->"包裹接收管理";"collections"->"包裹领取管理";"notifications"->"应用内通知";"qrvalidate"->"访客二维码验证";"profile"->"个人资料";else->"控制台"}
+)
+@Composable
+private fun localizedRouteSubtitle(route:String):String = tx(
+    when(route){"dashboard"->"Community overview";"accounts"->"Accounts and approvals";"residents"->"Resident approvals and unit links";"units"->"Residential units";"household"->"Shared unit access and invitations";"visitors"->"Check-in and check-out";"preapprovals"->"Visitor passes";"parcels"->"Received parcels";"collections"->"Verified collections";"notifications"->"Parcel notifications";"qrvalidate"->"Scan one-time pass";else->"Account settings"},
+    when(route){"dashboard"->"社区概览";"accounts"->"账号与审批";"residents"->"住户审批与单位关联";"units"->"住宅单位";"household"->"共享单位访问与邀请";"visitors"->"访客登记与离场";"preapprovals"->"访客通行证";"parcels"->"已接收的包裹";"collections"->"已验证的领取记录";"notifications"->"包裹通知";"qrvalidate"->"扫描一次性通行证";else->"账号设置"}
+)
+@Composable
+private fun localizedBottomLabel(route:String):String = tx(bottomLabel(route), when(route){"dashboard"->"主页";"accounts"->"账号";"units"->"单位";"visitors"->"访客";"qrvalidate"->"二维码";"preapprovals"->"通行证";else->"更多"})
