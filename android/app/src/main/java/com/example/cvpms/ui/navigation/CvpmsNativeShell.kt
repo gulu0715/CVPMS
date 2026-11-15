@@ -78,7 +78,7 @@ private fun nativeNavigationFor(role:String):List<NativeNavItem> = when(role) {
         NativeNavItem("residents","Residents","Resident approvals and unit links",Icons.Outlined.PeopleAlt),
         NativeNavItem("units","Resident & Unit Management","Residential units",Icons.Outlined.HomeWork),
         NativeNavItem("visitors","Visitor Record Management","Check-in and check-out",Icons.Outlined.Badge),
-        NativeNavItem("preapprovals","Visitor Pre-Approval","Visitor passes",Icons.Outlined.QrCode2),
+        NativeNavItem("preapprovals","Visitor Pre-Approval Management","Visitor passes",Icons.Outlined.QrCode2),
         NativeNavItem("parcels","Parcel Receiving Management","Received parcels",Icons.Outlined.Inventory2),
         NativeNavItem("collections","Parcel Collection Management","Verified collections",Icons.Outlined.Verified),
         NativeNavItem("notifications","In-App Notifications","Parcel notifications",Icons.Outlined.Notifications),
@@ -95,7 +95,7 @@ private fun nativeNavigationFor(role:String):List<NativeNavItem> = when(role) {
         NativeNavItem("dashboard","Home","Your community",Icons.Outlined.Dashboard),
         NativeNavItem("units","My Unit","Your residential unit",Icons.Outlined.HomeWork),
         NativeNavItem("household","Household Members","Shared unit access and invitations",Icons.Outlined.PeopleAlt),
-        NativeNavItem("preapprovals","Visitor Pre-Approval","Invite your visitors",Icons.Outlined.QrCode2),
+        NativeNavItem("preapprovals","Visitor Pre-Approval Management","Invite your visitors",Icons.Outlined.QrCode2),
         NativeNavItem("visitors","Visitor Record Management","My visitor history",Icons.Outlined.Badge),
         NativeNavItem("parcels","Parcel Receiving Management","My parcels",Icons.Outlined.Inventory2),
         NativeNavItem("collections","Parcel Collection Management","My collection history",Icons.Outlined.Verified),
@@ -106,8 +106,8 @@ private fun roleLabel(role:String)=when(role){"ADMIN"->"ADMINISTRATOR";"GUARD"->
 
 @Composable
 private fun localizedRouteTitle(route:String):String = tx(
-    when(route){"dashboard"->"Dashboard";"accounts"->"User Account Management";"residents"->"Residents";"units"->"Resident & Unit Management";"household"->"Household Members";"visitors"->"Visitor Record Management";"preapprovals"->"Visitor Pre-Approval";"parcels"->"Parcel Receiving Management";"collections"->"Parcel Collection Management";"notifications"->"In-App Notifications";"qrvalidate"->"Visitor QR Validation";"profile"->"Profile";else->"Dashboard"},
-    when(route){"dashboard"->"控制台";"accounts"->"用户账号管理";"residents"->"住户";"units"->"住户与单位管理";"household"->"家庭成员";"visitors"->"访客记录管理";"preapprovals"->"访客预先批准";"parcels"->"包裹接收管理";"collections"->"包裹领取管理";"notifications"->"应用内通知";"qrvalidate"->"访客二维码验证";"profile"->"个人资料";else->"控制台"}
+    when(route){"dashboard"->"Dashboard";"accounts"->"User Account Management";"residents"->"Residents";"units"->"Resident & Unit Management";"household"->"Household Members";"visitors"->"Visitor Record Management";"preapprovals"->"Visitor Pre-Approval Management";"parcels"->"Parcel Receiving Management";"collections"->"Parcel Collection Management";"notifications"->"In-App Notifications";"qrvalidate"->"Visitor QR Validation";"profile"->"Profile";else->"Dashboard"},
+    when(route){"dashboard"->"控制台";"accounts"->"用户账号管理";"residents"->"住户";"units"->"住户与单位管理";"household"->"家庭成员";"visitors"->"访客记录管理";"preapprovals"->"访客预先批准管理";"parcels"->"包裹接收管理";"collections"->"包裹领取管理";"notifications"->"应用内通知";"qrvalidate"->"访客二维码验证";"profile"->"个人资料";else->"控制台"}
 )
 @Composable
 private fun localizedRouteSubtitle(route:String):String = tx(
