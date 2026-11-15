@@ -75,7 +75,7 @@ fun PremiumAuthScreen(
                     messageIsError = true
                 }
             } catch (error: Exception) {
-                message = authErrorMessage(error)
+                message = authErrorMessage(error, language)
                 messageIsError = true
             }
         }
@@ -328,7 +328,7 @@ fun PremiumAuthScreen(
                                                 jsonObject(
                                                     "email" to email.trim(),
                                                     "password" to password,
-                                                    "display_name" to name.trim(),
+                                                    "full_name" to name.trim(),
                                                     "phone" to phone.trim(),
                                                     "unit_id" to selectedUnitId,
                                                     "registration_key" to registrationKey.trim(),
@@ -381,7 +381,7 @@ fun PremiumAuthScreen(
                                         }
                                     }
                                 } catch (error: Exception) {
-                                    message = authErrorMessage(error)
+                                    message = authErrorMessage(error, language)
                                     messageIsError = true
                                 }
                                 busy = false
@@ -425,29 +425,53 @@ fun PremiumAuthScreen(
     }
 }
 
-private fun authErrorMessage(error: Exception): String {
+private fun authErrorMessage(error: Exception, language: String): String {
+    val chinese = language == "zh"
     if (error is HttpException) {
         val raw = try { error.response()?.errorBody()?.string().orEmpty() } catch (_: Exception) { "" }
-        if (raw.isNotBlank()) {
-            try {
-                val obj = com.google.gson.JsonParser.parseString(raw).asJsonObject
-                val message = listOf("message", "msg", "error_description", "error")
-                    .firstNotNullOfOrNull { key ->
-                        obj.get(key)?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
-                    }
-                val details = obj.get("details")?.takeIf { it.isJsonArray }?.asJsonArray
-                    ?.mapNotNull { runCatching { it.asString }.getOrNull() }
-                    ?.joinToString("\n")
-                    .orEmpty()
-                return listOfNotNull(message, details.takeIf { it.isNotBlank() }).joinToString("\n")
-                    .ifBlank { "Server returned HTTP ${error.code()}." }
-            } catch (_: Exception) {
-                return "Server returned HTTP ${error.code()}: ${raw.take(260)}"
-            }
+        val body = runCatching {
+            com.google.gson.JsonParser.parseString(raw).takeIf { it.isJsonObject }?.asJsonObject
+        }.getOrNull()
+        val code = runCatching { body?.get("code")?.takeUnless { it.isJsonNull }?.asString.orEmpty() }.getOrDefault("")
+        val serverMessage = listOf("message", "msg", "error_description", "error")
+            .firstNotNullOfOrNull { key ->
+                runCatching { body?.get(key)?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() } }.getOrNull()
+            }.orEmpty()
+        val normalized = "${code} ${serverMessage}".lowercase()
+
+        return when {
+            code == "weak_password" || normalized.contains("weak password") ->
+                if (chinese) "密码强度不足。请使用至少 8 个字符，并包含大写字母、小写字母、数字和符号。"
+                else "Password is too weak. Use at least 8 characters with uppercase, lowercase, a number and a symbol."
+            code == "invalid_registration_key_or_unit" ->
+                if (chinese) "注册密钥无效，或所选住宅单位不可用。请检查单位和密钥。"
+                else "The registration key is invalid or the selected residential unit is unavailable."
+            code in setOf("user_already_exists", "email_exists") || normalized.contains("already registered") ->
+                if (chinese) "这个电子邮箱已经注册。请直接登录或使用其他邮箱。"
+                else "This email is already registered. Sign in or use another email address."
+            code == "invalid_credentials" || normalized.contains("invalid login credentials") ->
+                if (chinese) "电子邮箱或密码不正确。"
+                else "The email address or password is incorrect."
+            normalized.contains("email not confirmed") ->
+                if (chinese) "邮箱尚未验证。请先完成邮箱验证，再登录。"
+                else "Your email has not been confirmed. Verify it before signing in."
+            error.code() == 401 ->
+                if (chinese) "登录会话已失效，请重新登录。"
+                else "Your session is no longer valid. Please sign in again."
+            else ->
+                if (chinese) "服务器请求失败（HTTP ${error.code()}）。请检查资料后重试。"
+                else serverMessage.ifBlank { "Server returned HTTP ${error.code()}." }
         }
-        return "Server returned HTTP ${error.code()}."
     }
-    return error.message ?: "Unexpected error."
+
+    val detail = error.message.orEmpty().lowercase()
+    if (detail.contains("expired") || detail.contains("invalid jwt") || detail.contains("invalid refresh token")) {
+        return if (chinese) "登录会话已失效，请重新登录。" else "Your session has expired. Please sign in again."
+    }
+    if (error is java.io.IOException) {
+        return if (chinese) "无法连接服务器。请检查网络连接后重试。" else "Unable to reach the server. Check your internet connection and try again."
+    }
+    return if (chinese) "暂时无法完成请求，请稍后重试。" else "Unable to complete the request. Please try again."
 }
 
 private fun authText(language: String, english: String, chinese: String): String =
