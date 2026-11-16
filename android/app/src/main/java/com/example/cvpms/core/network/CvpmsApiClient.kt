@@ -276,6 +276,8 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 data.addProperty("Visitor records", visitors.size())
                 data.addProperty("Parcels awaiting collection", parcels.size())
                 data.addProperty("Unread parcel notifications", notifications.size())
+                if (me.has("unit_id")) data.add("unit_id", me.get("unit_id"))
+                if (me.has("unit_code")) data.add("unit_code", me.get("unit_code"))
             }
         }
         return success(data, "Dashboard updated.")
