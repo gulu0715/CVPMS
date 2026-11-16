@@ -288,3 +288,61 @@ grant execute on function public.admin_create_unit(text,text,text,text) to authe
 -- Prevent new clients from using the obsolete Unit-without-Key operation.
 revoke execute on function public.admin_create_unit(text,text,text) from authenticated;
 
+
+create or replace function public.resident_change_unit_after_key(
+  p_user_id uuid,
+  p_unit_id uuid
+)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_role text;
+begin
+  if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
+    raise exception 'service_role_required';
+  end if;
+  if not exists (
+    select 1 from public.profiles
+    where id=p_user_id and app_role='resident' and account_status='active'
+  ) then raise exception 'active_resident_required'; end if;
+
+  perform 1 from public.residential_units where id=p_unit_id and is_active for update;
+  if not found then raise exception 'unit_not_found_or_inactive'; end if;
+
+  -- Remove all previous household memberships and access grants atomically.
+  update public.parcel_shares s
+     set status='revoked', revoked_at=now()
+   where s.status='active'
+     and (s.owner_user_id=p_user_id or s.shared_with_user_id=p_user_id);
+
+  update public.parcel_collection_credentials
+     set revoked_at=now()
+   where authorized_user_id=p_user_id
+     and revoked_at is null and used_at is null;
+
+  update public.unit_memberships
+     set is_active=false
+   where user_id=p_user_id and is_active;
+
+  if exists (
+    select 1 from public.unit_memberships
+    where unit_id=p_unit_id and is_active and membership_role='primary'
+  ) then v_role := 'member'; else v_role := 'primary'; end if;
+
+  insert into public.unit_memberships(unit_id,user_id,membership_role,is_active)
+  values(p_unit_id,p_user_id,v_role::public.membership_role)
+  on conflict(unit_id,user_id) do update
+    set membership_role=excluded.membership_role,is_active=true;
+
+  insert into public.audit_logs(actor_id,action,entity_type,entity_id)
+  values(p_user_id,'resident_unit_changed','residential_unit',p_unit_id::text);
+
+  return v_role;
+end;
+$function$;
+
+revoke all on function public.resident_change_unit_after_key(uuid,uuid) from public, anon, authenticated;
+grant execute on function public.resident_change_unit_after_key(uuid,uuid) to service_role;
