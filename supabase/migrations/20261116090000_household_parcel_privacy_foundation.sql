@@ -633,6 +633,14 @@ begin
     raise exception 'otp_temporarily_locked';
   end if;
 
+  if not exists (
+    select 1 from public.profiles p
+    join public.unit_memberships m on m.user_id=p.id
+    where p.id=p_collector_user_id
+      and p.app_role='resident' and p.account_status='active'
+      and m.unit_id=v_parcel.unit_id and m.is_active
+  ) then raise exception 'collector_not_active_member_of_parcel_unit'; end if;
+
   if v_cred.credential_type='owner' and v_parcel.recipient_user_id <> p_collector_user_id then
     raise exception 'parcel_owner_mismatch';
   end if;
@@ -777,12 +785,18 @@ begin
   select p.id,p.full_name,'owner'::text
   from public.parcels parcel
   join public.profiles p on p.id=parcel.recipient_user_id
-  where parcel.id=p_parcel_id and parcel.recipient_user_id is not null
+  join public.unit_memberships m on m.user_id=p.id and m.unit_id=parcel.unit_id and m.is_active
+  where parcel.id=p_parcel_id
+    and parcel.recipient_user_id is not null
+    and p.app_role='resident' and p.account_status='active'
   union all
   select p.id,p.full_name,'delegate'::text
   from public.parcel_shares s
+  join public.parcels parcel on parcel.id=s.parcel_id
   join public.profiles p on p.id=s.shared_with_user_id
-  where s.parcel_id=p_parcel_id and s.status='active';
+  join public.unit_memberships m on m.user_id=p.id and m.unit_id=parcel.unit_id and m.is_active
+  where s.parcel_id=p_parcel_id and s.status='active'
+    and p.app_role='resident' and p.account_status='active';
 end;
 $function$;
 
