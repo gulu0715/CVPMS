@@ -559,7 +559,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             "visitors" -> visitors()
             "visitor-pre-approvals" -> preApprovals()
             "parcels" -> parcels()
-            "parcel-collections" -> collections()
+            "parcel-collections", "collections" -> collections()
             "admin/notifications", "notifications" -> notifications()
             else -> if (path.trim('/').matches(Regex("parcels/[^/]+/shares"))) {
                 val parcelId = path.trim('/').split('/')[1]
