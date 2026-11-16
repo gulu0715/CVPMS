@@ -1,0 +1,7 @@
+project_id = "kungburtizbyaxiifkck"
+
+# Resident registration and Unit Key preview are public flows guarded by strict
+# server-side validation and per-IP rate limiting. change_unit verifies the
+# caller's bearer JWT explicitly inside the Edge Function.
+[functions.resident-registration]
+verify_jwt = false
