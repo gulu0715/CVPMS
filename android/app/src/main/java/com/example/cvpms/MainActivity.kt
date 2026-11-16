@@ -520,7 +520,13 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                 },
             )
             "qrvalidate" -> PremiumQrValidationScreen(api, message = message, onMessage = { message = it }, onRefresh = { reload() })
-            "profile" -> ProfileContent(response, loading, message, onEditProfile = { actionMode = "edit_profile"; actionItem = JsonObject() }, onChangePassword = { actionMode = "change_password"; actionItem = JsonObject() }, onChangeUnit = { actionMode = "change_unit"; actionItem = JsonObject() })
+            "profile" -> ProfileContent(
+                response, loading, message,
+                onEditProfile = { actionMode = "edit_profile"; actionItem = JsonObject() },
+                onChangePassword = { actionMode = "change_password"; actionItem = JsonObject() },
+                onChangeUnit = { actionMode = "change_unit"; actionItem = JsonObject() },
+                onLogout = onLogout,
+            )
             "household" -> HouseholdContent(
                 response = response,
                 loading = loading,
@@ -1333,7 +1339,15 @@ private fun ChangeUnitDialog(
 }
 
 @Composable
-private fun ProfileContent(data: JsonObject?, loading: Boolean, message: String, onEditProfile: () -> Unit, onChangePassword: () -> Unit, onChangeUnit: () -> Unit) {
+private fun ProfileContent(
+    data: JsonObject?,
+    loading: Boolean,
+    message: String,
+    onEditProfile: () -> Unit,
+    onChangePassword: () -> Unit,
+    onChangeUnit: () -> Unit,
+    onLogout: () -> Unit,
+) {
     if (loading) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = CvpmsTokens.Teal) }
         return
@@ -1403,6 +1417,14 @@ private fun ProfileContent(data: JsonObject?, loading: Boolean, message: String,
         }
         OutlinedButton(onClick = onChangePassword, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {
             Icon(Icons.Outlined.Lock, null); Spacer(Modifier.width(7.dp)); Text(tx("Change password","更改密码"))
+        }
+        OutlinedButton(
+            onClick = onLogout,
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = CvpmsTokens.Error),
+        ) {
+            Text(tx("Log out","退出登录"))
         }
     }
 }
