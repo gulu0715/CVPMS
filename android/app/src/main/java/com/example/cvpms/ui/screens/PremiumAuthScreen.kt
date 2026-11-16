@@ -142,7 +142,7 @@ fun PremiumAuthScreen(
                         OutlinedTextField(
                             value = phone,
                             onValueChange = { phone = it },
-                            label = { Text(tx("Phone (optional)","电话（可选）")) },
+                            label = { Text(tx("Phone number","电话号码")) },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             shape = RoundedCornerShape(13.dp),
@@ -298,7 +298,7 @@ fun PremiumAuthScreen(
 
                     Button(
                         enabled = !busy && email.isNotBlank() && password.isNotBlank() &&
-                            (!registerMode || (name.isNotBlank() && resolvedUnitLabel.isNotBlank() &&
+                            (!registerMode || (name.isNotBlank() && phone.isNotBlank() && resolvedUnitLabel.isNotBlank() &&
                                 registrationKey.isNotBlank() && passwordStrong && passwordsMatch)),
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                         shape = RoundedCornerShape(13.dp),
@@ -344,8 +344,8 @@ fun PremiumAuthScreen(
                                                     }
                                                 } else {
                                                     message = response.get("message")?.asString
-                                                        ?: authText(language, "Registration complete. Verify your email if requested, then sign in. No administrator approval is needed.",
-                                                            "注册完成。如系统要求，请先验证邮箱，然后登录；无需管理员审批。")
+                                                        ?: authText(language, "Your account is ready. Please sign in to continue.",
+                                                            "账号已建立，请登录以继续使用。")
                                                     messageIsError = false
                                                     registerMode = false
                                                 }
