@@ -621,3 +621,72 @@ with check (
     where p.id=parcel_shares.parcel_id and p.recipient_user_id=(select auth.uid())
   )
 );
+
+-- The old unit-wide parcel intake/OTP RPCs must not remain as a privacy bypass.
+revoke execute on function public.guard_register_parcel(uuid,text,text,text,text) from public, anon, authenticated;
+revoke execute on function public.guard_verify_parcel_otp(uuid,text) from public, anon, authenticated;
+
+create or replace function public.guard_list_unit_residents(p_unit_id uuid)
+returns table(user_id uuid, full_name text, membership_role text)
+language plpgsql
+security definer
+set search_path = ''
+stable
+as $function$
+begin
+  if not (select app_private.is_guard()) and not (select app_private.is_admin()) then
+    raise exception 'guard_required';
+  end if;
+  if not exists(select 1 from public.residential_units where id=p_unit_id and is_active) then
+    raise exception 'unit_not_found_or_inactive';
+  end if;
+  return query
+  select p.id,p.full_name,m.membership_role::text
+  from public.unit_memberships m
+  join public.profiles p on p.id=m.user_id
+  where m.unit_id=p_unit_id and m.is_active
+    and p.app_role='resident' and p.account_status='active'
+  order by case when m.membership_role='primary' then 0 else 1 end,p.full_name;
+end;
+$function$;
+
+revoke all on function public.guard_list_unit_residents(uuid) from public, anon;
+grant execute on function public.guard_list_unit_residents(uuid) to authenticated;
+
+-- A revoked parcel share should notify its former delegate without restoring access.
+create or replace function public.resident_revoke_parcel_share(p_share_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_uid uuid := (select auth.uid());
+  v_parcel_id uuid;
+  v_delegate uuid;
+begin
+  if v_uid is null or not (select app_private.is_active_resident()) then
+    raise exception 'active_resident_required';
+  end if;
+  update public.parcel_shares
+     set status='revoked',revoked_at=now()
+   where id=p_share_id and owner_user_id=v_uid and status='active'
+   returning parcel_id,shared_with_user_id into v_parcel_id,v_delegate;
+  if v_parcel_id is null then raise exception 'active_share_not_found'; end if;
+
+  update public.parcel_collection_credentials
+     set revoked_at=now()
+   where parcel_id=v_parcel_id and authorized_user_id=v_delegate
+     and credential_type='delegate' and used_at is null and revoked_at is null;
+
+  insert into public.parcel_notifications(parcel_id,recipient_user_id,notification_type,title,message)
+  values(v_parcel_id,v_delegate,'parcel_share_revoked','Parcel sharing revoked',
+    'The parcel owner has revoked your access to this parcel.');
+
+  insert into public.audit_logs(actor_id,action,entity_type,entity_id)
+  values(v_uid,'parcel_share_revoked','parcel_share',p_share_id::text);
+end;
+$function$;
+
+revoke all on function public.resident_revoke_parcel_share(uuid) from public, anon;
+grant execute on function public.resident_revoke_parcel_share(uuid) to authenticated;
