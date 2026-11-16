@@ -98,9 +98,6 @@ begin
 
   -- Generate deterministic, validator-compatible 32-character keys for local testing.
   -- The plaintext exists only in this development script, never in the database hash table.
-  update app_private.registration_access_keys k
-     set is_active=false
-   where k.unit_id in (select id from public.residential_units where block_name like 'MAPLE RESIDENCES - BLOCK %');
   for v_floor in 1..4 loop
     for v_unit_no in 1..2 loop
       foreach v_block in array array['A','B','C'] loop
@@ -110,7 +107,11 @@ begin
                'LOCAL DEMO ONLY - '||u.block_name||' / '||u.floor_label||' / '||u.unit_number,true
         from public.residential_units u
         where u.block_name='MAPLE RESIDENCES - BLOCK '||v_block
-          and u.unit_number=format('F%s-U%s',v_floor,v_unit_no);
+          and u.unit_number=format('F%s-U%s',v_floor,v_unit_no)
+          and not exists (
+            select 1 from app_private.registration_access_keys active_key
+            where active_key.unit_id=u.id and active_key.is_active
+          );
       end loop;
     end loop;
   end loop;
