@@ -621,10 +621,10 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                     }
                 }
                 if (route == "accounts" && role == "ADMIN") {
-                    Text("Residents with a valid Unit Access Key are linked to a Unit during registration. Review legacy pending accounts and Guard approvals here.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Manage account roles and access status. New Resident accounts become active automatically after a valid Unit Access Key is accepted.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (route == "parcels" && role == "GUARD") {
-                    Text("The OTP is shown once after parcel registration. Give it securely to the resident; automatic email/SMS delivery is not configured yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Parcel Receiving records the selected Owner and creates an in-app notification. The Owner generates their personal collection code inside CVPMS; Guard never receives the Owner's OTP.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                         if (route == "notifications") {
                     Text("These are in-app parcel notifications. Email, SMS and push delivery are not enabled in this version.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -728,6 +728,61 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             "cancel_pass" -> ConfirmActionDialog("Cancel visitor pass?", "A cancelled QR pass can no longer be used.", { actionItem = null; actionMode = "" }) {
                 scope.launch { submit("visitor-pre-approvals/${actionItem!!.get("id").asString}/cancel/", JsonObject()); actionItem = null; actionMode = "" }
             }
+            "generate_parcel_otp" -> ConfirmActionDialog(
+                "Generate your personal collection code?",
+                "A new code will replace any previous unused code for this parcel. Only you will see the code in this App session.",
+                { actionItem = null; actionMode = "" },
+            ) {
+                scope.launch {
+                    submit("parcels/${actionItem!!.get("id").asString}/generate-otp/", JsonObject()) { data ->
+                        val otp = data.get("collection_otp")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                        if (otp.isNotBlank()) {
+                            secretTitle = "Your parcel collection OTP"
+                            secretDescription = "This code belongs only to your account. Show it to the Guard when you collect this parcel. It is stored only as a hash and cannot be retrieved again after closing this screen."
+                            secretValue = otp
+                        }
+                    }
+                    actionItem = null
+                    actionMode = ""
+                }
+            }
+            "rotate_unit_key" -> ConfirmActionDialog(
+                "Generate a new Unit Access Key?",
+                "The old key will stop working immediately. Existing Residents remain active and are not removed. Copy the new key when it appears; it is shown only once.",
+                { actionItem = null; actionMode = "" },
+            ) {
+                scope.launch {
+                    submit("units/${actionItem!!.get("id").asString}/rotate-key/", JsonObject()) { data ->
+                        val key = data.get("unit_access_key")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                        if (key.isNotBlank()) {
+                            secretTitle = "New Unit Access Key"
+                            secretDescription = "This 32-character random key is stored only as a bcrypt hash. Copy it now and give it securely to the Residents of this Unit. The previous key is no longer valid."
+                            secretValue = key
+                        }
+                    }
+                    actionItem = null
+                    actionMode = ""
+                }
+            }
+            "revoke_unit_key" -> ConfirmActionDialog(
+                "Revoke this Unit Access Key?",
+                "New Residents will no longer be able to join this Unit until a new key is generated. Existing Unit memberships remain active.",
+                { actionItem = null; actionMode = "" },
+            ) {
+                scope.launch {
+                    submit("units/${actionItem!!.get("id").asString}/revoke-key/", JsonObject())
+                    actionItem = null
+                    actionMode = ""
+                }
+            }
+            "legacy_account_info" -> ConfirmActionDialog(
+                "Legacy account requires review",
+                "This account predates automatic Unit Key registration. It was not approved by the new registration flow. Check its role and access status; do not treat this record as a new Resident registration request.",
+                { actionItem = null; actionMode = "" },
+            ) {
+                actionItem = null
+                actionMode = ""
+            }
             "share_parcel" -> ShareParcelDialog(
                 members = availableHouseholdMembers,
                 ownerUserId = actionItem?.get("recipient_user_id")?.asString.orEmpty(),
@@ -739,14 +794,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                     submit("parcel-shares/", jsonObject(
                         "parcel_id" to actionItem!!.get("id").asString,
                         "shared_with_user_id" to memberId,
-                    )) { data ->
-                        val otp = data.get("delegate_otp")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                        if (otp.isNotBlank()) {
-                            secretTitle = "Delegate collection OTP"
-                            secretDescription = "This one-time OTP belongs only to the selected household member. Share it with that person securely. Revoking the parcel share also revokes this unused OTP."
-                            secretValue = otp
-                        }
-                    }
+                    ))
                     actionItem = null
                     actionMode = ""
                 }
