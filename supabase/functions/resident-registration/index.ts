@@ -43,10 +43,11 @@ function passwordProblems(password: string): string[] {
 }
 
 function clientIp(req: Request): string {
-  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",").map((value) => value.trim()).filter(Boolean);
+  // In proxy chains, the right-most address is the one appended by the edge proxy.
   return req.headers.get("cf-connecting-ip")?.trim()
     || req.headers.get("x-real-ip")?.trim()
-    || forwarded
+    || forwarded?.at(-1)
     || "unknown";
 }
 
@@ -60,7 +61,7 @@ async function enforceKeyAttemptLimit(req: Request): Promise<boolean> {
 
   const { data, error } = await admin.rpc("consume_unit_access_key_attempt", {
     p_ip_fingerprint: fingerprint,
-    p_max_attempts: 20,
+    p_max_attempts: 60,
     p_window_seconds: 900,
   });
   if (error) {
