@@ -346,6 +346,9 @@ begin
     where id=p_user_id and app_role='resident' and account_status='active'
   ) then raise exception 'active_resident_required'; end if;
 
+  -- Serialize concurrent Unit changes for this account.
+  perform 1 from public.profiles where id=p_user_id for update;
+
   -- Re-entering the same Unit is a no-op; do not rotate Primary status or revoke shares.
   select membership_role::text into v_role
   from public.unit_memberships
@@ -353,8 +356,21 @@ begin
   limit 1;
   if v_role is not null then return v_role; end if;
 
-  perform 1 from public.residential_units where id=p_unit_id and is_active for update;
-  if not found then raise exception 'unit_not_found_or_inactive'; end if;
+  -- Lock all old and target Unit rows in a stable order to serialize membership
+  -- promotion with new registrations and other Unit changes.
+  perform 1
+  from public.residential_units u
+  where u.id = p_unit_id
+     or u.id in (
+       select m.unit_id from public.unit_memberships m
+       where m.user_id=p_user_id and m.is_active
+     )
+  order by u.id
+  for update;
+
+  if not exists(select 1 from public.residential_units where id=p_unit_id and is_active) then
+    raise exception 'unit_not_found_or_inactive';
+  end if;
 
   -- Remove access grants tied to the previous household before moving membership.
   update public.parcel_shares s
