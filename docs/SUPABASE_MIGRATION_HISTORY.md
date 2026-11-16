@@ -25,6 +25,17 @@ The active Supabase project reported these applied migrations at inspection:
 
 The hosted project metadata was inspected read-only; no write operation was performed during the unified implementation work.
 
+## Recovered local migration source (2026-11-16)
+
+The original SQL files for hosted migration versions `20261110140722` through `20261110141101`, plus `20261114014030`, were not present in the repository or any current Git branch. They had been executed in the hosted project but their source text was not committed. To restore deterministic local CI without copying production rows:
+
+- `20261110140722_cvpms_core_schema_and_rls.sql` is a schema-only reconstruction of the cumulative core database structure, based on read-only `information_schema`, `pg_catalog`, `pg_get_functiondef()`, index, trigger and RLS metadata.
+- Versions `20261110140758` through `20261110141101` are explicit historical marker migrations. Their cumulative schema effects are included in the reconstructed baseline; their original SQL is not claimed to have been recovered.
+- `20261114014030_cvpms_resident_registration_access_key.sql` reconstructs the legacy key table and validation function from the hosted catalog. The following unified migrations convert this to Unit-bound key storage.
+- No live user, Unit, parcel, credential or Auth data is included in these migrations.
+
+**Deployment warning:** these recovered files are intended for fresh local/test database replay. The hosted project already records those versions as applied. Never run a reset or attempt to reapply the reconstructed baseline to hosted production. Before any future production migration, compare the pending source against hosted schema and obtain separate explicit deployment authorization.
+
 ## Unified source migrations (not deployed)
 
 | Version | Migration | State |
