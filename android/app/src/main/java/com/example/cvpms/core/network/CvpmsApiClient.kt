@@ -332,14 +332,17 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 addProperty("status", profileStatus(string(source, "account_status")))
                 addProperty("created_at", string(source, "created_at"))
                 if (residentsOnly) {
-                    val linkedUnits = membershipRows.filter { membership ->
+                    val residentMemberships = membershipRows.filter { membership ->
                         membership.isJsonObject && string(membership.asJsonObject, "user_id") == string(source, "user_id")
-                    }.mapNotNull { membership ->
+                    }
+                    val linkedUnits = residentMemberships.mapNotNull { membership ->
                         val m = membership.asJsonObject
                         val code = unitCodes[string(m, "unit_id")].orEmpty()
                         if (code.isBlank()) null else code
                     }
                     addProperty("units", linkedUnits.joinToString(", ").ifBlank { "Not assigned" })
+                    addProperty("unit_id", residentMemberships.firstOrNull()?.asJsonObject?.let { string(it, "unit_id") }.orEmpty())
+                    addProperty("active_unit_count", residentMemberships.size)
                 }
             })
         }
@@ -788,6 +791,20 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 }
                 if (!response.isSuccessful) throw HttpException(response)
                 success(message = "Notifications marked as read.")
+            }
+            clean.matches(Regex("residents/[^/]+/remove-from-unit")) -> {
+                val parts = clean.split('/')
+                val userId = parts[1]
+                val unitId = required(payload, "unit_id")
+                val result = rpc("admin_remove_resident_from_unit", rpcArgs(
+                    "p_user_id" to userId,
+                    "p_unit_id" to unitId,
+                ))
+                if (!result.isJsonObject) throw IOException("Resident Unit removal returned an invalid response.")
+                success(
+                    result.asJsonObject,
+                    "Resident removed from the Unit. Pending parcels returned to staff; shares and unused OTPs revoked.",
+                )
             }
             clean.matches(Regex("admin/accounts/[^/]+/approval")) -> {
                 val action = string(payload, "action")
