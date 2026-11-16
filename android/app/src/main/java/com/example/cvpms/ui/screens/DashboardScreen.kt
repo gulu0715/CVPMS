@@ -254,12 +254,12 @@ private fun quickLinks(role: String): List<DashboardQuickLink> = when (role) {
     )
     "GUARD" -> listOf(
         DashboardQuickLink("qrvalidate", "QR validation", "Scan a visitor pass", Icons.Outlined.QrCode2),
-        DashboardQuickLink("parcels", "Receive parcel", "Open parcel receiving", Icons.Outlined.Inventory2),
+        DashboardQuickLink("action_receive_parcel", "Receive parcel", "Register a delivery for a Resident", Icons.Outlined.Inventory2),
         DashboardQuickLink("collections", "Verify collection", "Verify a resident's OTP", Icons.Outlined.Verified),
         DashboardQuickLink("visitors", "Visitor check-out", "Manage visitors currently on site", Icons.Outlined.Badge),
     )
     else -> listOf(
-        DashboardQuickLink("preapprovals", "Visitor pass", "Pre-approve a guest", Icons.Outlined.QrCode2),
+        DashboardQuickLink("action_create_visitor_pass", "Visitor pass", "Create a visitor pass now", Icons.Outlined.QrCode2),
         DashboardQuickLink("parcels", "My parcels", "View your parcel workspace", Icons.Outlined.Inventory2),
         DashboardQuickLink("household", "Household members", "View residents in your unit", Icons.Outlined.PeopleAlt),
         DashboardQuickLink("notifications", "Notifications", "Review personal updates", Icons.Outlined.Notifications),
