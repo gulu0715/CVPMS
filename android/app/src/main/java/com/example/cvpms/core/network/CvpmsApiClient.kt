@@ -462,6 +462,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             val rows = asArray(select("parcels", mapOf(
                 "select" to "id,unit_id,recipient_user_id,recipient_name,status,received_at,residential_units(block_name,unit_number)",
                 "status" to "in.(received,notified)",
+                "recipient_user_id" to "not.is.null",
                 "order" to "received_at.asc",
             )))
             rows.forEach { row ->
