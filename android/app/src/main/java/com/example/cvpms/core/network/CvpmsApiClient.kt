@@ -527,7 +527,13 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
 
     suspend fun unitResidents(unitId: String): JsonArray {
         val result = rpc("guard_list_unit_residents", rpcArgs("p_unit_id" to unitId))
-        return asArray(result)
+        return JsonArray().apply {
+            asArray(result).forEach { row ->
+                if (row.isJsonObject) add(row.asJsonObject.deepCopy().apply {
+                    addProperty("membership_role", "Resident")
+                })
+            }
+        }
     }
 
 
