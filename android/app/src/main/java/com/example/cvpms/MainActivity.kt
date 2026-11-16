@@ -923,7 +923,6 @@ private fun HouseholdContent(
 }
 
 @Composable
-@Composable
 private fun ChangeUnitDialog(
     busy: Boolean,
     onDismiss: () -> Unit,
