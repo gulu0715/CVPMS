@@ -660,6 +660,11 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
         CvpmsFormDialog(title = formTitle, fields = formSpec, busy = busy, onDismiss = { showForm = false }, onSubmit = { payload ->
             scope.launch {
                 submit(formEndpoint, payload) { data ->
+                    if (formEndpoint == "units/" && payload.has("unit_access_key")) {
+                        secretTitle = "New Unit Access Key"
+                        secretDescription = "This key is stored only as a bcrypt hash. Share it securely with the residents who belong to this Unit. It will not be retrievable from the database later."
+                        secretValue = payload.get("unit_access_key").asString
+                    }
                     if (formEndpoint == "visitor-pre-approvals/" && data.has("pass_payload")) {
                         qrPayload = data.get("pass_payload").asString
                     }
