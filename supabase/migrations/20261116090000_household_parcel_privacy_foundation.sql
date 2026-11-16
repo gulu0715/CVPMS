@@ -312,6 +312,7 @@ set search_path = ''
 as $function$
 declare
   v_role text;
+  v_old_unit record;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
     raise exception 'service_role_required';
@@ -321,10 +322,17 @@ begin
     where id=p_user_id and app_role='resident' and account_status='active'
   ) then raise exception 'active_resident_required'; end if;
 
+  -- Re-entering the same Unit is a no-op; do not rotate Primary status or revoke shares.
+  select membership_role::text into v_role
+  from public.unit_memberships
+  where user_id=p_user_id and unit_id=p_unit_id and is_active
+  limit 1;
+  if v_role is not null then return v_role; end if;
+
   perform 1 from public.residential_units where id=p_unit_id and is_active for update;
   if not found then raise exception 'unit_not_found_or_inactive'; end if;
 
-  -- Remove all previous household memberships and access grants atomically.
+  -- Remove access grants tied to the previous household before moving membership.
   update public.parcel_shares s
      set status='revoked', revoked_at=now()
    where s.status='active'
@@ -335,9 +343,31 @@ begin
    where authorized_user_id=p_user_id
      and revoked_at is null and used_at is null;
 
-  update public.unit_memberships
-     set is_active=false
-   where user_id=p_user_id and is_active;
+  -- Record each previous Unit so its next-longest-standing active Resident can
+  -- become Primary if the departing Resident was the last Primary.
+  for v_old_unit in
+    select distinct unit_id
+    from public.unit_memberships
+    where user_id=p_user_id and is_active
+  loop
+    update public.unit_memberships
+       set is_active=false
+     where user_id=p_user_id and unit_id=v_old_unit.unit_id and is_active;
+
+    if not exists (
+      select 1 from public.unit_memberships
+      where unit_id=v_old_unit.unit_id and is_active and membership_role='primary'
+    ) then
+      update public.unit_memberships
+         set membership_role='primary'
+       where id = (
+         select id from public.unit_memberships
+         where unit_id=v_old_unit.unit_id and is_active
+         order by joined_at asc, id asc
+         limit 1
+       );
+    end if;
+  end loop;
 
   if exists (
     select 1 from public.unit_memberships
