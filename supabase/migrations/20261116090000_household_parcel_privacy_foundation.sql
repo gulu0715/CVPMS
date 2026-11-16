@@ -807,3 +807,8 @@ $function$;
 
 revoke all on function public.guard_list_parcel_collectors(uuid) from public, anon;
 grant execute on function public.guard_list_parcel_collectors(uuid) to authenticated;
+
+-- Retire invitation-token onboarding; Unit Access Key registration is the sole
+-- supported household association path after this migration.
+revoke execute on function public.resident_invite_household_member(uuid,text,integer) from public, anon, authenticated;
+revoke execute on function public.resident_accept_household_invitation(text) from public, anon, authenticated;
