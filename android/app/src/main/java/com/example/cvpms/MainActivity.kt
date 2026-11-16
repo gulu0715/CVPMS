@@ -204,7 +204,7 @@ private fun CvpmsShell(api: CvpmsApiClient, store: SecureSessionStore, user: Jso
     val role = user.get("role")?.asString ?: "RESIDENT"
     val displayName = user.get("display_name")?.asString ?: "CVPMS User"
     val items = navigationFor(role)
-    val initialRoute = if (user.get("can_accept_household_invitation")?.asBoolean == true) "household" else "dashboard"
+    val initialRoute = "dashboard"
     var selected by remember(role, initialRoute) { mutableStateOf(initialRoute) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val drawerScope = rememberCoroutineScope()
@@ -262,9 +262,9 @@ private fun CvpmsShell(api: CvpmsApiClient, store: SecureSessionStore, user: Jso
 private fun navigationFor(role: String): List<NavItem> = when (role) {
     "ADMIN" -> listOf(
         NavItem("dashboard", "Dashboard", "Overview", Icons.Outlined.Dashboard),
-        NavItem("accounts", "User Account Management", "Accounts and approvals", Icons.Outlined.PeopleAlt),
+        NavItem("accounts", "User Account Management", "Account access and roles", Icons.Outlined.PeopleAlt),
         NavItem("units", "Resident & Unit Management", "Residential units", Icons.Outlined.HomeWork),
-        NavItem("residents", "Residents", "Resident approvals and unit links", Icons.Outlined.PeopleAlt),
+        NavItem("residents", "Residents", "Resident and Unit membership", Icons.Outlined.PeopleAlt),
         NavItem("visitors", "Visitor Record Management", "Check-in and check-out", Icons.Outlined.Badge),
         NavItem("preapprovals", "Visitor Pre-Approval", "Visitor passes", Icons.Outlined.QrCode2),
         NavItem("parcels", "Parcel Receiving Management", "Received parcels", Icons.Outlined.Inventory2),
@@ -284,7 +284,7 @@ private fun navigationFor(role: String): List<NavItem> = when (role) {
     else -> listOf(
         NavItem("dashboard", "Home", "Your community", Icons.Outlined.Dashboard),
         NavItem("units", "My Unit", "Your residential unit", Icons.Outlined.HomeWork),
-        NavItem("household", "Household Members", "Shared unit access and invitations", Icons.Outlined.PeopleAlt),
+        NavItem("household", "Household Members", "Independent accounts linked to your Unit", Icons.Outlined.PeopleAlt),
         NavItem("preapprovals", "Visitor Pre-Approval", "Invite your visitors", Icons.Outlined.QrCode2),
         NavItem("visitors", "Visitor Record Management", "My visitor history", Icons.Outlined.Badge),
         NavItem("parcels", "Parcel Receiving Management", "My parcels", Icons.Outlined.Inventory2),
@@ -1404,8 +1404,8 @@ private fun ShareParcelDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                Text(tx("Only the selected household member can view and collect this parcel. Other members remain unable to access it. A separate one-time OTP will be generated for the selected person.",
-                    "只有你选择的家庭成员可以查看及领取此包裹。其他成员仍然无法访问。系统会为被授权者生成独立的一次性 OTP。"), style = MaterialTheme.typography.bodySmall)
+                Text(tx("Only the selected Resident can view and collect this parcel. Other Residents remain unable to access it. The selected person must sign in to CVPMS and generate their own OTP; you will never see their code.",
+                    "只有你选择的住户可以查看及领取此包裹。其他住户仍然无法访问。被授权者必须登录 CVPMS 自行生成 OTP，你不会看到对方的验证码。"), style = MaterialTheme.typography.bodySmall)
                 Box {
                     OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
                         Text(selectedLabel.ifBlank { tx("Select household member","选择家庭成员") }, modifier = Modifier.weight(1f))
@@ -1869,10 +1869,10 @@ private fun routeTitle(route: String) = tx(
 @Composable
 private fun routeSubtitle(route: String, role: String) = tx(
     when (route) {
-        "accounts" -> "Manage accounts, roles and resident approvals."
+        "accounts" -> "Manage account roles and access status."
         "units" -> if (role == "RESIDENT") "View your active residential unit." else "Create and maintain residential units."
         "residents" -> "Review resident registration and unit membership."
-        "household" -> "Invite household members and accept one-time invitations."
+        "household" -> "View Residents with independent accounts linked to your Unit."
         "visitors" -> if (role == "GUARD") "Register walk-in visitors and record departures." else "Review visitor entry history for your unit."
         "preapprovals" -> "Create, review and cancel one-time visitor passes."
         "parcels" -> if (role == "GUARD") "Register parcels received at the gate." else "Track parcels awaiting collection."
@@ -1880,10 +1880,10 @@ private fun routeSubtitle(route: String, role: String) = tx(
         else -> "Review current records and status."
     },
     when (route) {
-        "accounts" -> "管理账号、角色及住户审批。"
+        "accounts" -> "管理账号角色与访问状态。"
         "units" -> if (role == "RESIDENT") "查看已关联的住宅单位。" else "建立并维护住宅单位。"
         "residents" -> "审核住户注册及单位关联。"
-        "household" -> "邀请家庭成员并接受一次性邀请。"
+        "household" -> "查看关联到同一住宅单位的独立住户账号。"
         "visitors" -> if (role == "GUARD") "登记临时访客及离场记录。" else "查看本单位访客出入记录。"
         "preapprovals" -> "建立、查看及取消一次性访客通行证。"
         "parcels" -> if (role == "GUARD") "登记门岗接收的包裹。" else "追踪等待领取的包裹。"
@@ -1895,10 +1895,10 @@ private fun routeSubtitle(route: String, role: String) = tx(
 @Composable
 private fun emptyDescription(route: String) = tx(
     when (route) {
-        "accounts" -> "No accounts found. Users must register before an administrator can approve them."
+        "accounts" -> "No accounts are available yet."
         "units" -> "No units found. Create a residential unit first."
         "residents" -> "No resident accounts found."
-        "household" -> "No household invitations found."
+        "household" -> "No active Residents are linked to this Unit yet."
         "visitors" -> "No visitor records found."
         "preapprovals" -> "No visitor passes yet. Create a pass before your guest arrives."
         "parcels" -> "No parcels found."
@@ -1907,10 +1907,10 @@ private fun emptyDescription(route: String) = tx(
         else -> "Nothing to show yet."
     },
     when (route) {
-        "accounts" -> "目前没有账号。用户注册后，管理员才能审核。"
+        "accounts" -> "目前没有账号资料。"
         "units" -> "目前没有住宅单位，请先建立住宅单位。"
         "residents" -> "目前没有住户账号。"
-        "household" -> "目前没有家庭邀请记录。"
+        "household" -> "目前没有其他有效住户关联到此住宅单位。"
         "visitors" -> "目前没有访客记录。"
         "preapprovals" -> "目前没有访客通行证。请在访客抵达前建立通行证。"
         "parcels" -> "目前没有包裹记录。"
