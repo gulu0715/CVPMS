@@ -287,6 +287,8 @@ set search_path = ''
 as $function$
 declare
   v_old record;
+  v_share record;
+  v_notice_user uuid;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
     raise exception 'service_role_required';
@@ -326,10 +328,26 @@ begin
 
   -- Revoke every active share involving this user, then invalidate unused credentials
   -- for parcels they own and credentials issued to them as a delegate.
-  update public.parcel_shares
-     set status = 'revoked', revoked_at = now()
-   where status = 'active'
-     and (owner_user_id = p_user_id or shared_with_user_id = p_user_id);
+  for v_share in
+    update public.parcel_shares
+       set status = 'revoked', revoked_at = now()
+     where status = 'active'
+       and (owner_user_id = p_user_id or shared_with_user_id = p_user_id)
+    returning parcel_id, owner_user_id, shared_with_user_id
+  loop
+    v_notice_user := case
+      when v_share.owner_user_id = p_user_id then v_share.shared_with_user_id
+      else v_share.owner_user_id
+    end;
+
+    insert into public.parcel_notifications(
+      parcel_id, recipient_user_id, notification_type, title, message
+    )
+    values (
+      v_share.parcel_id, v_notice_user, 'parcel_share_revoked', 'Parcel sharing ended',
+      'Parcel access changed because a Resident Unit membership changed. Open CVPMS to review your parcel access.'
+    );
+  end loop;
 
   update public.parcel_collection_credentials
      set revoked_at = now()
@@ -1089,3 +1107,99 @@ $function$;
 
 revoke all on function public.guard_assign_parcel_owner(uuid, uuid) from public, anon;
 grant execute on function public.guard_assign_parcel_owner(uuid, uuid) to authenticated;
+
+
+-- Keep the Resident revoke flow private and notify only the former Delegate.
+create or replace function public.resident_revoke_parcel_share(p_share_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_uid uuid := (select auth.uid());
+  v_parcel_id uuid;
+  v_delegate uuid;
+begin
+  if v_uid is null or not (select app_private.is_active_resident()) then
+    raise exception 'active_resident_required';
+  end if;
+  if not exists (
+    select 1 from public.profiles
+    where id = v_uid and app_role = 'resident' and account_status = 'active'
+  ) then
+    raise exception 'active_resident_account_required';
+  end if;
+
+  update public.parcel_shares
+     set status = 'revoked', revoked_at = now()
+   where id = p_share_id
+     and owner_user_id = v_uid
+     and status = 'active'
+   returning parcel_id, shared_with_user_id
+   into v_parcel_id, v_delegate;
+
+  if v_parcel_id is null then
+    raise exception 'active_share_not_found';
+  end if;
+
+  update public.parcel_collection_credentials
+     set revoked_at = now()
+   where parcel_id = v_parcel_id
+     and authorized_user_id = v_delegate
+     and credential_type = 'delegate'
+     and used_at is null
+     and revoked_at is null;
+
+  insert into public.parcel_notifications(
+    parcel_id, recipient_user_id, notification_type, title, message
+  )
+  values (
+    v_parcel_id, v_delegate, 'parcel_share_revoked', 'Parcel access revoked',
+    'The parcel Owner removed your access. You can no longer view or collect this parcel.'
+  );
+
+  insert into public.audit_logs(actor_id, action, entity_type, entity_id, metadata)
+  values (
+    v_uid, 'parcel_share_revoked', 'parcel_share', p_share_id::text,
+    jsonb_build_object('parcel_id', v_parcel_id, 'delegate_user_id', v_delegate)
+  );
+end;
+$function$;
+
+revoke all on function public.resident_revoke_parcel_share(uuid) from public, anon;
+grant execute on function public.resident_revoke_parcel_share(uuid) to authenticated;
+
+-- Unit member listing is label-only and has no Primary/Member ordering or privileges.
+create or replace function public.guard_list_unit_residents(p_unit_id uuid)
+returns table(user_id uuid, full_name text, membership_role text)
+language plpgsql
+security definer
+set search_path = ''
+stable
+as $function$
+begin
+  if not (select app_private.is_guard()) and not (select app_private.is_admin()) then
+    raise exception 'staff_required';
+  end if;
+
+  if not exists (
+    select 1 from public.residential_units where id = p_unit_id and is_active
+  ) then
+    raise exception 'unit_not_found_or_inactive';
+  end if;
+
+  return query
+  select p.id, p.full_name, 'Resident'::text
+  from public.unit_memberships m
+  join public.profiles p on p.id = m.user_id
+  where m.unit_id = p_unit_id
+    and m.is_active
+    and p.app_role = 'resident'
+    and p.account_status = 'active'
+  order by p.full_name;
+end;
+$function$;
+
+revoke all on function public.guard_list_unit_residents(uuid) from public, anon;
+grant execute on function public.guard_list_unit_residents(uuid) to authenticated;
