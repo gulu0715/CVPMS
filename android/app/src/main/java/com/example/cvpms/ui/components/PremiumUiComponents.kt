@@ -124,6 +124,9 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
             if(route=="parcels"&&role=="RESIDENT"&&state=="AWAITING_COLLECTION") {
                 actions+="Generate my collection OTP" to "generate_parcel_otp"
             }
+            if(route=="parcels"&&role in setOf("ADMIN","GUARD")&&item.get("recipient_user_id")?.asString.isNullOrBlank()&&state=="AWAITING_COLLECTION") {
+                actions+="Assign parcel Owner" to "assign_parcel_owner"
+            }
             if(route=="parcels"&&role=="RESIDENT"&&item.get("is_owner")?.asBoolean==true&&state=="AWAITING_COLLECTION") {
                 actions+="Share with household member" to "share_parcel"
                 if(!item.get("share_id")?.asString.isNullOrBlank()) actions+="Revoke household access" to "revoke_parcel_share"
