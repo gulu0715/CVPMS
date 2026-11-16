@@ -117,9 +117,9 @@ begin
     v_revoked_shares := v_revoked_shares + 1;
   end loop;
 
-  -- Revoke unused credentials issued to this Resident in the Unit and every
-  -- credential associated with their still-pending parcels. Used credentials
-  -- remain unchanged as completed collection history.
+  -- Revoke every unused credential issued to this Resident in this Unit and
+  -- every unused credential on parcels they own in this Unit, regardless of
+  -- current parcel status. Used credentials remain as collection history.
   update public.parcel_collection_credentials c
      set revoked_at = now()
    where c.revoked_at is null
@@ -138,7 +138,6 @@ begin
          from public.parcels p
          where p.unit_id = p_unit_id
            and p.recipient_user_id = p_user_id
-           and p.status in ('received'::public.parcel_status, 'notified'::public.parcel_status)
        )
      );
   get diagnostics v_revoked_credentials = row_count;
@@ -191,12 +190,14 @@ begin
       'unassigned_parcels', v_unassigned_parcels,
       'revoked_shares', v_revoked_shares,
       'revoked_credentials', v_revoked_credentials,
-      'unit_key_rotated', v_new_key is not null
+      'unit_key_rotated', v_new_key is not null,
+      'unit_key_revoked', not v_unit_active
     )
   );
 
   return jsonb_build_object(
     'unit_access_key', v_new_key,
+    'unit_key_revoked', not v_unit_active,
     'unassigned_parcels', v_unassigned_parcels,
     'revoked_shares', v_revoked_shares,
     'revoked_credentials', v_revoked_credentials,
