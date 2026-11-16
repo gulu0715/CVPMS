@@ -28,6 +28,7 @@ This handoff reports observed source and verification state. It does not claim d
   - `register`: creates a separate Auth account, marks its profile active, assigns active equal Unit membership, then establishes the App session.
   - `change_unit`: resolves the target key and performs a server-side membership transition.
 - Registration uses the trusted server Auth Admin API with email confirmation explicitly marked complete; no user-facing confirmation email is required. The service-role key remains server-side.
+- Password change is handled by the authenticated Edge Function: it verifies the current access token, requires the existing password again, applies the same strong-password rules as registration, and performs the Auth Admin update server-side. The function does not send password reset email or SMS.
 - Failure after Auth user creation attempts compensating deletion so a partial registration is not reported as successful.
 - New migration creates server-generated 32-character hexadecimal Unit Access Keys from cryptographic randomness, stores salted hashes only, returns plaintext once at creation/rotation, and supports Admin rotate/revoke.
 - A per-IP fingerprint rate-limit table/function protects public Edge Function key attempts.
@@ -47,6 +48,7 @@ This handoff reports observed source and verification state. It does not claim d
 - Delegate access still requires active same-Unit membership and active share.
 - Unit transfer revokes old household shares and unused Owner/Delegate credentials.
 - Guard collector list and OTP verification are updated so the Owner can still collect their own parcel after a Unit transfer, while Delegates still require an active same-Unit share.
+- Uncollected parcels remain attached to their original Unit after the Owner changes Unit; Owner history and Owner collection access are preserved, while old household shares and unused credentials are revoked. A management reassignment workflow is still needed if a parcel must be physically transferred to a different Unit.
 - Successful collection keeps `collected_by` as the actual Resident and `verified_by` as the Guard/Admin session, then invalidates other unused credentials.
 
 ### Android UI / workflow
@@ -95,10 +97,11 @@ These live facts are used for compatibility review. They do not replace a stagin
 - No current database rows were created, changed, revoked, or cleaned up by this work.
 - No development Unit Key fixture script was run.
 - No real Resident accounts were created for the new registration model.
-- A successful final-head CI build is not yet confirmed; verify the run that matches the latest PR #3 head before delivery.
-- No APK is considered release-ready until generated from the final passing PR head.
+- Latest PR #3 head `27c58a73ee4c675c99b0794a5c500593172c3ef2` passed CI Run #43834627764 (all 17 workflow steps completed successfully).
+- Debug APK artifact `CVPMS-debug-apk-209` (Artifact ID `14209819902`) was uploaded from that exact head, with a generated SHA-256 checksum.
+- CI success verifies source compilation, JVM tests, migration replay, SQL contract tests, database lint and Edge Function validation; it does not replace physical-device acceptance.
 - No physical Android device acceptance has been performed.
-- Forgot-password recovery without email/SMS is not finalized.
+- Forgot-password UX uses an in-person management-assisted recovery instruction; no email/SMS reset message or anonymous reset token is generated. A formal management identity-verification SOP still needs operational approval.
 
 ## 5. Required release checks
 
