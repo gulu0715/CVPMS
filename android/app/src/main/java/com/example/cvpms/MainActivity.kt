@@ -323,6 +323,8 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     var availableHouseholdMembers by remember { mutableStateOf(JsonArray()) }
     var showParcelDialog by remember { mutableStateOf(false) }
     var parcelUnits by remember { mutableStateOf(JsonArray()) }
+    var showWalkInVisitorDialog by remember { mutableStateOf(false) }
+    var visitorUnits by remember { mutableStateOf(JsonArray()) }
     val scope = rememberCoroutineScope()
 
     val endpoint = when (route) {
@@ -433,6 +435,15 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                                     val unitResponse = api.get("units/")
                                     parcelUnits = unitResponse.getAsJsonArray("data") ?: JsonArray()
                                     showParcelDialog = true
+                                } catch (e: Exception) { message = friendlyError(e) }
+                            }
+                        }
+                        "action_register_walk_in" -> {
+                            scope.launch {
+                                try {
+                                    val unitResponse = api.get("units/")
+                                    visitorUnits = unitResponse.getAsJsonArray("data") ?: JsonArray()
+                                    showWalkInVisitorDialog = true
                                 } catch (e: Exception) { message = friendlyError(e) }
                             }
                         }
@@ -631,6 +642,20 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                 }
             }
         }
+    }
+
+    if (showWalkInVisitorDialog) {
+        WalkInVisitorDialog(
+            units = visitorUnits,
+            busy = busy,
+            onDismiss = { showWalkInVisitorDialog = false },
+            onSubmit = { payload ->
+                scope.launch {
+                    submit("visitors/", payload)
+                    showWalkInVisitorDialog = false
+                }
+            },
+        )
     }
 
     if (showParcelDialog) {
