@@ -1020,11 +1020,14 @@ private fun DataRecordCard(item: JsonObject, route: String, role: String, onActi
             }
             val state = item.get("status")?.asString ?: ""
             Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                if (route == "accounts" && role == "ADMIN" && state == "PENDING_APPROVAL") {
-                    TextButton(onClick = { onAction("approve") }) { Text(tx("Approve Resident","批准住户")) }
-                    TextButton(onClick = { onAction("approve_guard") }) { Text(tx("Approve Guard","批准保安")) }
-                    TextButton(onClick = { onAction("approve_member") }) { Text(tx("Approve Member","批准家庭成员")) }
-                    TextButton(onClick = { onAction("reject") }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(tx("Reject","拒绝")) }
+                // Resident registration is automatic after a valid Unit Access Key.
+                // Only a separately created Guard account may require Admin activation.
+                if (route == "accounts" && role == "ADMIN" && state == "PENDING_APPROVAL" &&
+                    item.get("role")?.asString?.equals("GUARD", ignoreCase = true) == true
+                ) {
+                    TextButton(onClick = { onAction("approve_guard") }) {
+                        Text(tx("Activate Guard account","启用保安账号"))
+                    }
                 }
                 if (route == "accounts" && role == "ADMIN" && state == "ACTIVE") {
                     TextButton(onClick = { onAction("deactivate") }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(tx("Deactivate","停用")) }
