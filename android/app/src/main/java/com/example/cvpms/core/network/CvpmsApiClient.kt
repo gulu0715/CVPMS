@@ -525,11 +525,6 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         return asArray(result)
     }
 
-    suspend fun registrationUnits(): JsonArray {
-        ensureConfigured()
-        val response = body(api.registrationUnits(apiKey))
-        return asArray(response.get("data") ?: JsonNull.INSTANCE)
-    }
 
     suspend fun get(path: String, query: Map<String, String> = emptyMap()): JsonObject {
         ensureConfigured()
