@@ -534,14 +534,9 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                 message = message,
                 canManageMembers = false,
                 canAcceptInvitation = false,
-                onAccept = {
-                    formTitle = "Accept household invitation"
-                    formEndpoint = "household-invitations/accept/"
-                    formSpec = listOf(FieldSpec("token", "One-time invitation token"))
-                    showForm = true
-                },
-                onRevokeInvitation = { item -> actionItem = item; actionMode = "revoke_invitation" },
-                onRevokeMember = { item -> actionItem = item; actionMode = "revoke_member" },
+                onAccept = {},
+                onRevokeInvitation = {},
+                onRevokeMember = {},
                 onRetry = { reload() },
             )
             else -> {
@@ -769,14 +764,8 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
 
     if (actionItem != null && actionMode.isNotBlank()) {
         when (actionMode) {
-            "approve" -> ConfirmInputDialog("Approve Resident", "Enter the target unit ID. The resident becomes the unit's primary resident.", "Unit ID", { actionItem = null; actionMode = "" }) { value ->
-                scope.launch { submit("admin/accounts/${actionItem!!.get("id").asString}/approval/", jsonObject("unit_id" to value)); actionItem = null; actionMode = "" }
-            }
             "approve_guard" -> ConfirmActionDialog("Approve as Guard?", "This account will receive active Guard permissions and will not be assigned to a residential unit.", { actionItem = null; actionMode = "" }) {
                 scope.launch { submit("admin/accounts/${actionItem!!.get("id").asString}/approval/", jsonObject("action" to "approve_guard")); actionItem = null; actionMode = "" }
-            }
-            "approve_member" -> ConfirmActionDialog("Approve existing household member?", "This only works after the Resident has accepted a valid household invitation and has an active membership in an active unit.", { actionItem = null; actionMode = "" }) {
-                scope.launch { submit("admin/accounts/${actionItem!!.get("id").asString}/approval/", jsonObject("action" to "approve_member")); actionItem = null; actionMode = "" }
             }
             "deactivate" -> ConfirmActionDialog("Deactivate this account?", "This user will no longer be able to access protected API functions.", { actionItem = null; actionMode = "" }) {
                 scope.launch { submit("admin/accounts/${actionItem!!.get("id").asString}/status/", jsonObject("action" to "deactivate", "role" to (actionItem!!.get("role")?.asString ?: "RESIDENT"))); actionItem = null; actionMode = "" }
@@ -797,15 +786,6 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                         actionItem = null; actionMode = ""
                     }
                 }
-            }
-            "revoke_invitation" -> ConfirmActionDialog("Revoke this invitation?", "The one-time invitation can no longer be accepted.", { actionItem = null; actionMode = "" }) {
-                scope.launch { submit("household-invitations/${actionItem!!.get("id").asString}/revoke/", JsonObject()); actionItem = null; actionMode = "" }
-            }
-            "revoke_member" -> ConfirmActionDialog("Remove household access?", "This member will lose access to the shared unit.", { actionItem = null; actionMode = "" }) {
-                scope.launch { submit("units/${actionItem!!.get("unit_id").asString}/members/${actionItem!!.get("id").asString}/revoke/", JsonObject()); actionItem = null; actionMode = "" }
-            }
-            "reject" -> ConfirmActionDialog("Reject resident registration?", "The account will remain unable to access resident features.", { actionItem = null; actionMode = "" }) {
-                scope.launch { submit("admin/accounts/${actionItem!!.get("id").asString}/approval/", jsonObject("action" to "reject")); actionItem = null; actionMode = "" }
             }
             "checkout" -> ConfirmActionDialog("Check visitor out?", "This records the visitor's departure time.", { actionItem = null; actionMode = "" }) {
                 scope.launch { submit("visitors/${actionItem!!.get("id").asString}/check-out/", JsonObject()); actionItem = null; actionMode = "" }
