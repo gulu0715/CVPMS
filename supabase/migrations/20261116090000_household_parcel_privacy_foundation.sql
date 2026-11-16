@@ -38,8 +38,8 @@ as $function$
   limit 1;
 $function$;
 
-revoke all on function public.resolve_unit_access_key(text) from public;
-grant execute on function public.resolve_unit_access_key(text) to anon, authenticated, service_role;
+revoke all on function public.resolve_unit_access_key(text) from public, anon, authenticated;
+grant execute on function public.resolve_unit_access_key(text) to service_role;
 
 -- Existing parcels remain unassigned until a staff member explicitly maps them
 -- to a real Resident. They must not become visible to all Unit members.
@@ -842,3 +842,30 @@ revoke execute on function public.resident_accept_household_invitation(text) fro
 -- Retire the former global-key validator. The Unit Access Key resolver is now
 -- the only supported registration-key validation entry point.
 revoke execute on function public.validate_resident_registration_key(uuid,text) from public, anon, authenticated;
+
+
+-- Fail closed during the two-migration cutover. The following legacy entry points
+-- disclose OTPs or preserve approval/invitation/Primary behavior. The unified second
+-- migration recreates safe replacements and grants only the required role access.
+revoke all on function public.admin_create_unit(text, text, text) from public, anon, authenticated;
+revoke all on function public.guard_register_parcel_for_resident(uuid, uuid, text, text, text) from public, anon, authenticated;
+revoke all on function public.resident_share_parcel(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.resident_get_household_overview() from public, anon, authenticated;
+revoke all on function public.guard_list_unit_residents(uuid) from public, anon, authenticated;
+revoke all on function public.guard_list_parcel_collectors(uuid) from public, anon, authenticated;
+revoke all on function public.guard_verify_parcel_collection_otp(uuid, uuid, text) from public, anon, authenticated;
+revoke all on function public.admin_approve_resident_to_unit(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.admin_approve_existing_household_member(uuid) from public, anon, authenticated;
+revoke all on function public.resident_revoke_household_member(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.resident_invite_household_member(uuid, text, integer) from public, anon, authenticated;
+revoke all on function public.resident_accept_household_invitation(text) from public, anon, authenticated;
+revoke all on function public.resident_revoke_household_invitation(uuid) from public, anon, authenticated;
+revoke all on function public.validate_resident_registration_key(uuid, text) from public, anon, authenticated;
+
+-- Notifications are private inbox items from the beginning of the cutover.
+drop policy if exists notifications_read_own on public.parcel_notifications;
+create policy notifications_read_own
+on public.parcel_notifications
+for select
+to authenticated
+using (recipient_user_id = (select auth.uid()));
