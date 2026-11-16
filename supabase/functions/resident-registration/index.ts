@@ -322,7 +322,15 @@ Deno.serve(async (req: Request) => {
     if (Number.isFinite(contentLength) && contentLength > 16_384) {
       return json(413, { success: false, message: "Request body is too large." });
     }
-    const parsed = await req.json().catch(() => null);
+    // Enforce the cap on actual bytes as well: chunked requests can omit or lie
+    // about Content-Length, so the header alone is not a safe memory limit.
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).byteLength > 16_384) {
+      return json(413, { success: false, message: "Request body is too large." });
+    }
+    const parsed = (() => {
+      try { return JSON.parse(rawBody); } catch { return null; }
+    })();
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return json(400, { success: false, message: "A JSON object is required." });
     }
