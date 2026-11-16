@@ -320,6 +320,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     var actionMode by remember { mutableStateOf("") }
     var availableUnits by remember { mutableStateOf(JsonArray()) }
     var availableCollectors by remember { mutableStateOf(JsonArray()) }
+    var availableHouseholdMembers by remember { mutableStateOf(JsonArray()) }
     var showParcelDialog by remember { mutableStateOf(false) }
     var parcelUnits by remember { mutableStateOf(JsonArray()) }
     val scope = rememberCoroutineScope()
@@ -383,6 +384,14 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                 availableCollectors = api.parcelCollectors(actionItem!!.get("id").asString)
             } catch (e: Exception) {
                 availableCollectors = JsonArray()
+                message = friendlyError(e)
+            }
+        } else if (actionMode == "share_parcel") {
+            try {
+                val householdResponse = api.get("household/overview/")
+                availableHouseholdMembers = householdResponse.getAsJsonObject("data")?.getAsJsonArray("members") ?: JsonArray()
+            } catch (e: Exception) {
+                availableHouseholdMembers = JsonArray()
                 message = friendlyError(e)
             }
         }
@@ -638,6 +647,39 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             }
             "cancel_pass" -> ConfirmActionDialog("Cancel visitor pass?", "A cancelled QR pass can no longer be used.", { actionItem = null; actionMode = "" }) {
                 scope.launch { submit("visitor-pre-approvals/${actionItem!!.get("id").asString}/cancel/", JsonObject()); actionItem = null; actionMode = "" }
+            }
+            "share_parcel" -> ShareParcelDialog(
+                members = availableHouseholdMembers,
+                ownerUserId = actionItem?.get("recipient_user_id")?.asString.orEmpty(),
+                busy = busy,
+                onDismiss = { actionItem = null; actionMode = "" },
+            ) { memberId ->
+                scope.launch {
+                    submit("parcel-shares/", jsonObject(
+                        "parcel_id" to actionItem!!.get("id").asString,
+                        "shared_with_user_id" to memberId,
+                    )) { data ->
+                        val otp = data.get("delegate_otp")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                        if (otp.isNotBlank()) {
+                            secretTitle = "Delegate collection OTP"
+                            secretDescription = "This one-time OTP belongs only to the selected household member. Share it with that person securely. Revoking the parcel share also revokes this unused OTP."
+                            secretValue = otp
+                        }
+                    }
+                    actionItem = null
+                    actionMode = ""
+                }
+            }
+            "revoke_parcel_share" -> ConfirmActionDialog(
+                "Revoke parcel access?",
+                "The selected household member will immediately lose parcel visibility and any unused delegated OTP will be revoked.",
+                { actionItem = null; actionMode = "" },
+            ) {
+                scope.launch {
+                    submit("parcel-shares/${actionItem!!.get("share_id").asString}/revoke/", JsonObject())
+                    actionItem = null
+                    actionMode = ""
+                }
             }
             "verify_collection" -> VerifyCollectionDialog(
                 collectors = availableCollectors,
@@ -1131,6 +1173,66 @@ private fun EditProfileDialog(
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = CvpmsTokens.SecondaryText) } }
+    )
+}
+
+@Composable
+private fun ShareParcelDialog(
+    members: JsonArray,
+    ownerUserId: String,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var selectedId by remember(members) { mutableStateOf("") }
+    var selectedLabel by remember(members) { mutableStateOf("") }
+    var expanded by remember { mutableStateOf(false) }
+    val eligible = members.filter {
+        it.isJsonObject && it.asJsonObject.get("user_id")?.asString != ownerUserId
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = CvpmsTokens.Surface,
+        titleContentColor = CvpmsTokens.Navy,
+        textContentColor = CvpmsTokens.SecondaryText,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("PARCEL PRIVACY", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
+                Text(tx("Share this parcel","共享此包裹"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Text(tx("Only the selected household member can view and collect this parcel. Other members remain unable to access it. A separate one-time OTP will be generated for the selected person.",
+                    "只有你选择的家庭成员可以查看及领取此包裹。其他成员仍然无法访问。系统会为被授权者生成独立的一次性 OTP。"), style = MaterialTheme.typography.bodySmall)
+                Box {
+                    OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
+                        Text(selectedLabel.ifBlank { tx("Select household member","选择家庭成员") }, modifier = Modifier.weight(1f))
+                        Text("⌄")
+                    }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        eligible.forEach { element ->
+                            val member = element.asJsonObject
+                            val id = member.get("user_id")?.asString.orEmpty()
+                            val label = member.get("display_name")?.asString ?: "Resident"
+                            DropdownMenuItem(text = { Text(label) }, onClick = {
+                                selectedId = id
+                                selectedLabel = label
+                                expanded = false
+                            })
+                        }
+                    }
+                }
+                if (eligible.isEmpty()) Text(tx("No other active household accounts are available.","没有其他有效的家庭账号可供选择。"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Warning)
+            }
+        },
+        confirmButton = {
+            Button(enabled = !busy && selectedId.isNotBlank(), onClick = { onConfirm(selectedId) }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text(tx("Share parcel","共享包裹"))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel","取消")) } },
     )
 }
 
