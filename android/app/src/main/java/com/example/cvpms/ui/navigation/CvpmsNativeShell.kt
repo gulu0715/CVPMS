@@ -98,7 +98,6 @@ private fun nativeNavigationFor(role:String):List<NativeNavItem> = when(role) {
         NativeNavItem("profile","Profile","Account settings",Icons.Outlined.AccountCircle))
     else->listOf(
         NativeNavItem("dashboard","Home","Your community",Icons.Outlined.Dashboard),
-        NativeNavItem("units","My Unit","Your residential unit details",Icons.Outlined.HomeWork),
         NativeNavItem("household","Household Members","Residents linked to your unit",Icons.Outlined.PeopleAlt),
         NativeNavItem("preapprovals","Visitor Pre-Approval Management","Invite your visitors",Icons.Outlined.QrCode2),
         NativeNavItem("visitors","Visitor Record Management","My visitor history",Icons.Outlined.Badge),
