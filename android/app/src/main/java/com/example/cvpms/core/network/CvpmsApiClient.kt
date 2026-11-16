@@ -363,6 +363,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val profile = mr.getAsJsonObject("profiles") ?: JsonObject()
                 val memberItem = JsonObject().apply {
                     add("user_id", mr.get("user_id") ?: JsonNull.INSTANCE)
+                    addProperty("unit_id", id)
                     addProperty("display_name", string(profile, "full_name", "Resident"))
                     addProperty("role", string(mr, "membership_role").uppercase())
                     addProperty("unit_code", unitCode(unit))
