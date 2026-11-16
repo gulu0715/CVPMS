@@ -173,6 +173,7 @@ as $function$
     and nullif(trim(p_unit_access_key), '') is not null
     and length(trim(p_unit_access_key)) in (16, 32)
     and trim(p_unit_access_key) !~ '[^A-Za-z0-9]'
+    and extensions.crypt(lower(trim(p_unit_access_key)), k.key_hash) = k.key_hash
   limit 1;
 $function$;
 
