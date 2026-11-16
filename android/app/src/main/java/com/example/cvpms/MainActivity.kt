@@ -533,11 +533,6 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                 response = response,
                 loading = loading,
                 message = message,
-                canManageMembers = false,
-                canAcceptInvitation = false,
-                onAccept = {},
-                onRevokeInvitation = {},
-                onRevokeMember = {},
                 onRetry = { reload() },
             )
             else -> {
@@ -1097,11 +1092,6 @@ private fun HouseholdContent(
     response: JsonObject?,
     loading: Boolean,
     message: String,
-    canManageMembers: Boolean,
-    canAcceptInvitation: Boolean,
-    onAccept: () -> Unit,
-    onRevokeInvitation: (JsonObject) -> Unit,
-    onRevokeMember: (JsonObject) -> Unit,
     onRetry: () -> Unit,
 ) {
     if (loading) {
@@ -1117,7 +1107,6 @@ private fun HouseholdContent(
     }
     val units = data.getAsJsonArray("units") ?: JsonArray()
     val members = data.getAsJsonArray("members") ?: JsonArray()
-    val invitations = data.getAsJsonArray("invitations") ?: JsonArray()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1178,7 +1167,7 @@ private fun HouseholdContent(
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(unit.get("unit_code")?.asString ?: tx("Residential unit"), fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
-                            Text(tx("Unit ID: ")) + (unit.get("id")?.asString ?: "—"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                            Text(tx("Unit ID: ") + (unit.get("id")?.asString ?: "—"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                         }
                         PremiumStatusBadge(unit.get("status")?.asString ?: "ACTIVE")
                     }
@@ -1205,37 +1194,12 @@ private fun HouseholdContent(
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             PremiumStatusBadge(member.get("role")?.asString ?: "MEMBER")
-                            if (canManageMembers && member.get("role")?.asString == "MEMBER") {
-                                TextButton(onClick = { onRevokeMember(member) }, colors = ButtonDefaults.textButtonColors(contentColor = CvpmsTokens.Error)) { Text(tx("Remove access","移除访问权限")) }
-                            }
                         }
                     }
                 }
             }
         }
-        if (invitations.size() > 0) item { Text(tx("Legacy invitations","旧版邀请记录"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy) }
-        items(invitations.toList()) { element ->
-            if (element.isJsonObject) {
-                val invitation = element.asJsonObject
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Surface),
-                    shape = RoundedCornerShape(16.dp),
-                    elevation = CardDefaults.cardElevation(0.dp),
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(invitation.get("invitee_email")?.asString ?: tx("Invitation"), modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
-                            PremiumStatusBadge(invitation.get("status")?.asString ?: "PENDING")
-                        }
-                        Text(tx("Unit: ")) + (invitation.get("unit_code")?.asString ?: "—"), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
-                        Text(tx("Expires: ")) + (invitation.get("expires_at")?.asString ?: "—"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
-                        if (canManageMembers && invitation.get("status")?.asString == "PENDING") {
-                            TextButton(onClick = { onRevokeInvitation(invitation) }, colors = ButtonDefaults.textButtonColors(contentColor = CvpmsTokens.Error)) { Text(tx("Revoke invitation")) }
-                        }
-                    }
-                }
-            }
-        }
+
     }
 }
 
@@ -2281,7 +2245,7 @@ private fun PendingCollectionPickerDialog(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = CvpmsTokens.SecondaryText,
                                 )
-                                Text(tx("Received: ")) + (parcel.get("received_at")?.asString ?: "—"),
+                                Text(tx("Received: ") + (parcel.get("received_at")?.asString ?: "—"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = CvpmsTokens.SecondaryText,
                                 )
