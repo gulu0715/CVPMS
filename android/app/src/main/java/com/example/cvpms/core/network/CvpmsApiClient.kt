@@ -339,55 +339,30 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     }
 
     private suspend fun household(): JsonObject {
-        val me = currentAuthUser()
-        val userId = string(me, "id")
-        val memberships = asArray(select("unit_memberships", mapOf(
-            "select" to "id,unit_id,membership_role,joined_at,residential_units(block_name,floor_label,unit_number)",
-            "user_id" to "eq.$userId",
-            "is_active" to "eq.true",
-        )))
-        val unitIds = memberships.filter { it.isJsonObject }.map { string(it.asJsonObject, "unit_id") }.distinct()
-        val memberRows = if (unitIds.isEmpty()) JsonArray() else asArray(select("unit_memberships", mapOf(
-            "select" to "unit_id,user_id,membership_role,profiles(full_name,app_role,account_status)",
-            "unit_id" to "in.(${unitIds.joinToString(",")})",
-            "is_active" to "eq.true",
-        )))
-        val units = JsonArray()
-        val allMembers = JsonArray()
-        memberships.forEach { row ->
+        val source = rpc("resident_get_household_overview")
+        if (!source.isJsonObject) throw IOException("Household information is unavailable for this account.")
+        val original = source.asJsonObject
+        val members = JsonArray()
+        asArray(original.get("members") ?: JsonNull.INSTANCE).forEach { row ->
             if (!row.isJsonObject) return@forEach
-            val source = row.asJsonObject
-            val unit = source.getAsJsonObject("residential_units") ?: JsonObject()
-            val id = string(source, "unit_id")
-            val members = JsonArray()
-            memberRows.filter { it.isJsonObject && string(it.asJsonObject, "unit_id") == id }.forEach { m ->
-                val mr = m.asJsonObject
-                val profile = mr.getAsJsonObject("profiles") ?: JsonObject()
-                val memberItem = JsonObject().apply {
-                    add("user_id", mr.get("user_id") ?: JsonNull.INSTANCE)
-                    addProperty("unit_id", id)
-                    addProperty("display_name", string(profile, "full_name", "Resident"))
-                    addProperty("role", string(mr, "membership_role").uppercase())
-                    addProperty("unit_code", unitCode(unit))
-                }
-                members.add(memberItem)
-                allMembers.add(memberItem.deepCopy())
-            }
-            units.add(JsonObject().apply {
-                add("id", source.get("unit_id") ?: JsonNull.INSTANCE)
-                addProperty("unit_code", unitCode(unit))
-                addProperty("membership_role", string(source, "membership_role"))
-                add("members", members)
+            val member = row.asJsonObject
+            members.add(JsonObject().apply {
+                add("user_id", member.get("id") ?: JsonNull.INSTANCE)
+                add("unit_id", member.get("unit_id") ?: JsonNull.INSTANCE)
+                addProperty("display_name", string(member, "display_name", "Resident"))
+                addProperty("role", string(member, "role", "MEMBER"))
+                addProperty("membership_role", string(member, "role", "MEMBER").lowercase())
+                addProperty("unit_code", string(member, "unit_code"))
             })
         }
         val data = JsonObject().apply {
-            add("units", units)
-            add("members", allMembers)
+            add("units", original.get("units") ?: JsonArray())
+            add("members", members)
             add("invitations", JsonArray())
-            addProperty("can_manage_members", memberships.any { it.isJsonObject && string(it.asJsonObject, "membership_role") == "primary" })
+            addProperty("can_manage_members", original.get("can_manage_members")?.asBoolean == true)
             addProperty("can_accept_household_invitation", false)
         }
-        return success(data, "Household members loaded.")
+        return success(data, "Independent household accounts loaded.")
     }
 
     private suspend fun visitors(): JsonObject {
