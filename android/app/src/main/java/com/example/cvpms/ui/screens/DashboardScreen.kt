@@ -163,6 +163,57 @@ fun DashboardScreen(
             }
         }
 
+        val actionItems = when (role) {
+            "ADMIN" -> listOf(
+                Triple("Pending approvals", "accounts", Icons.Outlined.Verified),
+                Triple("Visitors on site", "visitors", Icons.Outlined.Badge),
+                Triple("Parcels awaiting collection", "collections", Icons.Outlined.Inventory2),
+            )
+            "GUARD" -> listOf(
+                Triple("Visitors on site", "visitors", Icons.Outlined.Badge),
+                Triple("Parcels awaiting collection", "collections", Icons.Outlined.Inventory2),
+            )
+            else -> listOf(
+                Triple("Parcels awaiting collection", "parcels", Icons.Outlined.Inventory2),
+                Triple("Unread parcel notifications", "notifications", Icons.Outlined.Notifications),
+            )
+        }
+        val pending = actionItems.mapNotNull { item ->
+            val count = values?.get(item.first)?.asInt ?: 0
+            if (count > 0) Triple(item.first, count, item) else null
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(tx("Action required", "待处理事项"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
+            if (pending.isEmpty()) {
+                Surface(color = CvpmsTokens.SoftTeal, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Outlined.Verified, null, tint = CvpmsTokens.Teal)
+                        Text(tx("No outstanding actions right now.", "目前没有需要处理的事项。"), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.PrimaryText)
+                    }
+                }
+            } else {
+                pending.forEach { entry ->
+                    Card(
+                        onClick = { onNavigate(entry.third.second) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Surface),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, CvpmsTokens.Border),
+                        elevation = CardDefaults.cardElevation(0.dp),
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(entry.third.third, null, tint = CvpmsTokens.Teal)
+                            Column(Modifier.weight(1f)) {
+                                Text(localizedMetricLabel(entry.first), fontWeight = FontWeight.SemiBold, color = CvpmsTokens.PrimaryText)
+                                Text(tx("Open the relevant workspace to continue.", "打开相关工作页面继续处理。"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                            }
+                            Text(entry.second.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
+                        }
+                    }
+                }
+            }
+        }
+
         if (values == null || values.entrySet().isEmpty()) {
             OutlinedButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
                 Text(tx("Refresh action status","刷新待处理状态"))
@@ -205,7 +256,7 @@ private fun quickLinks(role: String): List<DashboardQuickLink> = when (role) {
         DashboardQuickLink("qrvalidate", "QR validation", "Scan a visitor pass", Icons.Outlined.QrCode2),
         DashboardQuickLink("parcels", "Receive parcel", "Open parcel receiving", Icons.Outlined.Inventory2),
         DashboardQuickLink("collections", "Verify collection", "Verify a resident's OTP", Icons.Outlined.Verified),
-        DashboardQuickLink("collections", "Collections", "Verify collection OTP", Icons.Outlined.Verified),
+        DashboardQuickLink("visitors", "Visitor check-out", "Manage visitors currently on site", Icons.Outlined.Badge),
     )
     else -> listOf(
         DashboardQuickLink("preapprovals", "Visitor pass", "Pre-approve a guest", Icons.Outlined.QrCode2),
