@@ -512,6 +512,11 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         return success(data, "In-app notifications loaded.")
     }
 
+    suspend fun unitResidents(unitId: String): JsonArray {
+        val result = rpc("guard_list_unit_residents", rpcArgs("p_unit_id" to unitId))
+        return asArray(result)
+    }
+
     suspend fun registrationUnits(): JsonArray {
         ensureConfigured()
         val response = body(api.registrationUnits(apiKey))
