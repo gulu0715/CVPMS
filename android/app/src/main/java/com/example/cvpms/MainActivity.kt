@@ -399,7 +399,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
 
     val createAction: (() -> Unit)? = when (route) {
         "accounts" -> null
-        "units" -> if (role == "ADMIN") ({ formTitle = "Create residential unit"; formEndpoint = "units/"; formSpec = listOf(FieldSpec("block", "Block / Building"), FieldSpec("floor_label", "Floor label"), FieldSpec("unit_number", "Unit number"), FieldSpec("unit_access_key", "Unit Access Key")); showForm = true }) else null
+        "units" -> if (role == "ADMIN") ({ formTitle = "Create residential unit"; formEndpoint = "units/"; formSpec = listOf(FieldSpec("block", "Block / Building"), FieldSpec("floor_label", "Floor label"), FieldSpec("unit_number", "Unit number"), FieldSpec("unit_access_key", "Unit Access Key (12+ characters)")); showForm = true }) else null
         "household" -> if (role == "RESIDENT" && response?.getAsJsonObject("data")?.get("can_manage_members")?.asBoolean == true) ({
             val units = response?.getAsJsonObject("data")?.getAsJsonArray("units")
             val firstUnitId = units?.firstOrNull()?.asJsonObject?.get("id")?.asString.orEmpty()
