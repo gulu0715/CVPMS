@@ -26,10 +26,10 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
     val role=user.get("role")?.asString?: "RESIDENT"
     val displayName=user.get("display_name")?.asString?: "CVPMS User"
     val items=nativeNavigationFor(role)
-    val initial=if(user.get("can_accept_household_invitation")?.asBoolean==true)"household" else "dashboard"
-    var selected by remember(role,initial){mutableStateOf(initial)}
+    // Every role starts at Dashboard. Pending work is surfaced there rather than forcing navigation.
+    var selected by remember(role){mutableStateOf("dashboard")}}
     var showMore by remember{mutableStateOf(false)}
-    val pinned=when(role){"ADMIN"->listOf("dashboard","accounts","units");"GUARD"->listOf("dashboard","visitors","qrvalidate");else->listOf("dashboard","units","preapprovals")}
+    val pinned=when(role){"ADMIN"->listOf("dashboard","accounts","units");"GUARD"->listOf("dashboard","qrvalidate","parcels");else->listOf("dashboard","preapprovals","parcels")}
     val pinnedItems=pinned.mapNotNull{r->items.firstOrNull{it.route==r}}
     val overflow=items.filter{it.route !in pinned}
     Scaffold(
@@ -45,7 +45,13 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
                         Text(if(language=="en") "中文" else "EN",fontWeight=FontWeight.Bold,color=CvpmsTokens.Blue)
                     }
                     if(role=="ADMIN") IconButton(onClick={selected="notifications"}){Icon(Icons.Outlined.NotificationsNone,tx("Notifications","通知"),tint=CvpmsTokens.SecondaryText)}
-                    Surface(color=CvpmsTokens.SoftTeal,shape=RoundedCornerShape(50),modifier=Modifier.size(36.dp)){Box(contentAlignment=Alignment.Center){Text(displayName.trim().firstOrNull()?.uppercase()?:"U",color=CvpmsTokens.Teal,fontWeight=FontWeight.Bold)}}
+                    IconButton(onClick={selected="profile";showMore=false}) {
+                        Surface(color=CvpmsTokens.SoftTeal,shape=RoundedCornerShape(50),modifier=Modifier.size(36.dp)) {
+                            Box(contentAlignment=Alignment.Center) {
+                                Text(displayName.trim().firstOrNull()?.uppercase()?:"U",color=CvpmsTokens.Teal,fontWeight=FontWeight.Bold)
+                            }
+                        }
+                    }
                 }
                 HorizontalDivider(color=CvpmsTokens.Border.copy(alpha=0.75f))
             }
@@ -93,8 +99,8 @@ private fun nativeNavigationFor(role:String):List<NativeNavItem> = when(role) {
         NativeNavItem("profile","Profile","Account settings",Icons.Outlined.AccountCircle))
     else->listOf(
         NativeNavItem("dashboard","Home","Your community",Icons.Outlined.Dashboard),
-        NativeNavItem("units","My Unit","Your residential unit",Icons.Outlined.HomeWork),
-        NativeNavItem("household","Household Members","Shared unit access and invitations",Icons.Outlined.PeopleAlt),
+        NativeNavItem("units","My Unit","Your residential unit details",Icons.Outlined.HomeWork),
+        NativeNavItem("household","Household Members","Residents linked to your unit",Icons.Outlined.PeopleAlt),
         NativeNavItem("preapprovals","Visitor Pre-Approval Management","Invite your visitors",Icons.Outlined.QrCode2),
         NativeNavItem("visitors","Visitor Record Management","My visitor history",Icons.Outlined.Badge),
         NativeNavItem("parcels","Parcel Receiving Management","My parcels",Icons.Outlined.Inventory2),
