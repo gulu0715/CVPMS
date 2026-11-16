@@ -21,7 +21,7 @@ fun PremiumMessageStrip(message:String) {
     Surface(color=CvpmsTokens.SoftBlue,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal=13.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
             Icon(Icons.Outlined.Info,null,tint=CvpmsTokens.Blue,modifier=Modifier.size(18.dp))
-            Text(message,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.Navy)
+            Text(tx(message),Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.Navy)
         }
     }
 }
@@ -31,8 +31,8 @@ fun PremiumEmptyState(title:String,detail:String,onRetry:()->Unit) {
     Card(modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=CvpmsTokens.Surface),shape=RoundedCornerShape(18.dp),border=BorderStroke(1.dp,CvpmsTokens.Border),elevation=CardDefaults.cardElevation(0.dp)) {
         Column(Modifier.fillMaxWidth().padding(horizontal=22.dp,vertical=28.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(9.dp)) {
             Surface(color=CvpmsTokens.SoftBlue,shape=RoundedCornerShape(16.dp),modifier=Modifier.size(54.dp)){Icon(Icons.Outlined.Inbox,null,modifier=Modifier.padding(15.dp),tint=CvpmsTokens.Blue)}
-            Text(title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy)
-            Text(detail,style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.SecondaryText)
+            Text(tx(title),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy)
+            Text(tx(detail),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.SecondaryText)
             OutlinedButton(onClick=onRetry,shape=RoundedCornerShape(11.dp)){Icon(Icons.Outlined.Refresh,null);Spacer(Modifier.width(6.dp));Text(tx("Refresh data"))}
         }
     }
@@ -114,7 +114,19 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
                 display.forEach{key->
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top) {
                         Text(tx(key.replace('_',' ').replaceFirstChar{it.uppercase()}),Modifier.weight(0.42f),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.SecondaryText)
-                        Text(item.get(key).toString().let{e->runCatching{item.get(key).asString}.getOrDefault(e)},Modifier.weight(0.58f),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.PrimaryText,fontWeight=FontWeight.Medium)
+                        val rawValue = runCatching { item.get(key).asString }.getOrDefault(item.get(key).toString())
+                        val localizedValue = when (rawValue.lowercase()) {
+                            "admin" -> tx("ADMIN")
+                            "guard" -> tx("GUARD")
+                            "resident" -> tx("RESIDENT")
+                            "member" -> tx("Member")
+                            "primary" -> tx("Member")
+                            "active" -> tx("Active")
+                            "inactive" -> tx("Inactive")
+                            "suspended" -> tx("Suspended")
+                            else -> rawValue
+                        }
+                        Text(localizedValue,Modifier.weight(0.58f),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.PrimaryText,fontWeight=FontWeight.Medium)
                     }
                 }
             }
