@@ -27,6 +27,11 @@ fun PremiumQrValidationScreen(api:CvpmsApiClient,message:String,onMessage:(Strin
     var busy by remember{mutableStateOf(false)}
     val scope=rememberCoroutineScope()
     val launcher=rememberLauncherForActivityResult(ScanContract()){result->if(result.contents!=null)token=result.contents else onMessage("QR scan cancelled. You can enter the token manually.")}
+    // Opening this Guard action starts the camera scanner immediately; cancelling returns to manual entry.
+    LaunchedEffect(Unit) {
+        val options=ScanOptions().apply{setDesiredBarcodeFormats(ScanOptions.QR_CODE);setPrompt("Scan CVPMS visitor pass");setBeepEnabled(false);setOrientationLocked(false)}
+        launcher.launch(options)
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=2.dp,vertical=18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
             Text("GATE OPERATIONS",style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.Teal,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
