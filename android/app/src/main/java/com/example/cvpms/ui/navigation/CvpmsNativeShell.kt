@@ -64,7 +64,7 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
         },
         containerColor=CvpmsTokens.Background,
     ){padding->
-        FeatureScreen(api,selected,role,displayName,Modifier.padding(padding).fillMaxSize(),onNavigate={target->if(items.any{it.route==target})selected=target})
+        FeatureScreen(api,selected,role,displayName,Modifier.padding(padding).fillMaxSize(),onNavigate={target->if(items.any{it.route==target} || target=="residents")selected=target})
     }
     if(showMore) ModalBottomSheet(onDismissRequest={showMore=false},containerColor=CvpmsTokens.Surface,dragHandle={BottomSheetDefaults.DragHandle(color=CvpmsTokens.Border)}) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=18.dp).padding(bottom=18.dp)) {
