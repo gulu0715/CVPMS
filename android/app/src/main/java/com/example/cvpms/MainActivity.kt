@@ -1159,7 +1159,6 @@ private fun HouseholdContent(
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(unit.get("unit_code")?.asString ?: tx("Residential unit"), fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
-                            Text(tx("Unit ID: ") + (unit.get("id")?.asString ?: "—"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                         }
                         PremiumStatusBadge(unit.get("status")?.asString ?: "ACTIVE")
                     }
@@ -1183,9 +1182,6 @@ private fun HouseholdContent(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(member.get("display_name")?.asString ?: tx("Member"), fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
                             Text(member.get("unit_code")?.asString ?: "", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            PremiumStatusBadge(member.get("role")?.asString ?: "MEMBER")
                         }
                     }
                 }
@@ -1934,6 +1930,7 @@ private fun routeTitle(route: String) = tx(
     when (route) {
         "accounts" -> "User Account Management"
         "units" -> "Resident & Unit Management"
+        "residents" -> "Resident Records"
         "visitors" -> "Visitor Record Management"
         "preapprovals" -> "Visitor Pre-Approval Management"
         "parcels" -> "Parcel Receiving Management"
@@ -1944,6 +1941,7 @@ private fun routeTitle(route: String) = tx(
     when (route) {
         "accounts" -> "用户账号管理"
         "units" -> "住户与单位管理"
+        "residents" -> "住户资料"
         "visitors" -> "访客记录管理"
         "preapprovals" -> "访客预先批准管理"
         "parcels" -> "包裹接收管理"
