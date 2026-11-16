@@ -495,8 +495,8 @@ private fun authErrorMessage(error: Exception, language: String): String {
                 if (chinese) "电子邮箱或密码不正确。"
                 else "The email address or password is incorrect."
             normalized.contains("email not confirmed") ->
-                if (chinese) "邮箱尚未验证。请先完成邮箱验证，再登录。"
-                else "Your email has not been confirmed. Verify it before signing in."
+                if (chinese) "此账号尚未完成启用。请联系社区管理处核实账号状态；CVPMS 不会发送邮箱验证邮件。"
+                else "This account is not enabled for sign-in. Contact the community management office; CVPMS does not send email verification messages."
             error.code() == 401 ->
                 if (chinese) "登录会话已失效，请重新登录。"
                 else "Your session is no longer valid. Please sign in again."
