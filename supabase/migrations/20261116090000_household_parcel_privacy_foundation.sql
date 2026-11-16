@@ -176,7 +176,9 @@ with check (false);
 
 revoke all on public.parcel_collection_credentials from anon, authenticated;
 grant select on public.parcel_shares to authenticated;
-grant insert, update on public.parcel_shares to authenticated;
+revoke insert, update, delete on public.parcel_shares from anon, authenticated;
+drop policy if exists parcel_shares_owner_insert on public.parcel_shares;
+drop policy if exists parcel_shares_owner_update on public.parcel_shares;
 
 comment on column public.parcels.recipient_user_id is
   'Resident owner of this parcel. NULL means staff-only/unassigned; never infer owner from Unit membership.';
