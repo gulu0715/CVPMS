@@ -374,3 +374,278 @@ grant execute on function public.resident_change_unit_after_key(uuid, uuid) to s
 -- No new client should use invitation/acceptance or Primary-only member-management paths.
 revoke execute on function public.resident_invite_household_member(uuid, text, integer) from public, anon, authenticated;
 revoke execute on function public.resident_accept_household_invitation(text) from public, anon, authenticated;
+
+
+-- Resident-facing Unit Key status for the Admin Unit workspace. Never returns key material.
+create or replace function public.admin_list_unit_access_key_status()
+returns table(unit_id uuid, has_active_access_key boolean)
+language plpgsql
+security definer
+set search_path = ''
+stable
+as $function$
+begin
+  if not (select app_private.is_admin()) then
+    raise exception 'admin_required';
+  end if;
+
+  return query
+  select u.id,
+         exists (
+           select 1
+           from app_private.registration_access_keys k
+           where k.unit_id = u.id and k.is_active
+         )
+  from public.residential_units u
+  order by u.block_name, u.floor_label, u.unit_number;
+end;
+$function$;
+
+revoke all on function public.admin_list_unit_access_key_status() from public, anon;
+grant execute on function public.admin_list_unit_access_key_status() to authenticated;
+
+-- Parcel Receiving never discloses an OTP to the Guard. The Owner generates
+-- their own personal OTP after signing in to CVPMS.
+create or replace function public.guard_register_parcel_for_resident(
+  p_unit_id uuid,
+  p_recipient_user_id uuid,
+  p_courier_name text,
+  p_tracking_reference text,
+  p_description text
+)
+returns table(parcel_id uuid, collection_otp text, otp_expires_at timestamptz)
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_id uuid;
+  v_name text;
+begin
+  if not (select app_private.is_guard()) and not (select app_private.is_admin()) then
+    raise exception 'guard_required';
+  end if;
+
+  if not exists (
+    select 1 from public.residential_units
+    where id = p_unit_id and is_active
+  ) then
+    raise exception 'unit_not_found_or_inactive';
+  end if;
+
+  select p.full_name into v_name
+  from public.profiles p
+  join public.unit_memberships m on m.user_id = p.id
+  where p.id = p_recipient_user_id
+    and p.app_role = 'resident'
+    and p.account_status = 'active'
+    and m.unit_id = p_unit_id
+    and m.is_active
+  limit 1;
+
+  if v_name is null then
+    raise exception 'recipient_not_active_member_of_unit';
+  end if;
+
+  insert into public.parcels(
+    unit_id, received_by, recipient_name, recipient_user_id,
+    courier_name, tracking_reference, description, status
+  )
+  values (
+    p_unit_id, (select auth.uid()), v_name, p_recipient_user_id,
+    nullif(trim(p_courier_name), ''),
+    nullif(trim(p_tracking_reference), ''),
+    nullif(trim(p_description), ''),
+    'notified'
+  )
+  returning id into v_id;
+
+  insert into public.parcel_notifications(
+    parcel_id, recipient_user_id, notification_type, title, message
+  )
+  values (
+    v_id, p_recipient_user_id, 'parcel_received', 'Parcel received',
+    'A parcel addressed to you has arrived. Open CVPMS to view your personal collection code.'
+  );
+
+  update public.parcels set notified_at = now() where id = v_id;
+
+  insert into public.audit_logs(actor_id, action, entity_type, entity_id)
+  values ((select auth.uid()), 'parcel_registered_for_resident', 'parcel', v_id::text);
+
+  -- The legacy return shape is retained for API compatibility. OTP plaintext is never returned here.
+  return query select v_id, null::text, null::timestamptz;
+end;
+$function$;
+
+revoke all on function public.guard_register_parcel_for_resident(uuid, uuid, text, text, text) from public, anon;
+grant execute on function public.guard_register_parcel_for_resident(uuid, uuid, text, text, text) to authenticated;
+
+-- Sharing grants visibility only. The delegate must sign in and generate their own OTP.
+create or replace function public.resident_share_parcel(
+  p_parcel_id uuid,
+  p_shared_with_user_id uuid
+)
+returns table(share_id uuid, delegate_otp text, otp_expires_at timestamptz)
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_uid uuid := (select auth.uid());
+  v_unit_id uuid;
+  v_share_id uuid;
+begin
+  if v_uid is null or not (select app_private.is_active_resident()) then
+    raise exception 'active_resident_required';
+  end if;
+  if v_uid = p_shared_with_user_id then
+    raise exception 'cannot_share_with_self';
+  end if;
+
+  select unit_id into v_unit_id
+  from public.parcels
+  where id = p_parcel_id
+    and recipient_user_id = v_uid
+    and status <> 'collected'
+  for update;
+
+  if not found then
+    raise exception 'parcel_owner_required_or_already_collected';
+  end if;
+
+  if not exists (
+    select 1 from public.unit_memberships m
+    where m.unit_id = v_unit_id and m.user_id = v_uid and m.is_active
+  ) then
+    raise exception 'parcel_owner_not_active_member_of_unit';
+  end if;
+
+  if not exists (
+    select 1
+    from public.unit_memberships m
+    join public.profiles p on p.id = m.user_id
+    where m.unit_id = v_unit_id
+      and m.user_id = p_shared_with_user_id
+      and m.is_active
+      and p.app_role = 'resident'
+      and p.account_status = 'active'
+  ) then
+    raise exception 'delegate_must_be_active_member_of_same_unit';
+  end if;
+
+  insert into public.parcel_shares(
+    parcel_id, owner_user_id, shared_with_user_id, status, revoked_at
+  )
+  values (p_parcel_id, v_uid, p_shared_with_user_id, 'active', null)
+  on conflict (parcel_id, shared_with_user_id) do update
+    set status = 'active', revoked_at = null
+  returning id into v_share_id;
+
+  insert into public.parcel_notifications(
+    parcel_id, recipient_user_id, notification_type, title, message
+  )
+  values (
+    p_parcel_id, p_shared_with_user_id, 'parcel_shared', 'Parcel shared with you',
+    'A household member shared a parcel with you. Open CVPMS to generate your personal collection code.'
+  );
+
+  insert into public.audit_logs(actor_id, action, entity_type, entity_id)
+  values (v_uid, 'parcel_shared_with_household_member', 'parcel_share', v_share_id::text);
+
+  return query select v_share_id, null::text, null::timestamptz;
+end;
+$function$;
+
+revoke all on function public.resident_share_parcel(uuid, uuid) from public, anon;
+grant execute on function public.resident_share_parcel(uuid, uuid) to authenticated;
+
+-- Each authorized Resident generates their own one-time code in their own App session.
+-- The plaintext is returned only to auth.uid(); only its bcrypt hash is stored.
+create or replace function public.resident_generate_parcel_collection_otp(p_parcel_id uuid)
+returns table(collection_otp text, otp_expires_at timestamptz)
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_uid uuid := (select auth.uid());
+  v_unit_id uuid;
+  v_owner uuid;
+  v_otp text;
+  v_exp timestamptz := now() + interval '7 days';
+  v_rand bytea;
+  v_num bigint;
+begin
+  if v_uid is null or not (select app_private.is_active_resident()) then
+    raise exception 'active_resident_required';
+  end if;
+
+  select p.unit_id, p.recipient_user_id
+    into v_unit_id, v_owner
+  from public.parcels p
+  where p.id = p_parcel_id and p.status <> 'collected'
+  for update;
+
+  if not found then
+    raise exception 'parcel_not_available_for_collection';
+  end if;
+
+  if not exists (
+    select 1 from public.unit_memberships m
+    join public.profiles p on p.id = m.user_id
+    where m.user_id = v_uid
+      and m.unit_id = v_unit_id
+      and m.is_active
+      and p.app_role = 'resident'
+      and p.account_status = 'active'
+  ) then
+    raise exception 'active_unit_membership_required';
+  end if;
+
+  if v_uid <> v_owner and not exists (
+    select 1 from public.parcel_shares s
+    where s.parcel_id = p_parcel_id
+      and s.owner_user_id = v_owner
+      and s.shared_with_user_id = v_uid
+      and s.status = 'active'
+  ) then
+    raise exception 'parcel_owner_or_active_delegate_required';
+  end if;
+
+  v_rand := extensions.gen_random_bytes(4);
+  v_num := get_byte(v_rand, 0)::bigint * 16777216
+         + get_byte(v_rand, 1)::bigint * 65536
+         + get_byte(v_rand, 2)::bigint * 256
+         + get_byte(v_rand, 3)::bigint;
+  v_otp := lpad((100000 + (v_num % 900000))::text, 6, '0');
+
+  insert into public.parcel_collection_credentials(
+    parcel_id, authorized_user_id, credential_type, otp_hash,
+    expires_at, failed_attempts, locked_until, used_at, revoked_at, created_by
+  )
+  values (
+    p_parcel_id, v_uid,
+    case when v_uid = v_owner then 'owner' else 'delegate' end,
+    extensions.crypt(v_otp, extensions.gen_salt('bf')),
+    v_exp, 0, null, null, null, v_uid
+  )
+  on conflict (parcel_id, authorized_user_id) do update
+    set credential_type = excluded.credential_type,
+        otp_hash = excluded.otp_hash,
+        expires_at = excluded.expires_at,
+        failed_attempts = 0,
+        locked_until = null,
+        used_at = null,
+        revoked_at = null,
+        created_by = excluded.created_by;
+
+  insert into public.audit_logs(actor_id, action, entity_type, entity_id)
+  values (v_uid, 'parcel_collection_otp_generated', 'parcel', p_parcel_id::text);
+
+  return query select v_otp, v_exp;
+end;
+$function$;
+
+revoke all on function public.resident_generate_parcel_collection_otp(uuid) from public, anon;
+grant execute on function public.resident_generate_parcel_collection_otp(uuid) to authenticated;
