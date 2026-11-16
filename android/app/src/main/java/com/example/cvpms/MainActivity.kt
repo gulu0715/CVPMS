@@ -582,7 +582,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                                 singleLine = true,
                                 shape = RoundedCornerShape(13.dp),
                                 leadingIcon = { Icon(Icons.Outlined.Search, null, tint = CvpmsTokens.SecondaryText) },
-                                placeholder = { Text(tx("Search ")) + routeTitle(route).lowercase()) },
+                                placeholder = { Text(tx("Search ") + routeTitle(route).lowercase()) },
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = CvpmsTokens.Blue,
                                     unfocusedBorderColor = CvpmsTokens.Border,
