@@ -779,6 +779,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                 scope.launch { submit("auth/change-password/", jsonObject("old_password" to old, "new_password" to new)); actionItem = null; actionMode = "" }
             }
             "change_unit" -> ChangeUnitDialog(
+                api = api,
                 busy = busy,
                 onDismiss = { actionItem = null; actionMode = "" },
                 onConfirm = { key ->
@@ -1086,11 +1087,16 @@ private fun HouseholdContent(
 
 @Composable
 private fun ChangeUnitDialog(
+    api: CvpmsApiClient,
     busy: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
     var key by remember { mutableStateOf("") }
+    var resolvedUnitLabel by remember { mutableStateOf("") }
+    var resolving by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
@@ -1105,29 +1111,70 @@ private fun ChangeUnitDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                Text(tx("Enter the Unit Access Key for your new home. The server identifies the Unit and updates your membership. Active parcel shares from your previous household are revoked.",
-                    "输入新住宅的 Unit Access Key。服务器会自动识别单位并更新成员关系，同时撤销旧家庭中的包裹共享权限。"),
+                Text(tx("Enter and verify the Unit Access Key for your new home. The server will identify the exact Unit before you confirm the change.",
+                    "输入并验证新住宅的 Unit Access Key。确认更改前，服务器会先识别对应的住宅单位。"),
                     style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
                     value = key,
-                    onValueChange = { key = it },
+                    onValueChange = { key = it; resolvedUnitLabel = ""; message = "" },
                     label = { Text(tx("New Unit Access Key","新住宅单位访问密钥")) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     shape = RoundedCornerShape(13.dp),
                     visualTransformation = PasswordVisualTransformation(),
                 )
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            resolving = true
+                            message = ""
+                            try {
+                                val check = api.post("auth/resolve-unit/", jsonObject("unit_access_key" to key.trim()))
+                                if (check.get("success")?.asBoolean == true) {
+                                    val unit = check.getAsJsonObject("data")
+                                    resolvedUnitLabel = listOf(
+                                        unit?.get("block_name")?.asString.orEmpty(),
+                                        unit?.get("floor_label")?.asString.orEmpty(),
+                                        unit?.get("unit_number")?.asString.orEmpty(),
+                                    ).filter { it.isNotBlank() }.joinToString(" · ")
+                                } else {
+                                    resolvedUnitLabel = ""
+                                    message = responseMessage(check)
+                                }
+                            } catch (e: Exception) {
+                                resolvedUnitLabel = ""
+                                message = friendlyError(e)
+                            }
+                            resolving = false
+                        }
+                    },
+                    enabled = key.isNotBlank() && !resolving,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(13.dp),
+                ) {
+                    if (resolving) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp)
+                    else Text(tx("Verify Unit Access Key","验证住宅单位密钥"))
+                }
+                if (resolvedUnitLabel.isNotBlank()) {
+                    Surface(color = CvpmsTokens.SoftTeal, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(tx("New Unit confirmed","新住宅单位已确认"), style = MaterialTheme.typography.labelMedium, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
+                            Text(resolvedUnitLabel, style = MaterialTheme.typography.titleSmall, color = CvpmsTokens.PrimaryText, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+                if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Error)
             }
         },
         confirmButton = {
             Button(
-                enabled = !busy && key.isNotBlank(),
+                enabled = !busy && !resolving && key.isNotBlank() && resolvedUnitLabel.isNotBlank(),
                 onClick = { onConfirm(key.trim()) },
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
             ) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
-                else Text(tx("Verify and update unit","验证并更新住宅单位"))
+                else Text(tx("Confirm Unit change","确认更改住宅单位"))
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel","取消"), color = CvpmsTokens.SecondaryText) } },
