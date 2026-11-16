@@ -1203,3 +1203,49 @@ $function$;
 
 revoke all on function public.guard_list_unit_residents(uuid) from public, anon;
 grant execute on function public.guard_list_unit_residents(uuid) to authenticated;
+
+
+-- Resident Owner can inspect every active share on their own parcel.
+create or replace function public.resident_list_parcel_shares(p_parcel_id uuid)
+returns table(
+  share_id uuid,
+  shared_with_user_id uuid,
+  display_name text,
+  status text,
+  created_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = ''
+stable
+as $function$
+declare
+  v_uid uuid := (select auth.uid());
+begin
+  if v_uid is null or not (select app_private.is_active_resident()) then
+    raise exception 'active_resident_required';
+  end if;
+  if not exists (
+    select 1 from public.profiles
+    where id = v_uid and app_role = 'resident' and account_status = 'active'
+  ) then
+    raise exception 'active_resident_account_required';
+  end if;
+  if not exists (
+    select 1 from public.parcels
+    where id = p_parcel_id and recipient_user_id = v_uid
+  ) then
+    raise exception 'parcel_owner_required';
+  end if;
+
+  return query
+  select s.id, s.shared_with_user_id, p.full_name, s.status::text, s.created_at
+  from public.parcel_shares s
+  join public.profiles p on p.id = s.shared_with_user_id
+  where s.parcel_id = p_parcel_id
+  order by s.created_at desc;
+end;
+$function$;
+
+revoke all on function public.resident_list_parcel_shares(uuid) from public, anon;
+grant execute on function public.resident_list_parcel_shares(uuid) to authenticated;
