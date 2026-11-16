@@ -151,11 +151,11 @@ private fun AuthScreen(
                 Text(if (registerMode) tx("Resident registration") else tx("Welcome back"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 Text(if (registerMode) tx("Create your account and join your Unit with its Access Key.") else tx("Sign in to continue to your community workspace."), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (registerMode) {
-                    OutlinedTextField(name, { name = it }, label = { Text(tx("Full name"))) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(phone, { phone = it }, label = { Text(tx("Phone (optional)"))) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(name, { name = it }, label = { Text(tx("Full name")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(phone, { phone = it }, label = { Text(tx("Phone (optional)")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 }
-                OutlinedTextField(email, { email = it }, label = { Text(tx("Email"))) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(password, { password = it }, label = { Text(tx("Password"))) }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                OutlinedTextField(email, { email = it }, label = { Text(tx("Email")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(password, { password = it }, label = { Text(tx("Password")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                 if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 Button(
                     enabled = !busy,
@@ -233,7 +233,7 @@ private fun CvpmsShell(api: CvpmsApiClient, store: SecureSessionStore, user: Jso
                 }
                 Spacer(Modifier.weight(1f))
                 NavigationDrawerItem(
-                    label = { Text(tx("Sign out"))) }, selected = false, onClick = onLogout,
+                    label = { Text(tx("Sign out")) }, selected = false, onClick = onLogout,
                     icon = { Icon(Icons.Outlined.Logout, contentDescription = null) },
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
@@ -1230,7 +1230,7 @@ private fun HouseholdContent(
                         Text(tx("Unit: ")) + (invitation.get("unit_code")?.asString ?: "—"), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
                         Text(tx("Expires: ")) + (invitation.get("expires_at")?.asString ?: "—"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                         if (canManageMembers && invitation.get("status")?.asString == "PENDING") {
-                            TextButton(onClick = { onRevokeInvitation(invitation) }, colors = ButtonDefaults.textButtonColors(contentColor = CvpmsTokens.Error)) { Text(tx("Revoke invitation"))) }
+                            TextButton(onClick = { onRevokeInvitation(invitation) }, colors = ButtonDefaults.textButtonColors(contentColor = CvpmsTokens.Error)) { Text(tx("Revoke invitation")) }
                         }
                     }
                 }
@@ -1454,8 +1454,8 @@ private fun EditProfileDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text(tx("Display name"))) }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(13.dp))
-                OutlinedTextField(phone, { phone = it }, label = { Text(tx("Phone"))) }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(13.dp))
+                OutlinedTextField(name, { name = it }, label = { Text(tx("Display name")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(13.dp))
+                OutlinedTextField(phone, { phone = it }, label = { Text(tx("Phone")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(13.dp))
             }
         },
         confirmButton = {
@@ -1508,7 +1508,7 @@ private fun ShareParcelDialog(
                 Box {
                     OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
                         Text(selectedLabel.ifBlank { tx("Select household member","选择家庭成员") }, modifier = Modifier.weight(1f))
-                        Text(tx("⌄")))
+                        Text(tx("⌄"))
                     }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         eligible.forEach { element ->
@@ -1576,7 +1576,7 @@ private fun ParcelReceiveDialog(
                 Box {
                     OutlinedButton(onClick = { unitExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
                         Text(selectedUnitLabel.ifBlank { tx("Select residential unit","选择住宅单位") }, modifier = Modifier.weight(1f))
-                        Text(tx("⌄")))
+                        Text(tx("⌄"))
                     }
                     DropdownMenu(expanded = unitExpanded, onDismissRequest = { unitExpanded = false }) {
                         units.forEach { element ->
@@ -1623,7 +1623,7 @@ private fun ParcelReceiveDialog(
                             },
                             modifier = Modifier.weight(1f),
                         )
-                        Text(tx("⌄")))
+                        Text(tx("⌄"))
                     }
                     DropdownMenu(expanded = residentExpanded, onDismissRequest = { residentExpanded = false }) {
                         DropdownMenuItem(
@@ -1762,7 +1762,7 @@ private fun ConfirmInputDialog(title: String, description: String, label: String
         confirmButton = {
             Button(enabled = value.isNotBlank(), onClick = { onConfirm(value.trim()) }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) { Text(tx("Continue","继续")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel"))) } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel")) } }
     )
 }
 
@@ -1779,7 +1779,7 @@ private fun ConfirmActionDialog(title: String, description: String, onDismiss: (
         confirmButton = {
             Button(onClick = onConfirm, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) { Text(tx("Confirm","确认")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel"))) } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel")) } }
     )
 }
 
@@ -1813,7 +1813,7 @@ private fun VerifyCollectionDialog(
                 Box {
                     OutlinedButton(onClick = { menuExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
                         Text(selectedCollectorLabel.ifBlank { tx("Select authorized collector","选择获授权的领取人") }, modifier = Modifier.weight(1f))
-                        Text(tx("⌄")))
+                        Text(tx("⌄"))
                     }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                         collectors.forEach { element ->
@@ -1848,7 +1848,7 @@ private fun VerifyCollectionDialog(
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text(tx("Verify and collect","验证并完成领取"))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel"))) } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel")) } }
     )
 }
 
@@ -1919,7 +1919,7 @@ private fun OneTimeSecretDialog(title: String, description: String, value: Strin
             }
         },
         confirmButton = {
-            Button(onClick = onDismiss, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) { Text(tx("Done"))) }
+            Button(onClick = onDismiss, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) { Text(tx("Done")) }
         }
     )
 }
@@ -1951,7 +1951,7 @@ private fun QrPassDialog(qrPayload: String, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            Button(onClick = onDismiss, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) { Text(tx("Done"))) }
+            Button(onClick = onDismiss, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) { Text(tx("Done")) }
         }
     )
 }
@@ -2154,7 +2154,7 @@ private fun WalkInVisitorDialog(
                         shape = RoundedCornerShape(13.dp),
                     ) {
                         Text(selectedUnitLabel.ifBlank { tx("Select residential unit", "选择住宅单位") }, modifier = Modifier.weight(1f))
-                        Text(tx("⌄")))
+                        Text(tx("⌄"))
                     }
                     DropdownMenu(expanded = unitExpanded, onDismissRequest = { unitExpanded = false }) {
                         units.forEach { element ->
@@ -2293,7 +2293,7 @@ private fun PendingCollectionPickerDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tx("Cancel"))) }
+            TextButton(onClick = onDismiss) { Text(tx("Cancel")) }
         },
     )
 }
@@ -2334,7 +2334,7 @@ private fun AssignParcelOwnerDialog(
                         shape = RoundedCornerShape(13.dp),
                     ) {
                         Text(selectedName.ifBlank { "Select active Resident" }, modifier = Modifier.weight(1f))
-                        Text(tx("⌄")))
+                        Text(tx("⌄"))
                     }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         residents.forEach { element ->
@@ -2365,11 +2365,11 @@ private fun AssignParcelOwnerDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
             ) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
-                else Text(tx("Assign Owner")))
+                else Text(tx("Assign Owner"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tx("Cancel"))) }
+            TextButton(onClick = onDismiss) { Text(tx("Cancel")) }
         },
     )
 }
@@ -2437,7 +2437,7 @@ private fun ManageParcelSharesDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(tx("Done"))) }
+            TextButton(onClick = onDismiss) { Text(tx("Done")) }
         },
         dismissButton = {},
     )
