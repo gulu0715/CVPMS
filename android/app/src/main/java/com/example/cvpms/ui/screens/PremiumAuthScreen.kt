@@ -166,8 +166,7 @@ fun PremiumAuthScreen(
                                     resolvingKey = true
                                     message = ""
                                     try {
-                                        val check = api.post("auth/register/", jsonObject(
-                                            "action" to "resolve_unit",
+                                        val check = api.post("auth/resolve-unit/", jsonObject(
                                             "unit_access_key" to registrationKey.trim(),
                                         ))
                                         if (check.get("success")?.asBoolean == true) {
