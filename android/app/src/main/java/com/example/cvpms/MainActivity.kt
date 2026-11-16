@@ -400,14 +400,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     val createAction: (() -> Unit)? = when (route) {
         "accounts" -> null
         "units" -> if (role == "ADMIN") ({ formTitle = "Create residential unit"; formEndpoint = "units/"; formSpec = listOf(FieldSpec("block", "Block / Building"), FieldSpec("floor_label", "Floor label"), FieldSpec("unit_number", "Unit number"), FieldSpec("unit_access_key", "Unit Access Key (12+ characters)")); showForm = true }) else null
-        "household" -> if (role == "RESIDENT" && response?.getAsJsonObject("data")?.get("can_manage_members")?.asBoolean == true) ({
-            val units = response?.getAsJsonObject("data")?.getAsJsonArray("units")
-            val firstUnitId = units?.firstOrNull()?.asJsonObject?.get("id")?.asString.orEmpty()
-            formTitle = "Invite household member"
-            formEndpoint = "household-invitations/"
-            formSpec = listOf(FieldSpec("unit_id", "Unit ID", firstUnitId), FieldSpec("invitee_email", "Invitee email"))
-            showForm = true
-        }) else null
+        "household" -> null
         "visitors" -> if (role == "GUARD") ({ formTitle = "Register walk-in visitor"; formEndpoint = "visitors/"; formSpec = listOf(FieldSpec("unit_id", "Target unit ID"), FieldSpec("visitor_name", "Visitor name"), FieldSpec("visitor_phone", "Phone (optional)"), FieldSpec("vehicle_plate", "Vehicle plate (optional)"), FieldSpec("purpose", "Purpose")); showForm = true }) else null
         "preapprovals" -> if (role == "RESIDENT") ({
             val expected = OffsetDateTime.now().plusMinutes(30).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
