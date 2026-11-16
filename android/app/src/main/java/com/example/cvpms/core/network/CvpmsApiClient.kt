@@ -351,6 +351,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             "is_active" to "eq.true",
         )))
         val units = JsonArray()
+        val allMembers = JsonArray()
         memberships.forEach { row ->
             if (!row.isJsonObject) return@forEach
             val source = row.asJsonObject
@@ -360,11 +361,14 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             memberRows.filter { it.isJsonObject && string(it.asJsonObject, "unit_id") == id }.forEach { m ->
                 val mr = m.asJsonObject
                 val profile = mr.getAsJsonObject("profiles") ?: JsonObject()
-                members.add(JsonObject().apply {
+                val memberItem = JsonObject().apply {
                     add("user_id", mr.get("user_id") ?: JsonNull.INSTANCE)
                     addProperty("display_name", string(profile, "full_name", "Resident"))
-                    addProperty("membership_role", string(mr, "membership_role"))
-                })
+                    addProperty("role", string(mr, "membership_role").uppercase())
+                    addProperty("unit_code", unitCode(unit))
+                }
+                members.add(memberItem)
+                allMembers.add(memberItem.deepCopy())
             }
             units.add(JsonObject().apply {
                 add("id", source.get("unit_id") ?: JsonNull.INSTANCE)
@@ -375,6 +379,8 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         }
         val data = JsonObject().apply {
             add("units", units)
+            add("members", allMembers)
+            add("invitations", JsonArray())
             addProperty("can_manage_members", memberships.any { it.isJsonObject && string(it.asJsonObject, "membership_role") == "primary" })
             addProperty("can_accept_household_invitation", false)
         }
