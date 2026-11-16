@@ -2,7 +2,7 @@
 -- Run against an isolated local database after all migrations have been applied.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(33);
+select extensions.plan(40);
 
 select extensions.ok(to_regclass('public.parcels') is not null, 'parcels table exists');
 select extensions.ok(to_regclass('public.parcel_collections') is not null, 'parcel_collections table exists');
@@ -164,6 +164,49 @@ select extensions.ok(
   not has_function_privilege('anon','public.handle_new_user()','EXECUTE')
   and not has_function_privilege('authenticated','public.handle_new_user()','EXECUTE'),
   'Auth profile trigger cannot be invoked as a public RPC'
+);
+
+select extensions.ok(
+  to_regprocedure('public.admin_remove_resident_from_unit(uuid,uuid)') is not null
+  and pg_get_function_result('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure) = 'jsonb',
+  'Admin Resident Unit removal RPC exists and returns a structured result'
+);
+select extensions.ok(
+  exists (
+    select 1 from pg_proc p
+    where p.oid = 'public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure
+      and p.prosecdef
+      and coalesce(array_to_string(p.proconfig, ','), '') ilike '%search_path=%'
+  ),
+  'Admin Resident Unit removal runs as SECURITY DEFINER with a fixed search path'
+);
+select extensions.ok(
+  has_function_privilege('authenticated','public.admin_remove_resident_from_unit(uuid,uuid)','EXECUTE')
+  and not has_function_privilege('anon','public.admin_remove_resident_from_unit(uuid,uuid)','EXECUTE'),
+  'only authenticated callers can reach the Admin-checked Resident Unit removal RPC'
+);
+select extensions.ok(
+  position('set is_active = false' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) > 0
+  and position('recipient_user_id = null' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) > 0
+  and position('unassigned' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) > 0,
+  'Resident removal disables membership and returns pending parcels to the staff-only unassigned queue'
+);
+select extensions.ok(
+  position('status = ''revoked''' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) > 0
+  and position('parcel_share_revoked' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) > 0
+  and position('parcel_notifications' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) > 0,
+  'Resident removal revokes active shares and notifies the other participant'
+);
+select extensions.ok(
+  position('used_at is null' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) > 0
+  and position('revoked_at = now()' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) > 0,
+  'Resident removal revokes unused collection credentials while preserving used credential history'
+);
+select extensions.ok(
+  position('admin_rotate_unit_access_key' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) > 0
+  and position('registration_access_keys' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) > 0
+  and position('resident_removed_from_unit' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) > 0,
+  'Resident removal rotates or revokes the Unit Key and records an audit event'
 );
 
 select * from extensions.finish();
