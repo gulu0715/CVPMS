@@ -113,6 +113,9 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
             if(route=="accounts"&&role=="ADMIN"&&state=="ACTIVE") actions+="Deactivate" to "deactivate"
             if(route=="accounts"&&role=="ADMIN"&&state=="PENDING_APPROVAL") actions+="Legacy account: review status" to "legacy_account_info"
             if(route=="accounts"&&role=="ADMIN"&&state=="SUSPENDED") actions+="Reactivate" to "activate"
+            if(route=="residents"&&role=="ADMIN"&&state=="ACTIVE"&&
+                !item.get("unit_id")?.asString.isNullOrBlank()&&(item.get("active_unit_count")?.asInt ?: 0)==1
+            ) actions+="Remove from Unit" to "remove_resident_from_unit"
             if(route=="units"&&role=="ADMIN"&&state=="ACTIVE") actions+="Deactivate unit" to "unit_deactivate"
             if(route=="units"&&role=="ADMIN"&&item.get("has_active_access_key")?.asBoolean==true) actions+="Rotate Unit Access Key" to "rotate_unit_key"
             if(route=="units"&&role=="ADMIN"&&item.get("has_active_access_key")?.asBoolean==true) actions+="Revoke Unit Access Key" to "revoke_unit_key"
@@ -135,7 +138,7 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
                 HorizontalDivider(color=CvpmsTokens.Border.copy(alpha=0.75f))
                 Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
                     actions.forEach{(label,action)->
-                        TextButton(onClick={onAction(action)},colors=ButtonDefaults.textButtonColors(contentColor=if(action in setOf("reject","deactivate","unit_deactivate","revoke_unit_key","cancel_pass","revoke_parcel_share")) CvpmsTokens.Error else CvpmsTokens.Blue),contentPadding=PaddingValues(horizontal=8.dp,vertical=2.dp)){Text(label,fontWeight=FontWeight.SemiBold)}
+                        TextButton(onClick={onAction(action)},colors=ButtonDefaults.textButtonColors(contentColor=if(action in setOf("reject","deactivate","unit_deactivate","revoke_unit_key","cancel_pass","revoke_parcel_share","remove_resident_from_unit")) CvpmsTokens.Error else CvpmsTokens.Blue),contentPadding=PaddingValues(horizontal=8.dp,vertical=2.dp)){Text(label,fontWeight=FontWeight.SemiBold)}
                     }
                 }
             }
