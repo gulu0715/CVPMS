@@ -849,11 +849,10 @@ revoke execute on function public.validate_resident_registration_key(uuid,text) 
 -- migration recreates safe replacements and grants only the required role access.
 revoke all on function public.admin_create_unit(text, text, text) from public, anon, authenticated;
 revoke all on function public.guard_register_parcel_for_resident(uuid, uuid, text, text, text) from public, anon, authenticated;
+revoke all on function public.guard_register_parcel(uuid, text, text, text, text) from public, anon, authenticated;
+revoke all on function public.guard_verify_parcel_otp(uuid, text) from public, anon, authenticated;
 revoke all on function public.resident_share_parcel(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.resident_get_household_overview() from public, anon, authenticated;
-revoke all on function public.guard_list_unit_residents(uuid) from public, anon, authenticated;
-revoke all on function public.guard_list_parcel_collectors(uuid) from public, anon, authenticated;
-revoke all on function public.guard_verify_parcel_collection_otp(uuid, uuid, text) from public, anon, authenticated;
 revoke all on function public.admin_approve_resident_to_unit(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.admin_approve_existing_household_member(uuid) from public, anon, authenticated;
 revoke all on function public.resident_revoke_household_member(uuid, uuid) from public, anon, authenticated;
