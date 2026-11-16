@@ -117,7 +117,6 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
             if(route=="units"&&role=="ADMIN"&&state=="INACTIVE") actions+="Activate unit" to "unit_activate"
             if(route=="visitors"&&role=="GUARD"&&state=="CHECKED_IN") actions+="Check out" to "checkout"
             if(route=="preapprovals"&&role=="RESIDENT"&&state=="ACTIVE") actions+="Cancel pass" to "cancel_pass"
-            if(route=="parcels"&&role=="GUARD"&&state=="AWAITING_COLLECTION") actions+="Verify OTP" to "verify_collection"
             if(route=="collections"&&role=="GUARD"&&state=="AWAITING_COLLECTION") actions+="Verify OTP" to "verify_collection"
             if(route=="parcels"&&role=="RESIDENT"&&item.get("is_owner")?.asBoolean==true&&state=="AWAITING_COLLECTION") {
                 actions+="Share with household member" to "share_parcel"
