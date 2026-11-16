@@ -129,7 +129,7 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
             }
             if(route=="parcels"&&role=="RESIDENT"&&item.get("is_owner")?.asBoolean==true&&state=="AWAITING_COLLECTION") {
                 actions+="Share with household member" to "share_parcel"
-                if(!item.get("share_id")?.asString.isNullOrBlank()) actions+="Revoke household access" to "revoke_parcel_share"
+                if((item.get("active_share_count")?.asInt ?: 0)>0) actions+="Manage shared access" to "manage_parcel_shares"
             }
             if(actions.isNotEmpty()) {
                 HorizontalDivider(color=CvpmsTokens.Border.copy(alpha=0.75f))
