@@ -694,8 +694,21 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 success(JsonObject().apply { add("visitor_record_id", result) }, "QR pass accepted. Visitor checked in.")
             }
             clean == "visitor-pre-approvals" -> {
+                // Resolve the current Resident's own active Unit; never ask users to enter UUIDs.
+                val me = currentAuthUser()
+                val userId = required(me, "id")
+                val activeUnits = asArray(select("unit_memberships", mapOf(
+                    "select" to "unit_id",
+                    "user_id" to "eq.$userId",
+                    "is_active" to "eq.true",
+                ))).mapNotNull { row ->
+                    if (row.isJsonObject) string(row.asJsonObject, "unit_id").takeIf { it.isNotBlank() } else null
+                }.distinct()
+                if (activeUnits.size != 1) {
+                    throw IOException("Your account must have exactly one active Unit to create a visitor pass.")
+                }
                 val result = rpc("resident_create_visitor_preapproval", rpcArgs(
-                    "p_unit_id" to required(payload, "unit_id"),
+                    "p_unit_id" to activeUnits.single(),
                     "p_visitor_name" to required(payload, "visitor_name"),
                     "p_visitor_phone" to string(payload, "visitor_phone").ifBlank { null },
                     "p_vehicle_no" to string(payload, "vehicle_plate").ifBlank { null },
@@ -724,7 +737,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val notes = listOf(string(payload, "description"), string(payload, "condition_notes")).filter { it.isNotBlank() }.joinToString(" | ").ifBlank { null }
                 val result = rpc("guard_register_parcel_for_resident", rpcArgs(
                     "p_unit_id" to required(payload, "unit_id"),
-                    "p_recipient_user_id" to required(payload, "recipient_user_id"),
+                    "p_recipient_user_id" to string(payload, "recipient_user_id").ifBlank { null },
                     "p_courier_name" to string(payload, "courier_company").ifBlank { null },
                     "p_tracking_reference" to string(payload, "tracking_number").ifBlank { null },
                     "p_description" to notes,
@@ -747,6 +760,14 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 else success(JsonObject().apply {
                     add("collection_id", result)
                 }, "OTP verified. Parcel collection completed.")
+            }
+            clean.matches(Regex("parcels/[^/]+/assign-owner")) -> {
+                val parcelId = clean.split('/')[1]
+                rpc("guard_assign_parcel_owner", rpcArgs(
+                    "p_parcel_id" to parcelId,
+                    "p_recipient_user_id" to required(payload, "recipient_user_id"),
+                ))
+                success(message = "Parcel assigned. Only the selected Resident has been notified.")
             }
             clean.matches(Regex("parcels/[^/]+/generate-otp")) -> {
                 val parcelId = clean.split('/')[1]
