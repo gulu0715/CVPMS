@@ -1248,3 +1248,13 @@ $function$;
 
 revoke all on function public.resident_list_parcel_shares(uuid) from public, anon;
 grant execute on function public.resident_list_parcel_shares(uuid) to authenticated;
+
+
+-- Parcel notifications are private inbox items. Even Admin can only read their own
+-- recipient rows through the notification Inbox; business oversight uses parcel records.
+drop policy if exists notifications_read_own on public.parcel_notifications;
+create policy notifications_read_own
+on public.parcel_notifications
+for select
+to authenticated
+using (recipient_user_id = (select auth.uid()));
