@@ -156,7 +156,8 @@ select extensions.ok(
 );
 select extensions.ok(
   position('length(trim(p_unit_access_key)) in (16, 32)' in pg_get_functiondef('public.resolve_unit_access_key(text)'::regprocedure)) > 0
-  and position('[^A-Za-z0-9]' in pg_get_functiondef('public.resolve_unit_access_key(text)'::regprocedure)) > 0,
+  and position('[^A-Za-z0-9]' in pg_get_functiondef('public.resolve_unit_access_key(text)'::regprocedure)) > 0
+  and position('extensions.crypt(lower(trim(p_unit_access_key)), k.key_hash) = k.key_hash' in pg_get_functiondef('public.resolve_unit_access_key(text)'::regprocedure)) > 0,
   'Unit Key resolver accepts only 16- or 32-character alphanumeric keys'
 );
 select extensions.ok(
