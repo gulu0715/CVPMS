@@ -1,6 +1,6 @@
 # CVPMS Development Test Data Guide
 
-All fixtures are artificial development data, not real residents, visitors, homes, parcels, delivery records or collections. Do not run this seed script on a production database.
+All fixtures are artificial development data, not real residents, visitors, homes, parcels, delivery records or collections. Never run fixture scripts on a production database.
 
 ## Residential units
 
@@ -13,6 +13,24 @@ Run `supabase/test_seed.sql` against the development Supabase database. It is tr
 
 Existing earlier test units TEST-BLOCK / T-01 to T-03 are renamed into the first three slots while preserving their foreign-key relationships.
 
+## Unit Access Key fixtures
+
+After applying the household/parcel privacy migration in a development database, run:
+
+```sql
+\i supabase/dev_unit_access_keys.sql
+```
+
+This creates 24 Unit-bound development keys:
+
+- Block A: `A1a`, `A1b`, ... `A4a`, `A4b`
+- Block B: `B1a`, `B1b`, ... `B4a`, `B4b`
+- Block C: `C1a`, `C1b`, ... `C4a`, `C4b`
+
+Each key resolves to one exact Unit. These short keys are **development fixtures only**. Production Unit Access Keys must be long, random, unique per Unit and securely delivered. The Admin Unit creation flow enforces a minimum length of 12 characters.
+
+The old global `CVPMS-DEMO-2026` key is obsolete and is disabled by the new migration. Resident registration no longer presents a Unit dropdown; enter a key and confirm the Unit returned by the server.
+
 ## Feature sample inventory
 
 | Feature / data | Seeded examples |
@@ -21,48 +39,56 @@ Existing earlier test units TEST-BLOCK / T-01 to T-03 are renamed into the first
 | Visitor pre-approvals | 3 (2 approved, 1 pending) |
 | One-time QR passes | 2 |
 | Visitor records | 3 (2 checked in, 1 checked out) |
-| Parcels | 5 (2 awaiting collection, 3 completed) |
-| Active OTP credentials | 2 |
+| Legacy parcel records | 5 (2 awaiting collection, 3 completed) |
+| Legacy parcel credentials | 2 |
 | In-app parcel notifications | 5 |
 | Parcel collection history | 3 |
 
 Every fixture includes the `CVPMS_TEST_SEED_V1` marker in a notes, description, notification or audit field. The unit names begin with `TEST-BLOCK-`.
 
-## Development registration key
+The seeded parcel and OTP records predate the Owner-based privacy model. Once the new migration is applied, parcels with no `recipient_user_id` remain visible to staff only and are not suitable for testing Resident parcel access or delegated collection. The old `parcel_credentials` values are legacy fixtures; the new workflow uses `parcel_collection_credentials` and the new RPCs.
 
-- Shared development registration key: `CVPMS-DEMO-2026`
+## Create real test accounts
 
-This is deliberately a single shared key for the student-project demo. The server stores only a bcrypt hash in the private `app_private.registration_access_keys` table. It is not a per-property ownership proof and must be replaced with an individually issued, revocable property-linked key before a real deployment.
+The seed script intentionally does not fabricate Resident or Guard Auth users. Use the app and the actual Supabase Auth flow:
 
-A valid key + active selected unit creates an active Resident profile and links the selected unit without manual Admin approval. Supabase email confirmation still applies if it is enabled in the project's Auth settings.
+1. Apply the new migration in the development database.
+2. Run the Unit Access Key fixture script.
+3. Register Resident A with `A1a`.
+4. Register Resident B with `A1a`.
+5. Register Resident C with `A1a`.
+6. Register Resident D with `A1b`.
+7. Verify A, B and C each have independent Auth accounts and are linked to the same Unit. D must be linked to a different Unit.
+8. Create a Guard Auth account and approve it as Guard using the Admin account.
 
-## QR and parcel OTP test values
+The first successfully linked active Resident in a Unit becomes Primary. Later Residents using that Unit's key become Members. Primary status does not grant access to another person's private parcels.
 
-Use the existing development Admin account to test the current Admin-authorised QR / parcel verification RPC paths.
+## Parcel privacy and delegated collection checks
+
+Use the Guard account to receive a new parcel and select Resident A as the individual Owner.
+
+1. Confirm only A sees the parcel in **My Parcels** and receives the new-parcel notification.
+2. Confirm B, C and D cannot see the parcel.
+3. A shares the parcel with B and receives a one-time delegated OTP for B.
+4. Confirm B sees the parcel under **Shared With Me**; C and D still cannot see it.
+5. A revokes B's share. Confirm B immediately loses parcel visibility and B's unused delegated OTP is revoked.
+6. A can share the parcel again with B or C; each authorized Resident receives their own independent OTP.
+7. In **Parcel Collection Management**, Guard selects the actual Resident collecting the parcel and enters that person's OTP.
+8. Confirm `parcel_collections.collected_by` is the actual Resident and `verified_by` is the signed-in Guard.
+9. Test incorrect, expired, used and revoked OTPs. Five failed attempts must lock verification for 15 minutes.
+
+## Visitor QR regression checks
+
+Use the existing development Admin account to inspect the seeded QR pass records.
 
 - QR pass 1: `CVPMS-DEMO-QR-ONE-TIME-2026-TEST-ONLY`
 - QR pass 2: `CVPMS-DEMO-QR-SECOND-2026-TEST-ONLY`
-- Parcel TEST-OTP-001: `246810`
-- Parcel TEST-OTP-002: `135790`
-- Completed parcels: TEST-COL-001, TEST-COL-002, TEST-COL-003
 
-The database stores QR token hashes using SHA-256 and parcel OTP hashes using bcrypt. Each credential is one-time and expires. The seed script does not reset a consumed credential on rerun; request a fresh development fixture to repeat a consumed-token workflow.
+Validate a pass once; reusing the same token must fail. The parcel privacy migration must not change visitor QR expiry, one-time validation or the existing visitor-record visibility rules.
 
-## Suggested checks
+## Role and data limitations
 
-1. Open Resident & Unit Management. Confirm the three TEST-BLOCK blocks, four floors in each block, and two units on every floor.
-2. Open Visitor Pre-Approval Management. Confirm two approved examples and one pending example.
-3. Open QR Validation. Validate QR pass 1. It should create a visitor check-in; reusing the same token must fail. Pass 2 is available for a second test.
-4. Open Visitor Record Management. Confirm three seeded walk-in records and the new QR check-in after step 3.
-5. Open Parcel Receiving Management. Confirm TEST-OTP-001 and TEST-OTP-002 are awaiting collection with in-app notifications.
-6. Open the collection verification flow and test OTP 246810 for TEST-OTP-001 or 135790 for TEST-OTP-002. A successful verification must consume the OTP and mark that parcel collected.
-7. Open Parcel Collection Management. Confirm TEST-COL-001 through TEST-COL-003 are completed history records; a successfully verified OTP parcel should be added after step 6.
-
-## Account and role limitations
-
-The development database currently contains one active Admin profile. The seed script intentionally does not fabricate Guard or Resident Auth users, because profiles require a real Auth user foreign key and the Guard / Resident permission model should be tested with actual accounts. The 24 units and sample business records can be inspected by the Admin account under existing RLS policies. Test Resident and Guard accounts should be created through the app's registration / Admin approval flows when needed.
-
-There are not yet two or three real household-member relationships; those require actual Resident identities so the shared-unit invitation workflows can be tested correctly.
+The development database currently contains one active Admin profile. The seed script intentionally does not fabricate Guard or Resident Auth users. Create separate Auth identities through the app before testing household membership, parcel privacy, notifications and delegated collection.
 
 ## Cleanup
 
