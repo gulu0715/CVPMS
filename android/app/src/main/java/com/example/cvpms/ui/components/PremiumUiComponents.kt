@@ -53,16 +53,16 @@ fun PremiumStatusBadge(value:String) {
 @Composable
 fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(String)->Unit) {
     val title=when(route) {
-        "accounts"->item.get("display_name")?.asString?:item.get("email")?.asString?:"Account"
-        "units"->item.get("unit_code")?.asString?:"Residential unit"
-        "residents"->item.get("display_name")?.asString?:item.get("email")?.asString?:"Resident"
-        "household"->item.get("display_name")?.asString?:"Resident"
-        "visitors"->item.get("visitor_name")?.asString?:"Visitor"
-        "preapprovals"->item.get("visitor_name")?.asString?:"Visitor pass"
-        "parcels"->item.get("recipient_name")?.asString?:item.get("courier_company")?.asString?:"Parcel"
-        "collections"->item.get("recipient_name")?.asString?:"Collection"
-        "notifications"->item.get("title")?.asString?:"Parcel notification"
-        else->item.get("display_name")?.asString?:"Record"
+        "accounts"->item.get("display_name")?.asString?:item.get("email")?.asString?:tx("Account")
+        "units"->item.get("unit_code")?.asString?:tx("Residential unit")
+        "residents"->item.get("display_name")?.asString?:item.get("email")?.asString?:tx("Resident")
+        "household"->item.get("display_name")?.asString?:tx("Resident")
+        "visitors"->item.get("visitor_name")?.asString?:tx("Visitor")
+        "preapprovals"->item.get("visitor_name")?.asString?:tx("Visitor pass")
+        "parcels"->item.get("recipient_name")?.asString?:item.get("courier_company")?.asString?:tx("Parcel")
+        "collections"->item.get("recipient_name")?.asString?:tx("Collection")
+        "notifications"->item.get("title")?.asString?:tx("Parcel notification")
+        else->item.get("display_name")?.asString?:tx("Record")
     }
     val keys=when(route) {
         "accounts"->listOf("email","role","status")
@@ -124,6 +124,22 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
                             "active" -> tx("Active")
                             "inactive" -> tx("Inactive")
                             "suspended" -> tx("Suspended")
+                            "pending" -> tx("Pending")
+                            "pending_approval" -> tx("Pending Approval")
+                            "awaiting_collection" -> tx("Awaiting Collection")
+                            "collected" -> tx("Collected")
+                            "checked_in" -> tx("Checked In")
+                            "checked_out" -> tx("Checked Out")
+                            "notified" -> tx("Notified")
+                            "returned" -> tx("Returned")
+                            "expired" -> tx("Expired")
+                            "cancelled" -> tx("Cancelled")
+                            "approved" -> tx("Approved")
+                            "rejected" -> tx("Rejected")
+                            "revoked" -> tx("Revoked")
+                            "used" -> tx("Used")
+                            "read" -> tx("Read")
+                            "unread" -> tx("Unread")
                             else -> rawValue
                         }
                         Text(localizedValue,Modifier.weight(0.58f),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.PrimaryText,fontWeight=FontWeight.Medium)
