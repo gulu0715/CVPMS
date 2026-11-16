@@ -105,6 +105,7 @@ private fun nativeNavigationFor(role:String):List<NativeNavItem> = when(role) {
         NativeNavItem("visitors","Visitor Record Management","My visitor history",Icons.Outlined.Badge),
         NativeNavItem("parcels","Parcel Receiving Management","My parcels",Icons.Outlined.Inventory2),
         NativeNavItem("collections","Parcel Collection Management","My collection history",Icons.Outlined.Verified),
+        NativeNavItem("notifications","Notifications","Your parcel and household updates",Icons.Outlined.Notifications),
         NativeNavItem("profile","Profile","Account settings",Icons.Outlined.AccountCircle))
 }
 private fun bottomLabel(route:String)=when(route){"dashboard"->"Home";"accounts"->"Accounts";"units"->"Units";"visitors"->"Visitors";"qrvalidate"->"QR scan";"preapprovals"->"Passes";else->route}
@@ -117,8 +118,8 @@ private fun localizedRouteTitle(route:String):String = tx(
 )
 @Composable
 private fun localizedRouteSubtitle(route:String):String = tx(
-    when(route){"dashboard"->"Community overview";"accounts"->"Accounts and approvals";"residents"->"Resident approvals and unit links";"units"->"Residential units";"household"->"Shared unit access and invitations";"visitors"->"Check-in and check-out";"preapprovals"->"Visitor passes";"parcels"->"Received parcels";"collections"->"Verified collections";"notifications"->"Parcel notifications";"qrvalidate"->"Scan one-time pass";else->"Account settings"},
-    when(route){"dashboard"->"社区概览";"accounts"->"账号与审批";"residents"->"住户审批与单位关联";"units"->"住宅单位";"household"->"共享单位访问与邀请";"visitors"->"访客登记与离场";"preapprovals"->"访客通行证";"parcels"->"已接收的包裹";"collections"->"已验证的领取记录";"notifications"->"包裹通知";"qrvalidate"->"扫描一次性通行证";else->"账号设置"}
+    when(route){"dashboard"->"Community overview";"accounts"->"Accounts and approvals";"residents"->"Resident approvals and unit links";"units"->"Residential units";"household"->"Independent household accounts";"visitors"->"Check-in and check-out";"preapprovals"->"Visitor passes";"parcels"->"Received parcels";"collections"->"Verified collections";"notifications"->"Parcel notifications";"qrvalidate"->"Scan one-time pass";else->"Account settings"},
+    when(route){"dashboard"->"社区概览";"accounts"->"账号与审批";"residents"->"住户审批与单位关联";"units"->"住宅单位";"household"->"独立家庭账号";"visitors"->"访客登记与离场";"preapprovals"->"访客通行证";"parcels"->"已接收的包裹";"collections"->"已验证的领取记录";"notifications"->"包裹通知";"qrvalidate"->"扫描一次性通行证";else->"账号设置"}
 )
 @Composable
 private fun localizedBottomLabel(route:String):String = tx(bottomLabel(route), when(route){"dashboard"->"主页";"accounts"->"账号";"units"->"单位";"visitors"->"访客";"qrvalidate"->"二维码";"preapprovals"->"通行证";else->"更多"})
