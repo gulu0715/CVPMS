@@ -95,8 +95,8 @@ fun PremiumAuthScreen(
                         Icon(Icons.Outlined.HomeWork, null, tint = Color.White, modifier = Modifier.padding(12.dp))
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("CVPMS", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy, letterSpacing = (-0.4).sp)
-                        Text("COMMUNITY SERVICES", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText, letterSpacing = 1.1.sp)
+                        Text(tx("CVPMS")), fontSize = 21.sp, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy, letterSpacing = (-0.4).sp)
+                        Text(tx("COMMUNITY SERVICES")), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText, letterSpacing = 1.1.sp)
                     }
                 }
                 TextButton(onClick = { onLanguageChange(if (language == "en") "zh" else "en") }) {
