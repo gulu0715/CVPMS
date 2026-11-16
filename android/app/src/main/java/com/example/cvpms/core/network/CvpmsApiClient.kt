@@ -284,7 +284,8 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     private suspend fun units(): JsonObject {
         val rows = asArray(select("residential_units", mapOf("select" to "*", "order" to "block_name.asc,unit_number.asc")))
         val memberships = asArray(select("unit_memberships", mapOf("select" to "unit_id", "is_active" to "eq.true")))
-        val keyStatuses = asArray(rpc("admin_list_unit_access_key_status"))
+        val currentRole = string(profileMe(), "role", "")
+        val keyStatuses = if (currentRole == "ADMIN") asArray(rpc("admin_list_unit_access_key_status")) else JsonArray()
         val data = JsonArray()
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
