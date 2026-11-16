@@ -208,6 +208,9 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         )
         val role = string(profile, "app_role", "resident").uppercase()
         val status = profileStatus(string(profile, "account_status", "pending"))
+        if (status != "ACTIVE") {
+            throw IOException("This CVPMS account is not active. Contact the management office for assistance.")
+        }
         val data = profile.deepCopy().apply {
             addProperty("display_name", string(profile, "full_name", "CVPMS User"))
             addProperty("email", string(authUser, "email"))
