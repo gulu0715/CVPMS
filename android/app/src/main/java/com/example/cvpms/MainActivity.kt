@@ -1977,3 +1977,126 @@ private fun makeQrBitmap(payload: String): Bitmap? = try {
     for (x in 0 until 640) for (y in 0 until 640) bitmap.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
     bitmap
 } catch (_: Exception) { null }
+
+
+@Composable
+private fun WalkInVisitorDialog(
+    units: JsonArray,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onSubmit: (JsonObject) -> Unit,
+) {
+    var selectedUnitId by remember { mutableStateOf("") }
+    var selectedUnitLabel by remember { mutableStateOf("") }
+    var unitExpanded by remember { mutableStateOf(false) }
+    var visitorName by remember { mutableStateOf("") }
+    var visitorPhone by remember { mutableStateOf("") }
+    var vehiclePlate by remember { mutableStateOf("") }
+    var purpose by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = CvpmsTokens.Surface,
+        titleContentColor = CvpmsTokens.Navy,
+        textContentColor = CvpmsTokens.SecondaryText,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("VISITOR RECORD MANAGEMENT", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
+                Text(tx("Register walk-in visitor", "登记临时访客"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(
+                Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(11.dp),
+            ) {
+                Text(
+                    tx("Choose the resident's Unit, then record the visitor details. The Unit is selected by its readable address, not by entering an ID.",
+                        "选择住户的住宅单位，然后填写访客资料。通过可读的单位地址选择，不需要输入任何 ID。"),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Box {
+                    OutlinedButton(
+                        onClick = { unitExpanded = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(13.dp),
+                    ) {
+                        Text(selectedUnitLabel.ifBlank { tx("Select residential unit", "选择住宅单位") }, modifier = Modifier.weight(1f))
+                        Text("⌄")
+                    }
+                    DropdownMenu(expanded = unitExpanded, onDismissRequest = { unitExpanded = false }) {
+                        units.forEach { element ->
+                            if (element.isJsonObject) {
+                                val unit = element.asJsonObject
+                                DropdownMenuItem(
+                                    text = { Text(unit.get("unit_code")?.asString ?: "Residential unit") },
+                                    onClick = {
+                                        selectedUnitId = unit.get("id")?.asString.orEmpty()
+                                        selectedUnitLabel = unit.get("unit_code")?.asString.orEmpty()
+                                        unitExpanded = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = visitorName,
+                    onValueChange = { visitorName = it },
+                    label = { Text(tx("Visitor name", "访客姓名")) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(13.dp),
+                )
+                OutlinedTextField(
+                    value = visitorPhone,
+                    onValueChange = { visitorPhone = it },
+                    label = { Text(tx("Phone (optional)", "电话（选填）")) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    shape = RoundedCornerShape(13.dp),
+                )
+                OutlinedTextField(
+                    value = vehiclePlate,
+                    onValueChange = { vehiclePlate = it },
+                    label = { Text(tx("Vehicle plate (optional)", "车牌号码（选填）")) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(13.dp),
+                )
+                OutlinedTextField(
+                    value = purpose,
+                    onValueChange = { purpose = it },
+                    label = { Text(tx("Purpose of visit", "访客目的")) },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2,
+                    shape = RoundedCornerShape(13.dp),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !busy && selectedUnitId.isNotBlank() && visitorName.isNotBlank(),
+                onClick = {
+                    onSubmit(JsonObject().apply {
+                        addProperty("unit_id", selectedUnitId)
+                        addProperty("visitor_name", visitorName.trim())
+                        if (visitorPhone.isNotBlank()) addProperty("visitor_phone", visitorPhone.trim())
+                        if (vehiclePlate.isNotBlank()) addProperty("vehicle_plate", vehiclePlate.trim())
+                        if (purpose.isNotBlank()) addProperty("purpose", purpose.trim())
+                    })
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                else Text(tx("Register visitor", "登记访客"))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(tx("Cancel", "取消")) }
+        },
+    )
+}
