@@ -38,9 +38,11 @@ This handoff reports observed source and verification state. It does not claim d
 
 ### Parcel privacy and collection
 - New migration adds per-parcel owner/share/credential model from the previous privacy foundation, plus Resident-owned OTP generation.
+- Guard Receiving supports assigned and Unassigned parcels. Unassigned parcels are staff-only and produce no Resident notification; after assignment the selected Resident alone is notified.
 - Guard Receiving creates the parcel and Owner notification but does not receive OTP plaintext.
 - Parcel Owner or an active Delegate signs into CVPMS and generates their own personal OTP.
 - Sharing creates the active share and notification only; the sharer never receives a Delegate's OTP.
+- Owner can list every share on their parcel and revoke each share individually; revoke invalidates unused OTP, records Audit Log and notifies only the former Delegate.
 - Owner's parcel history remains visible after Unit transfer based on `recipient_user_id`.
 - Delegate access still requires active same-Unit membership and active share.
 - Unit transfer revokes old household shares and unused Owner/Delegate credentials.
@@ -64,6 +66,8 @@ This handoff reports observed source and verification state. It does not claim d
 - Added JVM unit tests for email validation, password strength, Confirm Password, 16/32-character key length, and required Phone.
 - Updated the CI workflow to use read-only repository permission and cancel superseded builds.
 - CI also builds the Debug APK and creates a SHA-256 checksum artifact after tests succeed.
+- CI type-checks the resident-registration Edge Function using Deno.
+- Added a SQL contract test for RLS, recipient-only notifications, notification read-state permissions, safe Receiving/Sharing RPC return values and legacy endpoint revocation.
 
 ## 3. Read-only inspection of active Supabase project
 
@@ -91,7 +95,7 @@ These live facts are used for compatibility review. They do not replace a stagin
 - No current database rows were created, changed, revoked, or cleaned up by this work.
 - No development Unit Key fixture script was run.
 - No real Resident accounts were created for the new registration model.
-- CI runs were in progress during this handoff; a successful final-head build is not yet confirmed.
+- A successful final-head CI build is not yet confirmed; verify the run that matches the latest PR #3 head before delivery.
 - No APK is considered release-ready until generated from the final passing PR head.
 - No physical Android device acceptance has been performed.
 - Forgot-password recovery without email/SMS is not finalized.
@@ -104,7 +108,8 @@ These live facts are used for compatibility review. They do not replace a stagin
 - [ ] Run Supabase security/performance advisors on the staging schema.
 - [ ] Verify RLS for Owner history after Unit transfer and Delegate access after share revoke.
 - [ ] Verify old approval, Primary-member and invitation RPCs are no longer executable by Resident clients.
-- [ ] Verify the Unit Key rate limit, bcrypt validation, rotation and revocation.
+- [ ] Verify the Unit Key 60-attempt/15-minute rate limit, bcrypt validation, rotation and revocation.
+- [ ] Verify the safe replacement Receiving/Sharing RPCs are re-granted after first-migration cutover locks.
 
 ### App and backend tests
 - [ ] Build all Android Kotlin sources.
