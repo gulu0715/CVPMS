@@ -386,7 +386,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
 
     val createAction: (() -> Unit)? = when (route) {
         "accounts" -> null
-        "units" -> if (role == "ADMIN") ({ formTitle = "Create residential unit"; formEndpoint = "units/"; formSpec = listOf(FieldSpec("block", "Block / Building"), FieldSpec("floor_label", "Floor label (optional)"), FieldSpec("unit_number", "Unit number")); showForm = true }) else null
+        "units" -> if (role == "ADMIN") ({ formTitle = "Create residential unit"; formEndpoint = "units/"; formSpec = listOf(FieldSpec("block", "Block / Building"), FieldSpec("floor_label", "Floor label"), FieldSpec("unit_number", "Unit number"), FieldSpec("unit_access_key", "Unit Access Key")); showForm = true }) else null
         "household" -> if (role == "RESIDENT" && response?.getAsJsonObject("data")?.get("can_manage_members")?.asBoolean == true) ({
             val units = response?.getAsJsonObject("data")?.getAsJsonArray("units")
             val firstUnitId = units?.firstOrNull()?.asJsonObject?.get("id")?.asString.orEmpty()
@@ -525,7 +525,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                     }
                 }
                 if (route == "accounts" && role == "ADMIN") {
-                    Text("Users register from the sign-in screen as Residents. Approve a new primary Resident with a unit, approve a Guard without a unit, or approve an existing invited household member.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Residents with a valid Unit Access Key are linked to a Unit during registration. Review legacy pending accounts and Guard approvals here.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (route == "parcels" && role == "GUARD") {
                     Text("The OTP is shown once after parcel registration. Give it securely to the resident; automatic email/SMS delivery is not configured yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
