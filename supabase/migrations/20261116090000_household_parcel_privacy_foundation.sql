@@ -97,12 +97,29 @@ to authenticated
 using (
   (select app_private.is_admin())
   or (select app_private.is_guard())
-  or recipient_user_id = (select auth.uid())
-  or exists (
-    select 1 from public.parcel_shares s
-    where s.parcel_id = parcels.id
-      and s.shared_with_user_id = (select auth.uid())
-      and s.status = 'active'
+  or (
+    (select app_private.is_active_resident())
+    and recipient_user_id = (select auth.uid())
+    and exists (
+      select 1 from public.unit_memberships m
+      where m.user_id = (select auth.uid())
+        and m.unit_id = parcels.unit_id
+        and m.is_active
+    )
+  )
+  or (
+    (select app_private.is_active_resident())
+    and exists (
+      select 1
+      from public.parcel_shares s
+      join public.unit_memberships m
+        on m.user_id = s.shared_with_user_id
+       and m.unit_id = parcels.unit_id
+       and m.is_active
+      where s.parcel_id = parcels.id
+        and s.shared_with_user_id = (select auth.uid())
+        and s.status = 'active'
+    )
   )
 );
 
@@ -119,6 +136,13 @@ using (
     select 1
     from public.parcels p
     where p.id = parcel_collections.parcel_id
+      and (select app_private.is_active_resident())
+      and exists (
+        select 1 from public.unit_memberships m
+        where m.user_id = (select auth.uid())
+          and m.unit_id = p.unit_id
+          and m.is_active
+      )
       and (
         p.recipient_user_id = (select auth.uid())
         or exists (
