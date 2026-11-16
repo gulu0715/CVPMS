@@ -313,7 +313,21 @@ private val chineseUiText = mapOf(
     "Server returned HTTP 401." to "服务器返回 HTTP 401 错误。",
     "Server returned HTTP 403." to "服务器返回 HTTP 403 错误。",
     "Server returned HTTP 404." to "服务器返回 HTTP 404 错误。",
-    "Server returned HTTP 429." to "请求过于频繁，请稍后再试。"
+    "Server returned HTTP 429." to "请求过于频繁，请稍后再试。",
+    "Create visitor pass" to "建立访客通行证",
+    "Expected time (ISO 8601)" to "预计到访时间（ISO 8601）",
+    "Pass expiry (ISO 8601)" to "通行证有效期限（ISO 8601）",
+    "Your residential unit" to "你的住宅单位",
+    "Purpose" to "到访目的",
+    "Vehicle plate (optional)" to "车牌号码（选填）",
+    "Visitor name" to "访客姓名",
+    "Phone (optional)" to "电话号码（选填）",
+    "Block / Building" to "栋座 / 大楼",
+    "Create residential unit" to "建立住宅单位",
+    "No parcels are currently awaiting collection." to "目前没有等待领取的包裹。",
+    "Your account has no active Unit membership. Contact the administrator." to "你的账号目前没有有效住宅单位关联，请联系管理员。",
+    "Validation response received." to "已收到验证响应。",
+    "Camera unavailable? Enter the one-time pass token above. Entry is never approved without a successful server response." to "无法使用相机？请在上方手动输入一次性通行代码。未获得服务器成功验证时，系统不会批准入场。"
 )
 
 @Composable
