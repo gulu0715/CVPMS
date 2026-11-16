@@ -2,7 +2,7 @@
 -- Run against an isolated local database after all migrations have been applied.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(40);
+select extensions.plan(41);
 
 select extensions.ok(to_regclass('public.parcels') is not null, 'parcels table exists');
 select extensions.ok(to_regclass('public.parcel_collections') is not null, 'parcel_collections table exists');
@@ -115,6 +115,11 @@ select extensions.ok(
   and to_regprocedure('public.admin_rotate_unit_access_key(uuid)') is not null
   and to_regprocedure('public.admin_revoke_unit_access_key(uuid)') is not null,
   'Admin Unit Access Key create, rotate and revoke RPCs exist'
+);
+select extensions.ok(
+  not has_function_privilege('authenticated','public.guard_register_parcel(uuid,text,text,text,text)','EXECUTE')
+  and not has_function_privilege('authenticated','public.guard_verify_parcel_otp(uuid,text)','EXECUTE'),
+  'legacy Guard RPCs that expose the old unit-wide OTP are retired'
 );
 select extensions.ok(
   to_regprocedure('public.guard_register_parcel_for_resident(uuid,uuid,text,text,text)') is not null
