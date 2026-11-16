@@ -768,6 +768,31 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             "approve_guard" -> ConfirmActionDialog("Approve as Guard?", "This account will receive active Guard permissions and will not be assigned to a residential unit.", { actionItem = null; actionMode = "" }) {
                 scope.launch { submit("admin/accounts/${actionItem!!.get("id").asString}/approval/", jsonObject("action" to "approve_guard")); actionItem = null; actionMode = "" }
             }
+            "remove_resident_from_unit" -> ConfirmActionDialog(
+                "Remove Resident from this Unit?",
+                "This will end the selected Resident's Unit membership without deleting their account or completed history. Their pending parcels return to the staff-only unassigned queue, active parcel shares and unused OTPs are revoked, and the Unit Access Key is rotated so the old key cannot be reused. A new key will be shown once; securely provide it to the remaining Residents.",
+                { actionItem = null; actionMode = "" },
+            ) {
+                scope.launch {
+                    val residentId = actionItem?.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                    val unitId = actionItem?.get("unit_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                    if (residentId.isNotBlank() && unitId.isNotBlank()) {
+                        submit("residents/$residentId/remove-from-unit/", jsonObject("unit_id" to unitId)) { data ->
+                            val newKey = data.get("unit_access_key")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                            val unassigned = data.get("unassigned_parcels")?.takeUnless { it.isJsonNull }?.asInt ?: 0
+                            if (newKey.isNotBlank()) {
+                                secretTitle = "New Unit Access Key"
+                                secretDescription = "The former shared key has been invalidated. This new 32-character key is shown once and stored only as a bcrypt hash. Copy it now and securely provide it only to the remaining Residents of this Unit. Pending parcels returned to staff: $unassigned."
+                                secretValue = newKey
+                            } else {
+                                message = "Resident removed. The Unit is inactive, so its existing key was revoked; no new key was generated."
+                            }
+                        }
+                    }
+                    actionItem = null
+                    actionMode = ""
+                }
+            }
             "deactivate" -> ConfirmActionDialog("Deactivate this account?", "This user will no longer be able to access protected API functions.", { actionItem = null; actionMode = "" }) {
                 scope.launch { submit("admin/accounts/${actionItem!!.get("id").asString}/status/", jsonObject("action" to "deactivate", "role" to (actionItem!!.get("role")?.asString ?: "RESIDENT"))); actionItem = null; actionMode = "" }
             }
