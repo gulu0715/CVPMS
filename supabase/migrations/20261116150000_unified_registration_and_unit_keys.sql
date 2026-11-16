@@ -980,9 +980,18 @@ begin
 
   if extensions.crypt(p_otp, v_cred.otp_hash) <> v_cred.otp_hash then
     update public.parcel_collection_credentials
-       set failed_attempts = least(failed_attempts + 1, 5),
+       set failed_attempts = case
+             -- A completed lockout starts a fresh five-attempt window.
+             when locked_until is not null and locked_until <= now() then 1
+             else least(failed_attempts + 1, 5)
+           end,
            locked_until = case
-             when failed_attempts + 1 >= 5 then now() + interval '15 minutes'
+             when (
+               case
+                 when locked_until is not null and locked_until <= now() then 1
+                 else failed_attempts + 1
+               end
+             ) >= 5 then now() + interval '15 minutes'
              else null
            end
      where id = v_cred.id;
