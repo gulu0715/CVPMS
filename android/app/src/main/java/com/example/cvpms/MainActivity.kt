@@ -613,13 +613,11 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                 scope.launch { submit("auth/change-password/", jsonObject("old_password" to old, "new_password" to new)); actionItem = null; actionMode = "" }
             }
             "change_unit" -> ChangeUnitDialog(
-                units = availableUnits,
-                currentUnitId = userField(response, "unit_id"),
                 busy = busy,
                 onDismiss = { actionItem = null; actionMode = "" },
-                onConfirm = { unitId, key ->
+                onConfirm = { key ->
                     scope.launch {
-                        submit("resident/change-unit/", jsonObject("unit_id" to unitId, "registration_key" to key))
+                        submit("resident/change-unit/", jsonObject("unit_access_key" to key))
                         actionItem = null
                         actionMode = ""
                     }
@@ -925,24 +923,13 @@ private fun HouseholdContent(
 }
 
 @Composable
+@Composable
 private fun ChangeUnitDialog(
-    units: JsonArray,
-    currentUnitId: String,
     busy: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: (String, String) -> Unit,
+    onConfirm: (String) -> Unit,
 ) {
-    var selectedUnitId by remember(currentUnitId) { mutableStateOf(currentUnitId) }
-    var selectedLabel by remember(units, currentUnitId) {
-        mutableStateOf(units.firstOrNull {
-            it.isJsonObject && it.asJsonObject.get("id")?.asString == currentUnitId
-        }?.asJsonObject?.let {
-            listOf(it.get("block_name")?.asString.orEmpty(), it.get("unit_number")?.asString.orEmpty()).filter(String::isNotBlank).joinToString(" · ")
-        }.orEmpty())
-    }
     var key by remember { mutableStateOf("") }
-    var menuExpanded by remember { mutableStateOf(false) }
-
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
@@ -957,34 +944,13 @@ private fun ChangeUnitDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                Text(tx("Choose the new unit and confirm the shared development registration key. Existing household invitations are retained.",
-                    "选择新的住宅单位，并再次输入统一开发注册密钥。现有家庭共享邀请会保留。"),
+                Text(tx("Enter the Unit Access Key for your new home. The server identifies the Unit and updates your membership. Active parcel shares from your previous household are revoked.",
+                    "输入新住宅的 Unit Access Key。服务器会自动识别单位并更新成员关系，同时撤销旧家庭中的包裹共享权限。"),
                     style = MaterialTheme.typography.bodySmall)
-                Box {
-                    OutlinedButton(onClick = { menuExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
-                        Text(selectedLabel.ifBlank { tx("Select a unit","选择住宅单位") }, modifier = Modifier.weight(1f))
-                        Text("⌄")
-                    }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, modifier = Modifier.heightIn(max = 300.dp)) {
-                        units.forEach { element ->
-                            if (element.isJsonObject) {
-                                val unit = element.asJsonObject
-                                val id = unit.get("id")?.asString.orEmpty()
-                                val label = listOf(unit.get("block_name")?.asString.orEmpty(), unit.get("unit_number")?.asString.orEmpty(), unit.get("floor_label")?.asString.orEmpty())
-                                    .filter(String::isNotBlank).joinToString(" · ")
-                                DropdownMenuItem(text = { Text(label) }, onClick = {
-                                    selectedUnitId = id
-                                    selectedLabel = label
-                                    menuExpanded = false
-                                })
-                            }
-                        }
-                    }
-                }
                 OutlinedTextField(
                     value = key,
                     onValueChange = { key = it },
-                    label = { Text(tx("Registration key","注册密钥")) },
+                    label = { Text(tx("New Unit Access Key","新住宅单位访问密钥")) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     shape = RoundedCornerShape(13.dp),
@@ -994,13 +960,13 @@ private fun ChangeUnitDialog(
         },
         confirmButton = {
             Button(
-                enabled = !busy && selectedUnitId.isNotBlank() && key.isNotBlank(),
-                onClick = { onConfirm(selectedUnitId, key.trim()) },
+                enabled = !busy && key.isNotBlank(),
+                onClick = { onConfirm(key.trim()) },
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
             ) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
-                else Text(tx("Update unit","更新单位"))
+                else Text(tx("Verify and update unit","验证并更新住宅单位"))
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel","取消"), color = CvpmsTokens.SecondaryText) } },
