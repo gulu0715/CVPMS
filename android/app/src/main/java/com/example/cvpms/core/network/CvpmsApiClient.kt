@@ -398,7 +398,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     }
 
     private suspend fun preApprovals(): JsonObject {
-        val rows = asArray(select("visitor_pre_approvals", mapOf("select" to "*,residential_units(block_name,unit_number)", "order" to "created_at.desc")))
+        val rows = asArray(select("visitor_pre_approvals", mapOf("select" to "*,residential_units(block_name,floor_label,unit_number)", "order" to "created_at.desc")))
         val data = JsonArray()
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
