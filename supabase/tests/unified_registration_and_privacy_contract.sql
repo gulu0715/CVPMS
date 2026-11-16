@@ -101,10 +101,25 @@ begin
     raise exception 'Admin Unit Access Key lifecycle RPCs are missing';
   end if;
 
-  if to_regprocedure('public.resident_generate_parcel_collection_otp(uuid)') is null
+  if to_regprocedure('public.guard_register_parcel_for_resident(uuid,uuid,text,text,text)') is null
+     or to_regprocedure('public.resident_share_parcel(uuid,uuid)') is null
+     or to_regprocedure('public.resident_revoke_parcel_share(uuid)') is null
+     or to_regprocedure('public.resident_generate_parcel_collection_otp(uuid)') is null
      or to_regprocedure('public.guard_assign_parcel_owner(uuid,uuid)') is null
      or to_regprocedure('public.resident_list_parcel_shares(uuid)') is null then
     raise exception 'Owner/Delegate parcel privacy RPCs are missing';
+  end if;
+
+  select pg_get_functiondef('public.guard_register_parcel_for_resident(uuid,uuid,text,text,text)'::regprocedure)
+    into v_function_def;
+  if position('return query select v_id, null::text, null::timestamptz' in v_function_def) = 0 then
+    raise exception 'Guard parcel intake must not return Owner OTP plaintext';
+  end if;
+
+  select pg_get_functiondef('public.resident_share_parcel(uuid,uuid)'::regprocedure)
+    into v_function_def;
+  if position('return query select v_share_id, null::text, null::timestamptz' in v_function_def) = 0 then
+    raise exception 'Owner share operation must not return Delegate OTP plaintext';
   end if;
 
   select pg_get_functiondef('public.resident_generate_parcel_collection_otp(uuid)'::regprocedure)
