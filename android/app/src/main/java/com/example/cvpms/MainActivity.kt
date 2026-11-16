@@ -2244,3 +2244,80 @@ private fun PendingCollectionPickerDialog(
         },
     )
 }
+
+
+@Composable
+private fun AssignParcelOwnerDialog(
+    residents: JsonArray,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var selectedId by remember(residents) { mutableStateOf("") }
+    var selectedName by remember(residents) { mutableStateOf("") }
+    var expanded by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = CvpmsTokens.Surface,
+        titleContentColor = CvpmsTokens.Navy,
+        textContentColor = CvpmsTokens.SecondaryText,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("PARCEL OWNER", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
+                Text("Assign unassigned parcel", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Only assign this parcel after confirming the actual recipient. The selected Resident will be the only household user notified.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Box {
+                    OutlinedButton(
+                        onClick = { expanded = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(13.dp),
+                    ) {
+                        Text(selectedName.ifBlank { "Select active Resident" }, modifier = Modifier.weight(1f))
+                        Text("⌄")
+                    }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        residents.forEach { element ->
+                            if (element.isJsonObject) {
+                                val resident = element.asJsonObject
+                                DropdownMenuItem(
+                                    text = { Text(resident.get("full_name")?.asString ?: "Resident") },
+                                    onClick = {
+                                        selectedId = resident.get("user_id")?.asString.orEmpty()
+                                        selectedName = resident.get("full_name")?.asString ?: "Resident"
+                                        expanded = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                if (residents.size() == 0) {
+                    Text("No active Residents are available in this Unit.", color = CvpmsTokens.Warning, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !busy && selectedId.isNotBlank(),
+                onClick = { onConfirm(selectedId) },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                else Text("Assign Owner")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
