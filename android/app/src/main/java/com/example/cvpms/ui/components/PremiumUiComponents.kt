@@ -33,7 +33,7 @@ fun PremiumEmptyState(title:String,detail:String,onRetry:()->Unit) {
             Surface(color=CvpmsTokens.SoftBlue,shape=RoundedCornerShape(16.dp),modifier=Modifier.size(54.dp)){Icon(Icons.Outlined.Inbox,null,modifier=Modifier.padding(15.dp),tint=CvpmsTokens.Blue)}
             Text(title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy)
             Text(detail,style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.SecondaryText)
-            OutlinedButton(onClick=onRetry,shape=RoundedCornerShape(11.dp)){Icon(Icons.Outlined.Refresh,null);Spacer(Modifier.width(6.dp));Text("Refresh data")}
+            OutlinedButton(onClick=onRetry,shape=RoundedCornerShape(11.dp)){Icon(Icons.Outlined.Refresh,null);Spacer(Modifier.width(6.dp));Text(tx("Refresh data")))}
         }
     }
 }
@@ -47,7 +47,7 @@ fun PremiumStatusBadge(value:String) {
         state.contains("REJECT")||state.contains("FAIL")||state.contains("EXPIRED")||state.contains("CANCEL")||state=="SUSPENDED"->CvpmsTokens.SoftRed to CvpmsTokens.Error
         else->CvpmsTokens.SoftBlue to CvpmsTokens.Blue
     }
-    Surface(color=bg,contentColor=fg,shape=RoundedCornerShape(50)){Text(value.replace('_',' '),Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold,maxLines=1)}
+    Surface(color=bg,contentColor=fg,shape=RoundedCornerShape(50)){Text(tx(value.replace('_',' ').lowercase().replaceFirstChar{it.uppercase()}),Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold,maxLines=1)}
 }
 
 @Composable
@@ -66,7 +66,7 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
     }
     val keys=when(route) {
         "accounts"->listOf("email","role","status")
-        "units"->listOf("block","unit_number","member_count","status","has_active_access_key")
+        "units"->listOf("block","unit_number","member_count","status")
         "residents"->listOf("email","phone","status","units")
         "household"->listOf("unit_code","membership_role")
         "visitors"->listOf("unit_code","vehicle_plate","purpose","status","checked_in_at","checked_out_at")
@@ -84,16 +84,36 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
                 Surface(color=CvpmsTokens.SoftBlue,shape=RoundedCornerShape(13.dp),modifier=Modifier.size(42.dp)){Box(contentAlignment=Alignment.Center){Text(initials,color=CvpmsTokens.Blue,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelLarge)}}
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
                     Text(title,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,color=CvpmsTokens.PrimaryText)
-                    Text(recordContext(route,role),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.SecondaryText,maxLines=1)
+                    Text(tx(recordContext(route,role)),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.SecondaryText,maxLines=1)
                 }
                 if(!status.isNullOrBlank()) PremiumStatusBadge(status)
             }
             val display=keys.filter{it!="status"&&item.get(it)!=null&&!item.get(it).isJsonNull}
+            val accessKeyStatus = item.get("has_active_access_key")?.takeUnless { it.isJsonNull }
+            if(route=="units" && role=="ADMIN") {
+                HorizontalDivider(color=CvpmsTokens.Border.copy(alpha=0.75f))
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top) {
+                    Text(tx("Unit Access Key status"),Modifier.weight(0.42f),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.SecondaryText)
+                    Text(
+                        when {
+                            accessKeyStatus == null -> tx("Key status unavailable")
+                            accessKeyStatus.asBoolean -> tx("Available")
+                            else -> tx("Not generated")
+                        },
+                        Modifier.weight(0.58f),style=MaterialTheme.typography.bodySmall,
+                        color=if(accessKeyStatus==null) CvpmsTokens.Warning else CvpmsTokens.PrimaryText,
+                        fontWeight=FontWeight.Medium
+                    )
+                }
+                if(accessKeyStatus == null) {
+                    Text(tx("Backend migration not synced; key actions are disabled."),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.Warning)
+                }
+            }
             if(display.isNotEmpty()) {
                 HorizontalDivider(color=CvpmsTokens.Border.copy(alpha=0.75f))
                 display.forEach{key->
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top) {
-                        Text(key.replace('_',' ').replaceFirstChar{it.uppercase()},Modifier.weight(0.42f),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.SecondaryText)
+                        Text(tx(key.replace('_',' ').replaceFirstChar{it.uppercase()}),Modifier.weight(0.42f),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.SecondaryText)
                         Text(item.get(key).toString().let{e->runCatching{item.get(key).asString}.getOrDefault(e)},Modifier.weight(0.58f),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.PrimaryText,fontWeight=FontWeight.Medium)
                     }
                 }
@@ -117,9 +137,9 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
                 !item.get("unit_id")?.asString.isNullOrBlank()&&(item.get("active_unit_count")?.asInt ?: 0)==1
             ) actions+="Remove from Unit" to "remove_resident_from_unit"
             if(route=="units"&&role=="ADMIN"&&state=="ACTIVE") actions+="Deactivate unit" to "unit_deactivate"
-            if(route=="units"&&role=="ADMIN"&&item.get("has_active_access_key")?.asBoolean==true) actions+="Rotate Unit Access Key" to "rotate_unit_key"
-            if(route=="units"&&role=="ADMIN"&&item.get("has_active_access_key")?.asBoolean==true) actions+="Revoke Unit Access Key" to "revoke_unit_key"
-            if(route=="units"&&role=="ADMIN"&&item.get("has_active_access_key")?.asBoolean!=true) actions+="Generate Unit Access Key" to "rotate_unit_key"
+            if(route=="units"&&role=="ADMIN"&&item.get("has_active_access_key")?.takeUnless{it.isJsonNull}?.asBoolean==true) actions+="Rotate Unit Access Key" to "rotate_unit_key"
+            if(route=="units"&&role=="ADMIN"&&item.get("has_active_access_key")?.takeUnless{it.isJsonNull}?.asBoolean==true) actions+="Revoke Unit Access Key" to "revoke_unit_key"
+            if(route=="units"&&role=="ADMIN"&&item.get("has_active_access_key")?.takeUnless{it.isJsonNull}?.asBoolean==false) actions+="Generate Unit Access Key" to "rotate_unit_key"
             if(route=="units"&&role=="ADMIN"&&state=="INACTIVE") actions+="Activate unit" to "unit_activate"
             if(route=="visitors"&&role=="GUARD"&&state=="CHECKED_IN") actions+="Check out" to "checkout"
             if(route=="preapprovals"&&role=="RESIDENT"&&state=="ACTIVE") actions+="Cancel pass" to "cancel_pass"
@@ -138,7 +158,7 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
                 HorizontalDivider(color=CvpmsTokens.Border.copy(alpha=0.75f))
                 Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
                     actions.forEach{(label,action)->
-                        TextButton(onClick={onAction(action)},colors=ButtonDefaults.textButtonColors(contentColor=if(action in setOf("reject","deactivate","unit_deactivate","revoke_unit_key","cancel_pass","revoke_parcel_share","remove_resident_from_unit")) CvpmsTokens.Error else CvpmsTokens.Blue),contentPadding=PaddingValues(horizontal=8.dp,vertical=2.dp)){Text(label,fontWeight=FontWeight.SemiBold)}
+                        TextButton(onClick={onAction(action)},colors=ButtonDefaults.textButtonColors(contentColor=if(action in setOf("reject","deactivate","unit_deactivate","revoke_unit_key","cancel_pass","revoke_parcel_share","remove_resident_from_unit")) CvpmsTokens.Error else CvpmsTokens.Blue),contentPadding=PaddingValues(horizontal=8.dp,vertical=2.dp)){Text(tx(label),fontWeight=FontWeight.SemiBold)}
                     }
                 }
             }
