@@ -24,7 +24,6 @@ import com.example.cvpms.core.auth.SecureSessionStore
 import com.example.cvpms.core.network.CvpmsApiClient
 import com.example.cvpms.core.network.jsonObject
 import com.example.cvpms.ui.theme.CvpmsTokens
-import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
@@ -46,10 +45,8 @@ fun PremiumAuthScreen(
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var registrationKey by remember { mutableStateOf("") }
-    var selectedUnitId by remember { mutableStateOf("") }
-    var selectedUnitLabel by remember { mutableStateOf("") }
-    var unitRows by remember { mutableStateOf(JsonArray()) }
-    var unitMenuExpanded by remember { mutableStateOf(false) }
+    var resolvedUnitLabel by remember { mutableStateOf("") }
+    var resolvingKey by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf(externalMessage) }
     var messageIsError by remember { mutableStateOf(true) }
@@ -64,22 +61,6 @@ fun PremiumAuthScreen(
     val passwordScore = passwordChecks.count { it }
     val passwordStrong = passwordChecks.all { it }
     val passwordsMatch = confirmPassword.isNotEmpty() && password == confirmPassword
-
-    LaunchedEffect(registerMode) {
-        if (registerMode) {
-            try {
-                unitRows = api.registrationUnits()
-                if (unitRows.size() == 0) {
-                    message = authText(language, "No active residential units are available yet. Contact the administrator.",
-                        "目前没有可选的住宅单位，请联系管理员。")
-                    messageIsError = true
-                }
-            } catch (error: Exception) {
-                message = authErrorMessage(error, language)
-                messageIsError = true
-            }
-        }
-    }
 
     val strengthLabel = when {
         password.isBlank() -> tx("Password strength","密码强度")
@@ -139,8 +120,8 @@ fun PremiumAuthScreen(
                         )
                         Text(
                             if (registerMode)
-                                tx("Choose your home unit and enter the community registration key.",
-                                    "选择你的住宅单位，并输入社区注册密钥。")
+                                tx("Enter the Unit Access Key provided for your home. The system will identify the exact Unit.",
+                                    "输入住宅单位对应的 Unit Access Key，系统会自动识别对应单位。")
                             else
                                 tx("Sign in to continue to your community workspace.",
                                     "登录以继续使用社区管理系统。"),
@@ -168,58 +149,71 @@ fun PremiumAuthScreen(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         )
 
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(tx("Residential unit","住宅单位"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = CvpmsTokens.PrimaryText)
-                            OutlinedButton(
-                                onClick = { unitMenuExpanded = true },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(13.dp),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 15.dp),
-                            ) {
-                                Text(
-                                    selectedUnitLabel.ifBlank { tx("Select your block and unit","选择楼栋与单位") },
-                                    modifier = Modifier.weight(1f),
-                                    color = if (selectedUnitLabel.isBlank()) CvpmsTokens.SecondaryText else CvpmsTokens.PrimaryText,
-                                )
-                                Text("⌄", color = CvpmsTokens.SecondaryText)
-                            }
-                            DropdownMenu(
-                                expanded = unitMenuExpanded,
-                                onDismissRequest = { unitMenuExpanded = false },
-                                modifier = Modifier.heightIn(max = 300.dp),
-                            ) {
-                                unitRows.forEach { row ->
-                                    if (row.isJsonObject) {
-                                        val unit = row.asJsonObject
-                                        val id = unit.get("id")?.asString.orEmpty()
-                                        val block = unit.get("block_name")?.asString.orEmpty()
-                                        val number = unit.get("unit_number")?.asString.orEmpty()
-                                        val floor = unit.get("floor_label")?.asString.orEmpty()
-                                        val label = listOf(block, number, floor).filter { it.isNotBlank() }.joinToString(" · ")
-                                        DropdownMenuItem(
-                                            text = { Text(label) },
-                                            onClick = {
-                                                selectedUnitId = id
-                                                selectedUnitLabel = label
-                                                unitMenuExpanded = false
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
                         OutlinedTextField(
                             value = registrationKey,
-                            onValueChange = { registrationKey = it },
-                            label = { Text(tx("Community registration key","社区注册密钥")) },
-                            supportingText = { Text(tx("For this student project, one shared development key is used.",
-                                "本学生项目目前使用统一的开发注册密钥。")) },
+                            onValueChange = { registrationKey = it; resolvedUnitLabel = "" },
+                            label = { Text(tx("Unit Access Key","住宅单位访问密钥")) },
+                            supportingText = { Text(tx("Each Unit has its own key. It links your independent account to that Unit.",
+                                "每个住宅单位拥有独立密钥，用于将你的独立账号关联到对应单位。")) },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             shape = RoundedCornerShape(13.dp),
                             visualTransformation = PasswordVisualTransformation(),
                         )
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    resolvingKey = true
+                                    message = ""
+                                    try {
+                                        val check = api.post("auth/register/", jsonObject(
+                                            "action" to "resolve_unit",
+                                            "unit_access_key" to registrationKey.trim(),
+                                        ))
+                                        if (check.get("success")?.asBoolean == true) {
+                                            val unit = check.getAsJsonObject("data")
+                                            resolvedUnitLabel = listOf(
+                                                unit?.get("block_name")?.asString.orEmpty(),
+                                                unit?.get("floor_label")?.asString.orEmpty(),
+                                                unit?.get("unit_number")?.asString.orEmpty(),
+                                            ).filter { it.isNotBlank() }.joinToString(" · ")
+                                            message = authText(language, "Unit verified. Confirm the home shown below before creating your account.",
+                                                "密钥验证成功，请确认以下住宅单位后再创建账号。")
+                                            messageIsError = false
+                                        } else {
+                                            resolvedUnitLabel = ""
+                                            message = check.get("message")?.asString ?: authText(language, "Invalid Unit Access Key.",
+                                                "Unit Access Key 无效。")
+                                            messageIsError = true
+                                        }
+                                    } catch (error: Exception) {
+                                        resolvedUnitLabel = ""
+                                        message = authErrorMessage(error, language)
+                                        messageIsError = true
+                                    }
+                                    resolvingKey = false
+                                }
+                            },
+                            enabled = !resolvingKey && registrationKey.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            if (resolvingKey) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp)
+                            else Text(tx("Verify Unit Access Key","验证住宅密钥"))
+                        }
+                        if (resolvedUnitLabel.isNotBlank()) {
+                            Surface(
+                                color = CvpmsTokens.SoftTeal,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(tx("Unit confirmed","住宅单位已确认"), style = MaterialTheme.typography.labelMedium,
+                                        color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
+                                    Text(resolvedUnitLabel, style = MaterialTheme.typography.titleSmall,
+                                        color = CvpmsTokens.PrimaryText, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
                     }
 
                     OutlinedTextField(
@@ -305,7 +299,7 @@ fun PremiumAuthScreen(
 
                     Button(
                         enabled = !busy && email.isNotBlank() && password.isNotBlank() &&
-                            (!registerMode || (name.isNotBlank() && selectedUnitId.isNotBlank() &&
+                            (!registerMode || (name.isNotBlank() && resolvedUnitLabel.isNotBlank() &&
                                 registrationKey.isNotBlank() && passwordStrong && passwordsMatch)),
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                         shape = RoundedCornerShape(13.dp),
@@ -330,8 +324,7 @@ fun PremiumAuthScreen(
                                                     "password" to password,
                                                     "full_name" to name.trim(),
                                                     "phone" to phone.trim(),
-                                                    "unit_id" to selectedUnitId,
-                                                    "registration_key" to registrationKey.trim(),
+                                                    "unit_access_key" to registrationKey.trim(),
                                                 ),
                                             )
                                             if (response.get("success")?.asBoolean == true) {
@@ -400,8 +393,7 @@ fun PremiumAuthScreen(
                             if (!registerMode) {
                                 confirmPassword = ""
                                 registrationKey = ""
-                                selectedUnitId = ""
-                                selectedUnitLabel = ""
+                                resolvedUnitLabel = ""
                                 password = ""
                             }
                         },
