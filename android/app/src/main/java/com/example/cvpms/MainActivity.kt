@@ -495,6 +495,16 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                             Text(tx("Units","住宅单位"))
                         }
                     }
+                    if (role == "ADMIN" && route == "units") {
+                        OutlinedButton(onClick = { onNavigate("residents") }, shape = RoundedCornerShape(12.dp)) {
+                            Text(tx("Residents","住户"))
+                        }
+                    }
+                    if (role == "ADMIN" && route == "residents") {
+                        OutlinedButton(onClick = { onNavigate("units") }, shape = RoundedCornerShape(12.dp)) {
+                            Text(tx("Units","住宅单位"))
+                        }
+                    }
                     createAction?.let {
                         Button(onClick = it, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy), contentPadding = PaddingValues(horizontal = 13.dp, vertical = 10.dp)) {
                             Icon(Icons.Outlined.Add, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(5.dp)); Text(tx("Add","新增"))
