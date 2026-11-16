@@ -444,6 +444,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 addProperty("is_shared_with_me", shared != null && string(shared.asJsonObject, "shared_with_user_id") == currentUserId)
                 addProperty("share_id", shared?.asJsonObject?.let { string(it, "id") } ?: "")
                 addProperty("shared_with_user_id", shared?.asJsonObject?.let { string(it, "shared_with_user_id") } ?: "")
+                addProperty("active_share_count", parcelShares.size)
                 addProperty("courier_company", string(source, "courier_name"))
                 addProperty("tracking_number", string(source, "tracking_reference"))
                 addProperty("description", string(source, "description"))
@@ -521,6 +522,11 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         return success(data, "In-app notifications loaded.")
     }
 
+    suspend fun parcelShares(parcelId: String): JsonArray {
+        val result = rpc("resident_list_parcel_shares", rpcArgs("p_parcel_id" to parcelId))
+        return asArray(result)
+    }
+
     suspend fun parcelCollectors(parcelId: String): JsonArray {
         return asArray(rpc("guard_list_parcel_collectors", rpcArgs("p_parcel_id" to parcelId)))
     }
@@ -550,6 +556,10 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             "visitor-pre-approvals" -> preApprovals()
             "parcels" -> parcels()
             "parcel-collections" -> collections()
+            else -> if (path.trim('/').matches(Regex("parcels/[^/]+/shares"))) {
+                val parcelId = path.trim('/').split('/')[1]
+                success(parcelShares(parcelId), "Parcel shares loaded.")
+            } else throw IllegalArgumentException("Unsupported CVPMS request: GET $path")
             "admin/notifications", "notifications" -> notifications()
             else -> throw IllegalArgumentException("Unsupported CVPMS request: GET $path")
         }
