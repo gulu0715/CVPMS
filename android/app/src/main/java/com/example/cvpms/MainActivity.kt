@@ -415,8 +415,8 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                 response = response,
                 loading = loading,
                 message = message,
-                canManageMembers = response?.getAsJsonObject("data")?.get("can_manage_members")?.asBoolean == true,
-                canAcceptInvitation = response?.getAsJsonObject("data")?.get("can_accept_household_invitation")?.asBoolean == true,
+                canManageMembers = false,
+                canAcceptInvitation = false,
                 onAccept = {
                     formTitle = "Accept household invitation"
                     formEndpoint = "household-invitations/accept/"
@@ -809,7 +809,7 @@ private fun HouseholdContent(
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(tx("RESIDENT SERVICES","住户服务"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Text(tx("Your household","我的家庭"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
-                Text(tx("Manage shared access to your residential unit and invitations.","管理住宅单位的共享权限及家庭邀请。"), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
+                Text(tx("Each household member has an independent account. The Unit Access Key links accounts to the same home without sharing sign-in credentials.","每位家庭成员拥有独立账号。Unit Access Key 将账号关联到同一住宅，不会共用登录资料。"), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
             }
         }
         if (message.isNotBlank()) item { PremiumMessageStrip(message) }
@@ -840,19 +840,10 @@ private fun HouseholdContent(
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(
-                    onClick = onAccept,
-                    enabled = canAcceptInvitation,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
-                ) {
-                    Icon(Icons.Outlined.MarkEmailRead, null)
-                    Spacer(Modifier.width(7.dp))
-                    Text(tx("Accept invitation","接受邀请"))
-                }
-                OutlinedButton(onClick = onRetry, shape = RoundedCornerShape(12.dp)) {
+                OutlinedButton(onClick = onRetry, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                     Icon(Icons.Outlined.Refresh, null)
+                    Spacer(Modifier.width(7.dp))
+                    Text(tx("Refresh household","刷新家庭成员"))
                 }
             }
         }
@@ -907,8 +898,7 @@ private fun HouseholdContent(
                 }
             }
         }
-        item { Text(tx("Invitations","邀请记录"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy) }
-        if (invitations.size() == 0) item { Text(tx("No invitations found.","没有找到邀请记录。"), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText) }
+        if (invitations.size() > 0) item { Text(tx("Legacy invitations","旧版邀请记录"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy) }
         items(invitations.toList()) { element ->
             if (element.isJsonObject) {
                 val invitation = element.asJsonObject
