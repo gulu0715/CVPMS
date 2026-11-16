@@ -268,7 +268,10 @@ begin
      or nullif(trim(p_floor_label),'') is null then
     raise exception 'unit_details_required';
   end if;
-  if length(v_key) < 3 then raise exception 'unit_access_key_required'; end if;
+  if length(v_key) < 12 then raise exception 'unit_access_key_must_be_at_least_12_characters'; end if;
+
+  -- Serialize duplicate-plaintext checks because bcrypt hashes are salted.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_key, 0));
 
   if exists (
     select 1 from app_private.registration_access_keys k
