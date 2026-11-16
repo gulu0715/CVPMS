@@ -17,7 +17,9 @@ class ResidentRegistrationValidatorTest {
     @Test
     fun enforcesPasswordStrengthRules() {
         assertTrue(ResidentRegistrationValidator.isPasswordStrong("Resident#2026"))
-        assertEquals(5, ResidentRegistrationValidator.passwordProblems("weak").size)
+        // "weak" contains a lowercase letter, so only four rules fail:
+        // minimum length, uppercase, digit and symbol.
+        assertEquals(4, ResidentRegistrationValidator.passwordProblems("weak").size)
         assertFalse(ResidentRegistrationValidator.isPasswordStrong("lowercase123!"))
         assertFalse(ResidentRegistrationValidator.isPasswordStrong("UPPERCASE123!"))
     }
