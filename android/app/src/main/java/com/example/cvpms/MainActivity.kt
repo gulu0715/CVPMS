@@ -716,13 +716,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             onDismiss = { showParcelDialog = false },
             onSubmit = { payload ->
                 scope.launch {
-                    submit("parcels/", payload) { data ->
-                        if (data.has("collection_otp")) {
-                            secretTitle = "Parcel collection OTP"
-                            secretDescription = "This code belongs only to the selected Resident. Give it securely to that Resident. Only its hash is stored in the database."
-                            secretValue = data.get("collection_otp").asString
-                        }
-                    }
+                    submit("parcels/", payload)
                     showParcelDialog = false
                 }
             },
@@ -746,9 +740,9 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                         secretDescription = "Share this one-time token with the invited person. It is stored as a hash and will not be shown again."
                         secretValue = data.get("invitation_token").asString
                     }
-                    if (formEndpoint == "parcels/" && data.has("collection_otp")) {
+                    if (formEndpoint == "parcels/" && data.get("collection_otp")?.takeUnless { it.isJsonNull } != null) {
                         secretTitle = "Parcel collection OTP"
-                        secretDescription = "Pass this one-time code securely to the resident. The database stores only its hash; it cannot be retrieved later."
+                        secretDescription = "The Owner generates their own personal code inside CVPMS. Guard does not receive the OTP."
                         secretValue = data.get("collection_otp").asString
                     }
                 }
