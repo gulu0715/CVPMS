@@ -184,7 +184,7 @@ revoke all on app_private.unit_access_key_rate_limits from public, anon, authent
 
 create or replace function public.consume_unit_access_key_attempt(
   p_ip_fingerprint text,
-  p_max_attempts integer default 20,
+  p_max_attempts integer default 60,
   p_window_seconds integer default 900
 )
 returns boolean
@@ -196,7 +196,7 @@ declare
   v_attempts integer;
   v_now timestamptz := now();
   v_window integer := greatest(60, least(coalesce(p_window_seconds, 900), 3600));
-  v_limit integer := greatest(1, least(coalesce(p_max_attempts, 20), 100));
+  v_limit integer := greatest(1, least(coalesce(p_max_attempts, 60), 100));
 begin
   if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
     raise exception 'service_role_required';
@@ -204,6 +204,9 @@ begin
   if nullif(trim(p_ip_fingerprint), '') is null then
     raise exception 'ip_fingerprint_required';
   end if;
+
+  delete from app_private.unit_access_key_rate_limits
+  where window_started_at < v_now - interval '1 day';
 
   insert into app_private.unit_access_key_rate_limits(ip_fingerprint, window_started_at, attempt_count)
   values (p_ip_fingerprint, v_now, 1)
