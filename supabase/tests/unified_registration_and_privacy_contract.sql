@@ -149,7 +149,8 @@ select extensions.ok(
 select extensions.ok(
   not exists (
     select 1 from pg_indexes
-    where schemaname='public' and indexname='unit_memberships_one_active_primary_per_unit'
+    where schemaname='public'
+      and indexname in ('unit_memberships_one_active_primary_per_unit','uq_one_active_primary_per_unit')
   ),
   'the one-Primary-per-Unit uniqueness rule is removed'
 );
