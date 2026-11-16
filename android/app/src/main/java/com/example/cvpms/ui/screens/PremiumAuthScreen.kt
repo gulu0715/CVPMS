@@ -21,6 +21,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.cvpms.core.auth.SecureSessionStore
+import com.example.cvpms.core.auth.ResidentRegistrationValidator
 import com.example.cvpms.core.network.CvpmsApiClient
 import com.example.cvpms.core.network.jsonObject
 import com.example.cvpms.ui.theme.CvpmsTokens
@@ -52,15 +53,18 @@ fun PremiumAuthScreen(
     var messageIsError by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
 
-    val hasMinLength = password.length >= 8
-    val hasLowercase = password.any { it.isLowerCase() }
-    val hasUppercase = password.any { it.isUpperCase() }
-    val hasNumber = password.any { it.isDigit() }
-    val hasSymbol = password.any { !it.isLetterOrDigit() }
-    val passwordChecks = listOf(hasMinLength, hasLowercase, hasUppercase, hasNumber, hasSymbol)
+    val passwordChecks = listOf(
+        password.length >= 8,
+        password.any { it.isLowerCase() },
+        password.any { it.isUpperCase() },
+        password.any { it.isDigit() },
+        password.any { !it.isLetterOrDigit() },
+    )
     val passwordScore = passwordChecks.count { it }
-    val passwordStrong = passwordChecks.all { it }
-    val passwordsMatch = confirmPassword.isNotEmpty() && password == confirmPassword
+    val passwordStrong = ResidentRegistrationValidator.isPasswordStrong(password)
+    val passwordsMatch = ResidentRegistrationValidator.passwordsMatch(password, confirmPassword)
+    val validEmail = ResidentRegistrationValidator.isValidEmail(email)
+    val validUnitKeyLength = ResidentRegistrationValidator.isValidUnitAccessKeyLength(registrationKey)
 
     val strengthLabel = when {
         password.isBlank() -> tx("Password strength","密码强度")
@@ -193,7 +197,7 @@ fun PremiumAuthScreen(
                                     resolvingKey = false
                                 }
                             },
-                            enabled = !resolvingKey && registrationKey.isNotBlank(),
+                            enabled = !resolvingKey && validUnitKeyLength,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             if (resolvingKey) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp)
@@ -297,9 +301,12 @@ fun PremiumAuthScreen(
                     }
 
                     Button(
-                        enabled = !busy && email.isNotBlank() && password.isNotBlank() &&
-                            (!registerMode || (name.isNotBlank() && phone.isNotBlank() && resolvedUnitLabel.isNotBlank() &&
-                                registrationKey.isNotBlank() && passwordStrong && passwordsMatch)),
+                        enabled = !busy && (if (registerMode) {
+                            name.isNotBlank() && validEmail && phone.isNotBlank() && resolvedUnitLabel.isNotBlank() &&
+                                validUnitKeyLength && passwordStrong && passwordsMatch
+                        } else {
+                            email.isNotBlank() && password.isNotBlank()
+                        }),
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                         shape = RoundedCornerShape(13.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
@@ -309,11 +316,20 @@ fun PremiumAuthScreen(
                                 message = ""
                                 try {
                                     if (registerMode) {
-                                        if (!passwordStrong) {
-                                            message = authText(language, "Please meet all password requirements.","请满足全部密码强度要求。")
-                                            messageIsError = true
-                                        } else if (password != confirmPassword) {
-                                            message = authText(language, "The passwords do not match.","两次输入的密码不一致。")
+                                        val missing = ResidentRegistrationValidator.missingRequiredFields(
+                                            fullName = name,
+                                            email = email,
+                                            phone = phone,
+                                            password = password,
+                                            confirmation = confirmPassword,
+                                            unitAccessKey = registrationKey,
+                                        )
+                                        if (missing.isNotEmpty()) {
+                                            message = authText(
+                                                language,
+                                                "Complete the required details: " + missing.joinToString(", ") + ".",
+                                                "请完成以下必填资料：" + missing.joinToString("、") + "。",
+                                            )
                                             messageIsError = true
                                         } else {
                                             val response = api.post(
