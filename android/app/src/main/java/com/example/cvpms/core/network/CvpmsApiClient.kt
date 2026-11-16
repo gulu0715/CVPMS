@@ -657,37 +657,11 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 rpc("admin_revoke_unit_access_key", rpcArgs("p_unit_id" to unitId))
                 success(message = "Unit Access Key revoked. Existing Unit memberships remain active.")
             }
-            clean == "household-invitations" -> throw IllegalArgumentException("Household invitations are disabled. Residents join with the Unit Access Key during registration.")
-            clean == "household-invitations-legacy-disabled" -> {
-                val invitationArgs = rpcArgs(
-                    "p_unit_id" to required(payload, "unit_id"),
-                    "p_invitee_email" to required(payload, "invitee_email").lowercase(),
-                ).apply { addProperty("p_valid_days", 7) }
-                val result = rpc("resident_invite_household_member", invitationArgs)
-                val row = firstObject(result) ?: throw IOException("Invitation was not created.")
-                success(JsonObject().apply {
-                    add("id", row.get("invitation_id") ?: JsonNull.INSTANCE)
-                    add("invitation_token", row.get("invitation_token") ?: JsonNull.INSTANCE)
-                    add("expires_at", row.get("expires_at") ?: JsonNull.INSTANCE)
-                }, "Invitation created. Share the one-time token with the invitee.")
-            }
-            clean == "household-invitations/accept" -> {
-                val result = rpc("resident_accept_household_invitation", rpcArgs("p_token" to required(payload, "token")))
-                success(JsonObject().apply { add("unit_id", result) }, "Household invitation accepted.")
-            }
-            clean.matches(Regex("household-invitations/[^/]+/revoke")) -> {
-                val invitationId = clean.split('/')[1]
-                rpc("resident_revoke_household_invitation", rpcArgs("p_invitation_id" to invitationId))
-                success(message = "Invitation revoked.")
-            }
-            clean.matches(Regex("units/[^/]+/members/[^/]+/revoke")) -> {
-                val parts = clean.split('/')
-                rpc("resident_revoke_household_member", rpcArgs(
-                    "p_unit_id" to parts[1],
-                    "p_member_user_id" to parts[3],
-                ))
-                success(message = "Household member access revoked.")
-            }
+            clean == "household-invitations" ||
+                clean == "household-invitations/accept" ||
+                clean.matches(Regex("household-invitations/[^/]+/revoke")) ||
+                clean.matches(Regex("units/[^/]+/members/[^/]+/revoke")) ->
+                throw IllegalArgumentException("Household invitations and member-to-member management are disabled. Residents join using a Unit Access Key and all Unit members have equal privileges.")
             clean == "visitors" -> {
                 val result = rpc("guard_register_walk_in", rpcArgs(
                     "p_unit_id" to required(payload, "unit_id"),
@@ -812,23 +786,13 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 success(message = "Notifications marked as read.")
             }
             clean.matches(Regex("admin/accounts/[^/]+/approval")) -> {
-                val userId = clean.split('/')[2]
                 val action = string(payload, "action")
-                if (action == "reject") {
-                    setUserAccess(userId, "resident", "rejected")
-                    success(message = "Resident application rejected.")
-                } else if (action == "approve_guard") {
+                if (action == "approve_guard") {
+                    val userId = clean.split('/')[2]
                     setUserAccess(userId, "guard", "active")
-                    success(message = "Account approved with Guard access.")
-                } else if (action == "approve_member") {
-                    rpc("admin_approve_existing_household_member", rpcArgs("p_user_id" to userId))
-                    success(message = "Existing household member account approved.")
+                    success(message = "Guard account activated.")
                 } else {
-                    rpc("admin_approve_resident_to_unit", rpcArgs(
-                        "p_user_id" to userId,
-                        "p_unit_id" to required(payload, "unit_id"),
-                    ))
-                    success(message = "Resident approved and assigned to the unit.")
+                    throw IllegalArgumentException("Resident registration is automatic after a valid Unit Access Key. No Resident approval is required.")
                 }
             }
             clean.matches(Regex("admin/accounts/[^/]+/status")) -> {
