@@ -513,6 +513,11 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                             Text(tx("Units","住宅单位"))
                         }
                     }
+                    if (route == "notifications") {
+                        TextButton(onClick = {
+                            scope.launch { submit("notifications/read-all/", JsonObject()) }
+                        }) { Text(tx("Mark all read","全部标为已读")) }
+                    }
                     createAction?.let {
                         Button(onClick = it, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy), contentPadding = PaddingValues(horizontal = 13.dp, vertical = 10.dp)) {
                             Icon(Icons.Outlined.Add, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(5.dp)); Text(tx("Add","新增"))
