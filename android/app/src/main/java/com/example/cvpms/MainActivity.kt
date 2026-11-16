@@ -325,6 +325,8 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     var parcelUnits by remember { mutableStateOf(JsonArray()) }
     var showWalkInVisitorDialog by remember { mutableStateOf(false) }
     var visitorUnits by remember { mutableStateOf(JsonArray()) }
+    var showCollectionPicker by remember { mutableStateOf(false) }
+    var pendingCollectionParcels by remember { mutableStateOf(JsonArray()) }
     val scope = rememberCoroutineScope()
 
     val endpoint = when (route) {
@@ -444,6 +446,26 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                                     val unitResponse = api.get("units/")
                                     visitorUnits = unitResponse.getAsJsonArray("data") ?: JsonArray()
                                     showWalkInVisitorDialog = true
+                                } catch (e: Exception) { message = friendlyError(e) }
+                            }
+                        }
+                        "action_verify_collection" -> {
+                            scope.launch {
+                                try {
+                                    val collectionResponse = api.get("collections/")
+                                    val rows = collectionResponse.getAsJsonArray("data") ?: JsonArray()
+                                    pendingCollectionParcels = JsonArray().apply {
+                                        rows.filter { it.isJsonObject && it.asJsonObject.get("status")?.asString == "AWAITING_COLLECTION" }
+                                            .forEach { add(it.deepCopy()) }
+                                    }
+                                    when (pendingCollectionParcels.size()) {
+                                        0 -> message = "No parcels are currently awaiting collection."
+                                        1 -> {
+                                            actionItem = pendingCollectionParcels[0].asJsonObject
+                                            actionMode = "verify_collection"
+                                        }
+                                        else -> showCollectionPicker = true
+                                    }
                                 } catch (e: Exception) { message = friendlyError(e) }
                             }
                         }
@@ -642,6 +664,18 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                 }
             }
         }
+    }
+
+    if (showCollectionPicker) {
+        PendingCollectionPickerDialog(
+            parcels = pendingCollectionParcels,
+            onDismiss = { showCollectionPicker = false },
+            onSelect = { parcel ->
+                actionItem = parcel
+                actionMode = "verify_collection"
+                showCollectionPicker = false
+            },
+        )
     }
 
     if (showWalkInVisitorDialog) {
