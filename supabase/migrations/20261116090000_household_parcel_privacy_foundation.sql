@@ -9,6 +9,11 @@ create unique index if not exists registration_access_keys_one_active_per_unit
   on app_private.registration_access_keys(unit_id)
   where is_active and unit_id is not null;
 
+-- Legacy global development keys are not valid in the Unit-bound model.
+update app_private.registration_access_keys
+set is_active = false
+where is_active and unit_id is null;
+
 -- Bcrypt hashes are salted, so duplicate plaintext keys are checked in the
 -- privileged create function rather than by a unique index over key_hash.
 
