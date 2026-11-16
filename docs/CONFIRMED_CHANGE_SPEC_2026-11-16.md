@@ -1,164 +1,219 @@
-# Confirmed Change Specification — CVPMS
+# CVPMS Confirmed Product Specification — 2026-11-16
 
-**Status:** User-confirmed baseline (2026-11-16)  
-**Implementation branch:** `feature/confirmed-household-privacy-dashboard`  
-**Source branch:** `feature/native-compose-premium-ui`
+**Status:** User-confirmed product baseline.  
+**Unified implementation branch:** `feature/unified-full-system`  
+**Draft integration PR:** https://github.com/gulu0715/CVPMS/pull/3
 
-This document records the confirmed product requirements. It is not evidence that every feature is implemented. UI, API, database, RLS, Edge Function and device acceptance must be tracked separately.
+This is the controlling product specification. It records what the product must do; it does not claim every item has passed CI, database validation, or physical-device acceptance.
 
-## 1. Confirmed product decisions
+## 1. Product principles
 
-1. A resident joins a household by registering an independent account with that Unit's Unit Access Key. Household invitation tokens are retired from the user flow.
-2. The first valid active member of a Unit is its Primary Member; later valid registrations are Members. Primary status does not grant access to another member's private parcels.
-3. Each Unit has one active Unit Access Key. Registration accepts the key only; the server resolves the exact Unit. Admin must supply or generate a key when creating a Unit.
-4. Each parcel has one named Resident owner. It is private to that owner by default.
-5. The owner can share an individual parcel with selected household members and revoke each share. Unit membership alone does not grant parcel access.
-6. Each authorized collector has an independent OTP credential. Revocation must immediately prevent future use of that delegate credential.
-7. Parcel arrival notifications go only to the owner. A share grant sends a notification to the selected delegate.
-8. `parcel_collections.collected_by` and `parcels.collected_by` represent the actual Resident collecting; `verified_by` represents the Guard/Admin who verified the handover.
-9. Preserve visitor QR expiry and one-time validation. Do not change visitor record visibility scope in this project without a separate decision.
-10. All roles land on Dashboard after sign-in. Dashboard is a role-specific action hub, not a report page. Bottom navigation has at most three core destinations plus More. Avatar opens Profile.
-11. Preserve the six formal module names exactly; only adjust their internal responsibilities.
+- CVPMS is a Native Android application built with Kotlin and Jetpack Compose.
+- CVPMS App is the only normal user-facing interface. Supabase is the backend service, not a second user interface.
+- Supabase Auth, PostgreSQL, PostgREST, RPC, Edge Functions and RLS remain the backend architecture. Android session credentials are protected using Android Keystore.
+- The six official module names and the three Unique Features below remain fixed.
+- All roles enter their role-specific Dashboard after sign-in.
+- The delivery target is one integrated, complete CVPMS release candidate. Internal technical dependency order is allowed; intermediate modules are not presented to the user as separate releases.
+- Never claim a feature is complete because a plan, screen, migration file, CI run or APK exists. Report source implementation, automated test, hosted deployment and real-device acceptance separately.
 
-## 2. Unique Features
+## 2. Six official modules (names must remain unchanged)
+
+1. User Account Management
+2. Resident & Unit Management
+3. Visitor Record Management
+4. Visitor Pre-Approval Management
+5. Parcel Receiving Management
+6. Parcel Collection Management
+
+## 3. Unique Features
 
 1. **Independent Household Accounts & Privacy-First Parcel Sharing**
-   - Individual Auth accounts and profiles.
-   - Unit Access Key associates separate accounts with one Unit.
-   - Private-by-default parcel ownership and selective per-parcel sharing.
+   - Every Resident has an independent account.
+   - Unit membership does not grant access to another Resident's private parcels.
+   - A Resident can explicitly share an individual parcel with a selected active Resident in the same Unit.
+
 2. **QR-Based Visitor Pass with Expiry & One-Time Validation**
-   - Keep the existing server-validated, expiring, one-time QR workflow.
+   - Visitor passes are server-validated, expire, and can be used once only.
+   - Existing visitor/pre-approval visibility rules must remain unchanged by parcel privacy changes.
+
 3. **OTP-Based Parcel Collection Verification with Delegated Pickup**
-   - Owner and each active delegate receive independent credentials.
-   - Credential expiry, one-time use, failed-attempt limit and lockout remain enforced.
+   - Parcel Owner and each active Delegate have independent OTP credentials.
+   - Only the authenticated Owner or Delegate can generate and see their own plaintext OTP in CVPMS.
+   - Guard verifies the actual collector and records the Guard separately.
 
-RBAC, login/logout, account approval and ordinary profile management remain baseline functions, not Unique Features.
+## 4. Resident account and registration
 
-## 3. Unit Access Key and registration
+### Equal Unit membership
+- Every Resident is an equal Unit member.
+- There is no Primary Member, Secondary Member, Household Owner or member hierarchy.
+- No Resident receives management privileges based on join order.
+- The legacy `membership_role` database enum may remain for migration compatibility, but active memberships must use `member` and this field must not grant privileges.
 
-### Registration
-- Resident enters personal account details plus Unit Access Key; no separate Unit picker.
-- Server normalizes the key, validates it, and resolves exactly one active Unit.
-- UI displays Block / Floor / Unit for confirmation before final submission.
-- Each person receives a distinct Supabase Auth identity and profile.
-- The first active membership becomes `primary`; subsequent registrations become `member`.
-- Registration and membership creation must be concurrency-safe. The Unit row should be locked while assigning Primary/Member, with a database uniqueness guarantee for at most one active Primary membership per Unit.
-- Auth user creation and database membership creation span Auth and Postgres. Edge Function must handle failure/retry safely and must not leave a misleading active resident without a Unit membership.
-- Rate-limit invalid key attempts. Never validate only on Android.
+### Registration form
+Required fields:
+- Full Name
+- Email Address
+- Phone Number
+- Password
+- Confirm Password
 
-### Admin Unit creation
-- Required fields: Block, Floor, Unit and Unit Access Key.
-- Create Unit and its hashed key in one database transaction.
-- Reject duplicate active keys and duplicate Unit identity.
-- Store only a password-style hash; never return the stored hash.
-- Key rotation/revocation affects future registrations, not existing memberships.
-- Development fixture keys can use A1a/A1b ... C4a/C4b for the 24 test Units only. Production keys must be high-entropy, non-guessable secrets.
+Confirm Password must match Password. It is a client-side confirmation only and must never be stored.
 
-### Unit changes
-- Resident enters a new Unit Access Key; server resolves and previews the target Unit.
-- Confirmed change executes atomically.
-- Revoke/expire shares and delegate credentials tied to the old household so old members cannot retain access.
-- Do not delete a user's own historical records merely because the membership changes.
+### Registration flow
+1. Resident enters personal details in the CVPMS App.
+2. Resident enters the Unit Access Key provided by Admin.
+3. Server validates the key and resolves exactly one active Unit.
+4. App shows Block, Floor and Unit for the Resident to confirm.
+5. Server creates the independent Supabase Auth account and Resident Profile.
+6. Server creates an Active Unit Membership.
+7. App starts the session and opens Resident Dashboard immediately.
 
-## 4. Household page
+**Valid personal details + valid Unit Access Key = direct registration.**
 
-- Replace Invite / Accept Token UI with Household Overview / Residents.
-- Show basic member name and membership relationship only, unless a later privacy decision allows more.
-- No household-wide parcel visibility.
-- Preserve legacy invitation records and RPCs until dependencies and data are reviewed. Remove them from the active user workflow first; do not destructively drop data as part of the first migration.
+No Resident Admin approval, pending-registration queue, invitation token, email confirmation step, Magic Link or email OTP is part of this flow.
 
-## 5. Parcel ownership, sharing and collection
+### App-only Auth behavior
+- Supabase Auth confirmation emails must not be sent as part of registration.
+- The server may use the privileged Auth Admin API from a trusted Edge Function with email confirmation explicitly set there; the service-role key must never be placed in the Android app.
+- Email is an account/login identifier, not proof that the user owns that mailbox.
+- Login, logout, profile editing, password change, Unit change and business notifications are handled in the CVPMS App.
+- No Supabase Dashboard or hosted Auth screen is exposed to normal users.
+- Forgot-password recovery without email/SMS remains a separate security design item and must not be replaced with an unsafe unauthenticated password reset.
 
-### Receiving
-- Guard selects Block → Floor → Unit → actual Resident recipient.
-- Persist `parcels.recipient_user_id` (or an equivalent non-nullable owner relation for assigned parcels).
-- Unassigned parcels remain visible only to authorized staff until assigned; never expose them to every Unit member.
-- Arrival notification goes only to the owner.
+## 5. Unit Access Key
+
+### Creation
+- Admin creates a Unit using Block, Floor and Unit.
+- The server generates the Unit Access Key automatically in the same transaction as Unit creation.
+- Default key length is 32 characters; 16 characters may be supported as an explicit alternative.
+- Current implementation uses 32 lowercase hexadecimal characters produced from 16 cryptographically secure random bytes (128 bits of randomness).
+- Same Unit key may be used by multiple Residents of that Unit.
+- A different Unit has a different key.
+
+### Storage and lifecycle
+- Only a salted password-style hash is stored.
+- The plaintext key is shown to Admin once on creation or rotation and is not recoverable later.
+- Admin can view whether a Unit has an active key without retrieving its plaintext.
+- Rotate creates a new key and immediately invalidates the old key.
+- Revoke disables future registrations with that key.
+- Rotate/Revoke must not deactivate existing Unit Memberships.
+- Rate-limit incorrect key attempts. Key resolution must be server-side and must not expose a brute-forceable public SECURITY DEFINER RPC.
+- Deterministic keys such as A1a/A1b are development-only fixtures and must never be production keys.
+
+## 6. Unit changes
+- Resident enters a new Unit Access Key and confirms the server-resolved Block/Floor/Unit.
+- Old memberships become inactive and the new membership becomes active.
+- Preserve the Resident's own parcel and collection history after a move.
+- Revoke old household sharing relationships and unused Owner/Delegate OTPs issued under the previous household context.
+- Old parcel ownership remains attached to the same Resident. The Owner must be able to access their own parcel history; a Delegate must still have an active same-Unit membership and active share.
+- Uncollected old parcels must remain available to staff for safe handover/reassignment where required; moving must not silently delete or lose them.
+
+## 7. Parcel privacy and ownership
+
+### Owner
+- Each assigned parcel has `parcels.recipient_user_id`.
+- A Resident sees their own parcels in **My Parcels**.
+- Unassigned parcels are staff-only; they are never visible to all Unit members.
+
+### Guard Parcel Receiving
+- Guard selects Block → Floor → Unit → actual active Resident recipient.
+- The UI uses readable labels, never asks Guard to enter a UUID.
+- The parcel is assigned to exactly one Owner.
+- Arrival notification is sent only to that Owner.
+- Guard never receives the Owner's OTP plaintext.
 
 ### Sharing
-- Add `parcel_shares` with parcel, owner, selected recipient, active/revoked state and timestamps; enforce that both users are active members of the parcel's Unit and that the sharer is the owner.
-- Owner can share and revoke an individual parcel.
-- A selected delegate can see only parcels actively shared with them.
-- Revoke immediately removes read and collect authorization, including invalidating that delegate's unused credential.
-- Share grant creates a notification for the selected delegate.
+- Owner can share one parcel with one or more active Resident members in the same Unit.
+- A Delegate can view and collect only the parcel actively shared with them.
+- A Delegate cannot re-share a parcel.
+- Owner can inspect the share list and revoke a selected share.
+- Revocation immediately blocks visibility/collection, invalidates that Delegate's unused OTP, records an Audit Log and notifies only the affected Delegate.
+- Previously completed collection history remains.
 
-### Credentials
-- Replace the one-credential-per-parcel assumption with one credential per (parcel, authorized user).
-- Store only OTP hashes; each credential has expiry, failed attempts, lockout and used timestamp.
-- Keep the existing five-failure / 15-minute lockout unless tests reveal a conflict.
-- A successful collection marks the parcel collected exactly once and records the real Resident collector separately from the verifying Guard.
-- The API must verify the presented collector is the owner or an active delegate at the moment of collection; do not trust a client-supplied user ID without server-side authorization.
+### Notifications
+- Parcel arrival: Owner only.
+- Share granted: selected Delegate only.
+- Share revoked: affected Delegate only.
+- Notifications are CVPMS in-app records in a per-user Notification Inbox. Do not include OTP plaintext in a notification.
 
-### RLS and RPC
-- Parcel Resident SELECT: owner OR active share recipient. Staff access remains role-controlled.
-- Collection Resident SELECT: owner OR active share recipient for the related parcel.
-- Share SELECT: owner or selected delegate; share INSERT/UPDATE: owner only, with same-Unit and active-membership checks.
-- Notification SELECT remains recipient-only (and Admin as explicitly authorized).
-- Review SECURITY DEFINER functions, explicit EXECUTE grants and fixed search_path. Do not expose privileged helper functions as unrestricted public RPCs.
-- Keep visitor record and pre-approval RLS unchanged unless separately approved.
+## 8. OTP and collection
 
-## 6. Six formal modules (names must not change)
+- Each Owner and Delegate generates their own OTP from their own signed-in CVPMS session.
+- The plaintext is shown only to the person who requested it and only once in that App session.
+- Only an OTP hash is stored in the database.
+- OTP has an expiry time, used/revoked state and failed-attempt counter.
+- Five incorrect attempts trigger a 15-minute lockout.
+- Expired, used, revoked or locked OTPs must be rejected.
+- Guard chooses the actual Resident collecting and submits OTP for server validation.
+- Server verifies parcel, credential, account state, Owner/Share relationship, and Delegate Unit membership at the time of collection.
+- Owner retains access to their own uncollected parcel even after Unit transfer; a Delegate must still be active in the same Unit.
+- `collected_by` identifies the actual Resident collecting.
+- `verified_by` identifies the signed-in Guard/Admin who verified the handover.
+- A parcel can be collected only once; successful collection invalidates every other unused OTP for that parcel.
+- Preserve the one-record-per-parcel collection invariant and write Audit Log.
 
-1. **User Account Management** — independent accounts, login/logout, profile, account status, role and approval.
-2. **Resident & Unit Management** — Units, Unit Access Keys, resident memberships and household overview. Admin Residents and Units are subpages under this module.
-3. **Visitor Record Management** — Guard walk-in registration, entry and checkout records.
-4. **Visitor Pre-Approval Management** — Resident visitor pre-approval and QR pass lifecycle.
-5. **Parcel Receiving Management** — Guard intake, actual recipient assignment, credential creation and owner notification.
-6. **Parcel Collection Management** — OTP verification, delegated pickup, handover and audit trail.
+## 9. App-only user experience
 
-## 7. Role dashboards and navigation
+- No Supabase automatic Auth confirmation email, Magic Link or email OTP.
+- No external email/SMS/push delivery in the initial version.
+- Business notifications are generated by CVPMS and appear in the user's in-app Notification Inbox.
+- Users interact only with the CVPMS App for daily operations.
+- Admin manages Units, generated keys, roles and resident records from the Admin workspace.
+- Forgot-password recovery method is not yet finalized; do not claim it is implemented.
 
-### Admin
-- Primary actions: account approvals; Resident & Unit Management; operational oversight.
-- Action-required items: pending resident/guard approvals, unit/key management issues, operational exceptions.
-- Business records are primarily oversight/read-only except authorized admin actions.
+## 10. Dashboard and navigation
 
-### Guard
-- Primary actions: Scan Visitor QR; Register Walk-in Visitor; Receive Parcel; Verify Collection OTP.
-- These should open the relevant operation, not merely a history list.
-- Action-required: visitors needing checkout/attention and parcels awaiting handover.
+### Admin Dashboard
+- Resident Management, Unit Management and Unit Access Key management.
+- Operational overview and actual management exceptions.
+- No pending Resident registration approval queue.
 
-### Resident
-- Primary actions: Create Visitor Pass; My Parcels; Shared With Me; Household Members.
-- Action-required: own new parcels, parcels shared with the resident, personal notifications.
-- Unit details belong in Profile, not as a large Dashboard metric.
+### Guard Dashboard
+- Scan Visitor QR — opens camera scanner immediately.
+- Register Walk-in Visitor — opens the registration form.
+- Receive Parcel — opens the receiving form.
+- Verify Collection — opens awaiting parcel selection and then the OTP verification workflow.
+- Visitor checkout and actionable gate/parcel work remain available.
+
+### Resident Dashboard
+- Create Visitor Pass.
+- My Parcels.
+- Shared With Me.
+- Household Members.
+- Personal Notifications.
 
 ### Common
-- Always start at Dashboard; never force the user into Household because an invitation exists.
-- Up to three role-specific bottom destinations plus More.
-- Avatar is a working Profile shortcut.
-- Add a Resident notification inbox.
-- Dashboard must emphasize direct actions and actionable pending work, avoid generic history and oversized statistics, and clearly show loading/error/empty states.
-- Do not claim a shortcut directly opens a camera/form unless it actually does.
+- Dashboard first after sign-in.
+- Up to three pinned bottom-navigation destinations plus More.
+- Avatar opens a working Profile page.
+- Profile includes personal/account information, current Unit, Change Unit, Change Password and Logout.
+- Loading, Empty, Error, Offline, camera permission and small-screen states must be handled.
+- Quick actions must open real workflows, not simply a generic history list.
 
-## 8. Implementation order
+## 11. Security and database rules
 
-1. Unit Access Key schema, resolver, registration and Admin Unit creation.
-2. Atomic membership assignment, Household overview and safe legacy invitation retirement.
-3. Parcel owner, recipient picker, owner-only notifications and RLS.
-4. Per-parcel sharing, revocation and delegate-specific OTP.
-5. Collection audit correctness and collection workflow.
-6. Six-module UI, Resident notification inbox, Dashboard and role navigation.
-7. End-to-end role tests, RLS negative tests, Android build, then physical-device acceptance.
+- RLS enabled on every exposed public table.
+- Resident parcel SELECT: Owner OR current active Delegate share. Owner retains own history after Unit change.
+- Delegate parcel SELECT requires active same-Unit membership and active share.
+- Staff access is restricted to Admin/Guard roles for the work they perform.
+- Notifications are recipient-only.
+- Credential tables are not directly readable/writable by Android clients; access through vetted RPC only.
+- SECURITY DEFINER functions use fixed empty `search_path`, explicit role/ownership checks and least-privilege EXECUTE grants.
+- Retire old invitation, Resident approval, Primary-member management, global registration-key and unit-wide parcel OTP entry points; preserve historic data unless a separate reviewed cleanup is approved.
+- Auth + Postgres membership creation must compensate/roll back safely when the second system operation fails.
+- Never put service-role secrets in Android or public GitHub artifacts.
 
-## 9. Required acceptance tests
+## 12. Delivery standard
 
-- Four independent Auth identities: A/B/C use A1a; D uses A1b. A is Primary, B/C are Members, D is Primary of A1b.
-- Key mismatch, unknown, revoked, duplicate and rotated keys are rejected/handled correctly.
-- Two concurrent first registrations cannot create two Primary memberships.
-- Unit creation and key creation either both succeed or both roll back.
-- A, B and C each see only their own private parcels.
-- A shares one parcel with B: B sees and can collect it; C cannot.
-- Revoking B's share removes visibility and invalidates B's unused delegate credential.
-- Owner and each delegate use independent one-time OTPs; wrong, expired, used and locked credentials fail.
-- Collection records identify the actual Resident and verifying Guard separately.
-- Owner-only arrival notification; share-grant notification only to selected delegate.
-- QR expiry, one-time use, preapproval status and visitor check-in/out regression tests pass.
-- Dashboard starts for all roles; each visible shortcut and Profile action works; no role sees unauthorized actions.
+One integrated release candidate must contain all six modules and three Unique Features with matching UI, API, schema, RLS, Edge Functions, automated tests and CI.
 
-## 10. Delivery and safety
+Required verification:
+- Kotlin compile and JVM unit tests.
+- Integration and negative authorization tests.
+- Migration validation against a staging database matching the actual schema.
+- Edge Function test for registration, key resolve/rate limit, Unit change, session creation and compensation.
+- End-to-end tests for Admin, Guard and Resident.
+- GitHub Actions build, APK and SHA-256 checksum.
+- Real-account and physical Android device acceptance before calling it release-ready.
 
-- Work on the feature branch and open/update a Draft PR; do not merge without explicit instruction.
-- Do not deploy schema changes to the live Supabase project until the migration is reviewed and safely tested against a disposable/staging database.
-- Never put service-role credentials in Android or Git.
-- CI build success is not physical-device acceptance. Report actual test coverage and failures honestly.
+CI passing is not physical-device acceptance. Draft PR is not production deployment. Source migration is not applied schema. Do not merge PRs or deploy production changes without separate explicit authorization.
