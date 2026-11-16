@@ -2340,3 +2340,73 @@ private fun AssignParcelOwnerDialog(
         },
     )
 }
+
+
+@Composable
+private fun ManageParcelSharesDialog(
+    shares: JsonArray,
+    onDismiss: () -> Unit,
+    onRevoke: (String) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = CvpmsTokens.Surface,
+        titleContentColor = CvpmsTokens.Navy,
+        textContentColor = CvpmsTokens.SecondaryText,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("PARCEL PRIVACY", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
+                Text("Shared access", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(
+                Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (shares.size() == 0) {
+                    Text("This parcel is not currently shared with anyone.", style = MaterialTheme.typography.bodySmall)
+                }
+                shares.forEach { element ->
+                    if (element.isJsonObject) {
+                        val share = element.asJsonObject
+                        val shareId = share.get("share_id")?.asString.orEmpty()
+                        val status = share.get("status")?.asString?.uppercase().orEmpty()
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Surface),
+                            shape = RoundedCornerShape(14.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, CvpmsTokens.Border),
+                            elevation = CardDefaults.cardElevation(0.dp),
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(share.get("display_name")?.asString ?: "Resident", fontWeight = FontWeight.SemiBold)
+                                    Text(status, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                                }
+                                if (status == "ACTIVE" && shareId.isNotBlank()) {
+                                    TextButton(onClick = { onRevoke(shareId) }) {
+                                        Text("Revoke", color = CvpmsTokens.Error)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Text(
+                    "Revoking access immediately blocks parcel viewing and collection, and cancels any unused OTP for that Resident.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CvpmsTokens.SecondaryText,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Done") }
+        },
+        dismissButton = {},
+    )
+}
