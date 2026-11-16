@@ -1030,6 +1030,8 @@ grant execute on function public.guard_verify_parcel_collection_otp(uuid, uuid, 
 -- Retire every old Resident approval / Primary-member management endpoint.
 revoke all on function public.admin_approve_resident_to_unit(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.admin_approve_existing_household_member(uuid) from public, anon, authenticated;
+revoke all on function public.admin_assign_primary_resident(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.admin_change_primary_resident(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.resident_revoke_household_member(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.resident_invite_household_member(uuid, text, integer) from public, anon, authenticated;
 revoke all on function public.resident_accept_household_invitation(text) from public, anon, authenticated;
