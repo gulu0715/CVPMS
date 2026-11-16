@@ -9,9 +9,8 @@ create unique index if not exists registration_access_keys_one_active_per_unit
   on app_private.registration_access_keys(unit_id)
   where is_active and unit_id is not null;
 
-create unique index if not exists registration_access_keys_unique_active_hash
-  on app_private.registration_access_keys(key_hash)
-  where is_active;
+-- Bcrypt hashes are salted, so duplicate plaintext keys are checked in the
+-- privileged create function rather than by a unique index over key_hash.
 
 create unique index if not exists unit_memberships_one_active_primary_per_unit
   on public.unit_memberships(unit_id)
@@ -185,3 +184,107 @@ comment on table public.parcel_shares is
   'Per-parcel, revocable visibility and delegated collection authorization.';
 comment on table public.parcel_collection_credentials is
   'Independent hashed one-time collection OTP per authorized Resident (owner or delegate).';
+
+
+create or replace function public.resident_assign_unit_after_registration(
+  p_user_id uuid,
+  p_unit_id uuid
+)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_role text;
+  v_existing_role text;
+begin
+  if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
+    raise exception 'service_role_required';
+  end if;
+
+  perform 1 from public.residential_units
+   where id = p_unit_id and is_active
+   for update;
+  if not found then raise exception 'unit_not_found_or_inactive'; end if;
+
+  if not exists (
+    select 1 from public.profiles
+    where id = p_user_id and app_role = 'resident' and account_status = 'active'
+  ) then
+    raise exception 'active_resident_required';
+  end if;
+
+  select membership_role::text into v_existing_role
+  from public.unit_memberships
+  where unit_id = p_unit_id and user_id = p_user_id and is_active
+  limit 1;
+  if v_existing_role is not null then return v_existing_role; end if;
+
+  if exists (
+    select 1 from public.unit_memberships
+    where unit_id = p_unit_id and is_active and membership_role = 'primary'
+  ) then
+    v_role := 'member';
+  else
+    v_role := 'primary';
+  end if;
+
+  insert into public.unit_memberships(unit_id,user_id,membership_role,is_active)
+  values(p_unit_id,p_user_id,v_role::public.membership_role,true);
+
+  return v_role;
+end;
+$function$;
+
+revoke all on function public.resident_assign_unit_after_registration(uuid,uuid) from public, anon, authenticated;
+grant execute on function public.resident_assign_unit_after_registration(uuid,uuid) to service_role;
+
+create or replace function public.admin_create_unit(
+  p_block_name text,
+  p_unit_number text,
+  p_floor_label text,
+  p_unit_access_key text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_id uuid;
+  v_key text := lower(trim(coalesce(p_unit_access_key,'')));
+begin
+  if not (select app_private.is_admin()) then raise exception 'admin_required'; end if;
+  if nullif(trim(p_block_name),'') is null
+     or nullif(trim(p_unit_number),'') is null
+     or nullif(trim(p_floor_label),'') is null then
+    raise exception 'unit_details_required';
+  end if;
+  if length(v_key) < 3 then raise exception 'unit_access_key_required'; end if;
+
+  if exists (
+    select 1 from app_private.registration_access_keys k
+    where k.is_active and extensions.crypt(v_key,k.key_hash)=k.key_hash
+  ) then raise exception 'unit_access_key_already_in_use'; end if;
+
+  insert into public.residential_units(block_name,unit_number,floor_label)
+  values(trim(p_block_name),trim(p_unit_number),trim(p_floor_label))
+  returning id into v_id;
+
+  insert into app_private.registration_access_keys(unit_id,key_hash,label,is_active)
+  values(v_id,extensions.crypt(v_key,extensions.gen_salt('bf')),
+         trim(p_block_name)||' / '||trim(p_floor_label)||' / '||trim(p_unit_number),true);
+
+  insert into public.audit_logs(actor_id,action,entity_type,entity_id)
+  values((select auth.uid()),'unit_created_with_access_key','residential_unit',v_id::text);
+
+  return v_id;
+end;
+$function$;
+
+revoke all on function public.admin_create_unit(text,text,text,text) from public, anon;
+grant execute on function public.admin_create_unit(text,text,text,text) to authenticated;
+-- Prevent new clients from using the obsolete Unit-without-Key operation.
+revoke execute on function public.admin_create_unit(text,text,text) from authenticated;
+
