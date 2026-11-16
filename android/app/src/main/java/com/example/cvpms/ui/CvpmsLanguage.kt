@@ -294,7 +294,26 @@ private val chineseUiText = mapOf(
     "Account" to "账号",
     "Residential unit" to "住宅单位",
     "One-time visitor QR pass" to "一次性访客 QR 通行证",
-    "Scan CVPMS visitor pass" to "扫描 CVPMS 访客通行证"
+    "Scan CVPMS visitor pass" to "扫描 CVPMS 访客通行证",
+    "No matching records" to "没有符合条件的记录",
+    "Try a different search term or select another status filter." to "请尝试其他搜索关键字或切换状态筛选。",
+    "Request completed." to "请求已完成。",
+    "QR scan cancelled. You can enter the token manually." to "已取消 QR 扫描，你可以手动输入通行代码。",
+    "Registration complete. Your account is active and linked to your Unit." to "注册完成。账号已启用并关联到你的住宅单位。",
+    "Scan CVPMS visitor pass" to "扫描 CVPMS 访客通行证",
+    "The account is not active. Contact the management office." to "此账号尚未启用，请联系管理处。",
+    "No active Residents are available in this Unit." to "此住宅单位目前没有有效住户。",
+    "This Unit Access Key is invalid or unavailable." to "此住宅访问密钥无效或已停用。",
+    "Password and Confirm Password do not match." to "密码与确认密码不一致。",
+    "The current password is incorrect. No changes were made." to "当前密码不正确，资料未有更改。",
+    "Your session is invalid. Sign in again." to "登录状态无效，请重新登录。",
+    "Cannot reach Supabase. Check your internet connection and Supabase project status." to "无法连接 Supabase，请检查网络连接及 Supabase 项目状态。",
+    "Unexpected error." to "发生未预期的错误。",
+    "Server returned HTTP 400." to "服务器返回 HTTP 400 错误。",
+    "Server returned HTTP 401." to "服务器返回 HTTP 401 错误。",
+    "Server returned HTTP 403." to "服务器返回 HTTP 403 错误。",
+    "Server returned HTTP 404." to "服务器返回 HTTP 404 错误。",
+    "Server returned HTTP 429." to "请求过于频繁，请稍后再试。"
 )
 
 @Composable
