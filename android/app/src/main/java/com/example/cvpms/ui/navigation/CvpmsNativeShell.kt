@@ -80,7 +80,7 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
 private fun nativeNavigationFor(role:String):List<NativeNavItem> = when(role) {
     "ADMIN"->listOf(
         NativeNavItem("dashboard","Dashboard","Community overview",Icons.Outlined.Dashboard),
-        NativeNavItem("accounts","User Account Management","Accounts and approvals",Icons.Outlined.PeopleAlt),
+        NativeNavItem("accounts","User Account Management","Account access and roles",Icons.Outlined.PeopleAlt),
         NativeNavItem("units","Resident & Unit Management","Residential units",Icons.Outlined.HomeWork),
         NativeNavItem("visitors","Visitor Record Management","Check-in and check-out",Icons.Outlined.Badge),
         NativeNavItem("preapprovals","Visitor Pre-Approval Management","Visitor passes",Icons.Outlined.QrCode2),
@@ -98,12 +98,12 @@ private fun nativeNavigationFor(role:String):List<NativeNavItem> = when(role) {
         NativeNavItem("profile","Profile","Account settings",Icons.Outlined.AccountCircle))
     else->listOf(
         NativeNavItem("dashboard","Home","Your community",Icons.Outlined.Dashboard),
-        NativeNavItem("household","Household Members","Residents linked to your unit",Icons.Outlined.PeopleAlt),
+        NativeNavItem("household","Household Members","Residents linked to your Unit",Icons.Outlined.PeopleAlt),
         NativeNavItem("preapprovals","Visitor Pre-Approval Management","Invite your visitors",Icons.Outlined.QrCode2),
         NativeNavItem("visitors","Visitor Record Management","My visitor history",Icons.Outlined.Badge),
         NativeNavItem("parcels","Parcel Receiving Management","My parcels",Icons.Outlined.Inventory2),
         NativeNavItem("collections","Parcel Collection Management","My collection history",Icons.Outlined.Verified),
-        NativeNavItem("notifications","Notifications","Your parcel and household updates",Icons.Outlined.Notifications),
+        NativeNavItem("notifications","Notifications","Your personal updates",Icons.Outlined.Notifications),
         NativeNavItem("profile","Profile","Account settings",Icons.Outlined.AccountCircle))
 }
 private fun bottomLabel(route:String)=when(route){"dashboard"->"Home";"accounts"->"Accounts";"units"->"Units";"visitors"->"Visitors";"qrvalidate"->"QR scan";"preapprovals"->"Passes";else->route}
@@ -116,8 +116,8 @@ private fun localizedRouteTitle(route:String):String = tx(
 )
 @Composable
 private fun localizedRouteSubtitle(route:String):String = tx(
-    when(route){"dashboard"->"Community overview";"accounts"->"Accounts and approvals";"residents"->"Resident records under Resident & Unit Management";"units"->"Residential units";"household"->"Independent household accounts";"visitors"->"Check-in and check-out";"preapprovals"->"Visitor passes";"parcels"->"Received parcels";"collections"->"Verified collections";"notifications"->"Parcel notifications";"qrvalidate"->"Scan one-time pass";else->"Account settings"},
-    when(route){"dashboard"->"社区概览";"accounts"->"账号与审批";"residents"->"住户与单位管理中的住户资料";"units"->"住宅单位";"household"->"独立家庭账号";"visitors"->"访客登记与离场";"preapprovals"->"访客通行证";"parcels"->"已接收的包裹";"collections"->"已验证的领取记录";"notifications"->"包裹通知";"qrvalidate"->"扫描一次性通行证";else->"账号设置"}
+    when(route){"dashboard"->"Community overview";"accounts"->"Account access and roles";"residents"->"Resident records under Resident & Unit Management";"units"->"Residential units";"household"->"Independent household accounts";"visitors"->"Check-in and check-out";"preapprovals"->"Visitor passes";"parcels"->"Received parcels";"collections"->"Verified collections";"notifications"->"Parcel notifications";"qrvalidate"->"Scan one-time pass";else->"Account settings"},
+    when(route){"dashboard"->"社区概览";"accounts"->"账号与权限";"residents"->"住户与单位管理中的住户资料";"units"->"住宅单位";"household"->"独立家庭账号";"visitors"->"访客登记与离场";"preapprovals"->"访客通行证";"parcels"->"已接收的包裹";"collections"->"已验证的领取记录";"notifications"->"包裹通知";"qrvalidate"->"扫描一次性通行证";else->"账号设置"}
 )
 @Composable
 private fun localizedBottomLabel(route:String):String = tx(bottomLabel(route), when(route){"dashboard"->"主页";"accounts"->"账号";"units"->"单位";"visitors"->"访客";"qrvalidate"->"二维码";"preapprovals"->"通行证";else->"更多"})
