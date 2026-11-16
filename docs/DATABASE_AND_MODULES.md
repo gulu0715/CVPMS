@@ -76,8 +76,9 @@
 ## OTP collection
 - Owner and each Delegate generate their own OTP inside CVPMS after sign-in.
 - Only requester sees plaintext in their own App session.
-- Store only OTP hash; expiry is 7 days in the current source implementation.
+- Store only OTP hash; current source implementation uses a 15-minute OTP expiry.
 - Five incorrect attempts lock for 15 minutes.
+- Unit Access Key attempts are rate-limited to 60 attempts per IP fingerprint in a 15-minute window; the counter table prunes stale rows.
 - Expired, used, revoked or locked OTP must fail.
 - Successful collection is exactly once and invalidates all other unused credentials.
 - collected_by = actual Resident collecting.
@@ -91,7 +92,7 @@
 
 ## Security requirements
 - RLS enabled for every exposed public table.
-- Only recipient can read own notifications.
+- Only recipient can read their own notifications, including Admin/Guard users; authenticated clients can update only `read_at` on their own rows.
 - Credential tables are not directly queryable by Android.
 - Security-definer RPCs use search_path = '', explicit caller and relationship checks, and least-privilege grants.
 - Service-role secret stays in Edge Function runtime only.
