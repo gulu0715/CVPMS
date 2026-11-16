@@ -284,12 +284,17 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     private suspend fun units(): JsonObject {
         val rows = asArray(select("residential_units", mapOf("select" to "*", "order" to "block_name.asc,unit_number.asc")))
         val memberships = asArray(select("unit_memberships", mapOf("select" to "unit_id", "is_active" to "eq.true")))
+        val keyStatuses = asArray(rpc("admin_list_unit_access_key_status"))
         val data = JsonArray()
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
             val item = normalizeUnit(row.asJsonObject)
             val id = string(item, "id")
             item.addProperty("member_count", memberships.count { it.isJsonObject && string(it.asJsonObject, "unit_id") == id })
+            val keyStatus = keyStatuses.firstOrNull {
+                it.isJsonObject && string(it.asJsonObject, "unit_id") == id
+            }?.asJsonObject?.get("has_active_access_key")?.asBoolean == true
+            item.addProperty("has_active_access_key", keyStatus)
             data.add(item)
         }
         return success(data, "Residential units loaded.")
@@ -722,7 +727,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     add("parcel_id", row.get("parcel_id") ?: JsonNull.INSTANCE)
                     add("collection_otp", row.get("collection_otp") ?: JsonNull.INSTANCE)
                     add("otp_expires_at", row.get("otp_expires_at") ?: JsonNull.INSTANCE)
-                }, "Parcel registered. Give the one-time collection OTP to the resident securely.")
+                }, "Parcel registered. The Owner can open CVPMS and generate their own collection code.")
             }
             clean.matches(Regex("parcels/[^/]+/verify-collection")) -> {
                 val parcelId = clean.split('/')[1]
@@ -736,6 +741,15 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     add("collection_id", result)
                 }, "OTP verified. Parcel collection completed.")
             }
+            clean.matches(Regex("parcels/[^/]+/generate-otp")) -> {
+                val parcelId = clean.split('/')[1]
+                val result = rpc("resident_generate_parcel_collection_otp", rpcArgs("p_parcel_id" to parcelId))
+                val row = firstObject(result) ?: throw IOException("Your personal collection code could not be generated.")
+                success(JsonObject().apply {
+                    add("collection_otp", row.get("collection_otp") ?: JsonNull.INSTANCE)
+                    add("otp_expires_at", row.get("otp_expires_at") ?: JsonNull.INSTANCE)
+                }, "Your personal collection code is ready. Show it only to the Guard when collecting this parcel.")
+            }
             clean == "parcel-shares" -> {
                 val result = rpc("resident_share_parcel", rpcArgs(
                     "p_parcel_id" to required(payload, "parcel_id"),
@@ -744,9 +758,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val row = firstObject(result) ?: throw IOException("Parcel sharing was not completed.")
                 success(JsonObject().apply {
                     add("share_id", row.get("share_id") ?: JsonNull.INSTANCE)
-                    add("delegate_otp", row.get("delegate_otp") ?: JsonNull.INSTANCE)
-                    add("otp_expires_at", row.get("otp_expires_at") ?: JsonNull.INSTANCE)
-                }, "Parcel shared. Give the delegate OTP to the selected household member securely.")
+                }, "Parcel shared. The selected Resident can generate their own collection code inside CVPMS.")
             }
             clean.matches(Regex("parcel-shares/[^/]+/revoke")) -> {
                 rpc("resident_revoke_parcel_share", rpcArgs("p_share_id" to clean.split('/')[1]))
