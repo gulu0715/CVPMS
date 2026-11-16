@@ -98,6 +98,16 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
                     }
                 }
             }
+            if(route=="parcels"&&role=="RESIDENT"&&item.get("is_shared_with_me")?.asBoolean==true) {
+                Text(tx("Shared with you by a household member. You may collect this parcel using your own delegated OTP.",
+                    "家庭成员已与你共享此包裹。你可以使用自己的代领 OTP 领取。"),
+                    style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.Teal)
+            }
+            if(route=="parcels"&&role=="RESIDENT"&&item.get("is_owner")?.asBoolean==true&&!item.get("share_id")?.asString.isNullOrBlank()) {
+                Text(tx("This parcel has an active household share.",
+                    "此包裹目前已共享给家庭成员。"),
+                    style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.Teal)
+            }
             val state=item.get("status")?.takeUnless{it.isJsonNull}?.asString.orEmpty()
             val actions=mutableListOf<Pair<String,String>>()
             if(route=="accounts"&&role=="ADMIN"&&state=="PENDING_APPROVAL"){actions+="Approve Resident" to "approve";actions+="Approve Guard" to "approve_guard";actions+="Approve Member" to "approve_member";actions+="Reject" to "reject"}
