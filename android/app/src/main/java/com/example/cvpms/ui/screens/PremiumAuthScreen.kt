@@ -51,6 +51,7 @@ fun PremiumAuthScreen(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf(externalMessage) }
     var messageIsError by remember { mutableStateOf(true) }
+    var showRecoveryHelp by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     val hasMinLength = password.length >= 8
@@ -237,6 +238,18 @@ fun PremiumAuthScreen(
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     )
+
+                    if (!registerMode) {
+                        TextButton(
+                            onClick = { showRecoveryHelp = true },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                Text(tx("Forgot password?","忘记密码？"), color = CvpmsTokens.Blue)
+                            }
+                        }
+                    }
 
                     if (registerMode) {
                         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -428,6 +441,28 @@ fun PremiumAuthScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = CvpmsTokens.SecondaryText,
             )
+
+            if (showRecoveryHelp) {
+                AlertDialog(
+                    onDismissRequest = { showRecoveryHelp = false },
+                    title = {
+                        Text(tx("Account recovery","账号恢复"), fontWeight = FontWeight.Bold)
+                    },
+                    text = {
+                        Text(
+                            tx(
+                                "CVPMS does not send password reset emails or SMS codes. Visit your community management office and verify your identity in person. An authorised administrator can then assist with account recovery. Never share your current password or parcel collection OTP.",
+                                "CVPMS 不发送密码重置邮件或短信验证码。请亲自前往社区管理处核实身份，再由获授权的管理员协助恢复账号。切勿向任何人透露当前密码或包裹领取 OTP。"
+                            )
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showRecoveryHelp = false }) {
+                            Text(tx("Got it","知道了"))
+                        }
+                    },
+                )
+            }
         }
     }
 }
