@@ -32,8 +32,8 @@ The hosted project metadata was inspected read-only; no write operation was perf
 | 20261116090000 | household_parcel_privacy_foundation | Source-only; requires schema/RLS review and staging test |
 | 20261116150000 | unified_registration_and_unit_keys | Source-only; depends on the privacy foundation migration |
 
-The first source migration adds Unit-bound keys, parcel Owner/Share/Delegate structures, and parcel privacy/OTP support.
-The second source migration generates Unit Access Keys automatically, removes the Primary/Member registration model, disables old approval/invitation pathways, adds rate-limited service-only key resolution, introduces App-only direct activation, gives Owner/Delegate private OTP generation and preserves Owner parcel history across Unit moves.
+The first source migration adds Unit-bound keys, parcel Owner/Share/Delegate structures, and parcel privacy/OTP support. It deactivates legacy global keys and fails closed by revoking the old OTP-returning Receiving/Sharing entry points and invitation/approval paths until the second migration creates their safe replacements.
+The second source migration generates Unit Access Keys automatically, removes the Primary/Member registration model, disables old approval/invitation pathways, adds rate-limited service-only key resolution, introduces App-only direct activation, gives Owner/Delegate private OTP generation (15-minute expiry), supports Unassigned parcels and later Owner assignment, preserves Owner parcel history across Unit moves, and restricts notification read/update permissions to the notification recipient.
 
 ## Read-only schema observations (2026-11-16)
 
@@ -43,6 +43,7 @@ The second source migration generates Unit Access Keys automatically, removes th
 - Existing app_private.registration_access_keys did not yet contain unit_id; the privacy foundation migration adds it.
 - Existing parcels did not yet contain recipient_user_id; the privacy foundation migration adds it.
 - The project reported 24 Units and 0 Unit Membership rows at inspection time.
+- One active legacy global registration key existed at inspection. The first new source migration deactivates active keys that have no Unit binding; it does not delete their history.
 - No user records, test keys, parcel records, Auth accounts or existing data were modified.
 
 These observations are compatibility inputs, not a replacement for staging migration validation.
