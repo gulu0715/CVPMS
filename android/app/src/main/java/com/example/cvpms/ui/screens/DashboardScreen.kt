@@ -165,7 +165,6 @@ fun DashboardScreen(
 
         val actionItems = when (role) {
             "ADMIN" -> listOf(
-                Triple("Pending approvals", "accounts", Icons.Outlined.Verified),
                 Triple("Visitors on site", "visitors", Icons.Outlined.Badge),
                 Triple("Parcels awaiting collection", "parcels", Icons.Outlined.Inventory2),
             )
@@ -247,9 +246,8 @@ private data class DashboardQuickLink(val route: String, val title: String, val 
 
 private fun quickLinks(role: String): List<DashboardQuickLink> = when (role) {
     "ADMIN" -> listOf(
-        DashboardQuickLink("accounts", "Approvals", "Review account requests", Icons.Outlined.Verified),
-        DashboardQuickLink("units", "Residential units", "Manage unit records", Icons.Outlined.HomeWork),
-        DashboardQuickLink("residents", "Resident management", "Review resident and unit access", Icons.Outlined.PeopleAlt),
+        DashboardQuickLink("units", "Residential units", "Manage units and generated access keys", Icons.Outlined.HomeWork),
+        DashboardQuickLink("residents", "Resident management", "Manage resident accounts and Unit links", Icons.Outlined.PeopleAlt),
         DashboardQuickLink("visitors", "Visitor operations", "Review gate activity", Icons.Outlined.Badge),
     )
     "GUARD" -> listOf(
@@ -273,8 +271,8 @@ private fun metricsFor(role: String): List<DashboardMetric> {
     return when (role) {
         "ADMIN" -> listOf(
             DashboardMetric("Accounts", "User accounts", Icons.Outlined.PeopleAlt, blue, CvpmsTokens.SoftBlue),
-            DashboardMetric("Pending approvals", "Pending approvals", Icons.Outlined.Verified, amber, CvpmsTokens.SoftAmber),
-            DashboardMetric("Residential units", "Residential units", Icons.Outlined.HomeWork, teal, CvpmsTokens.SoftTeal),
+            DashboardMetric("Residents", "Active residents", Icons.Outlined.PeopleAlt, teal, CvpmsTokens.SoftTeal),
+            DashboardMetric("Residential units", "Residential units", Icons.Outlined.HomeWork, blue, CvpmsTokens.SoftBlue),
             DashboardMetric("Visitors on site", "Visitors on site", Icons.Outlined.Badge, blue, CvpmsTokens.SoftBlue),
             DashboardMetric("Parcels awaiting collection", "Parcels awaiting collection", Icons.Outlined.Inventory2, amber, CvpmsTokens.SoftAmber),
         )
@@ -298,7 +296,7 @@ private fun localizedMetricLabel(key: String): String = tx(
     key,
     when(key) {
         "Accounts" -> "用户账号"
-        "Pending approvals" -> "待审批账号"
+        "Residents" -> "住户人数"
         "Residential units" -> "住宅单位"
         "Visitors on site" -> "当前在场访客"
         "Parcels awaiting collection" -> "待领取包裹"
@@ -370,11 +368,11 @@ private fun roleGuide(role: String) = tx(
     when(role) {
         "ADMIN" -> "Review account approvals, maintain residential units and monitor visitor, parcel and collection activity. Sensitive changes are processed through role-checked Supabase functions."
         "GUARD" -> "Validate one-time visitor QR passes, register walk-in visitors, receive parcels and verify collection OTPs. Each protected action is checked by the backend."
-        else -> "Create visitor passes before guests arrive, review parcel notifications and manage household invitations when you are the Primary Resident. Your data is restricted to your active unit memberships."
+        else -> "Create visitor passes before guests arrive, view your household members and manage your own parcel sharing. Your data is restricted to your active Unit membership and explicit parcel shares."
     },
     when(role) {
         "ADMIN" -> "审核账号申请、维护住宅单位，并查看访客、包裹及领取活动。敏感操作由经过角色权限检查的 Supabase 函数处理。"
         "GUARD" -> "验证一次性访客二维码、登记临时访客、接收包裹并验证领取 OTP。每项受保护操作都会由后端检查权限。"
-        else -> "访客到来前先建立通行证，查看包裹通知，并在你是主要住户时管理家庭邀请。你只能访问自己有效住宅单位的资料。"
+        else -> "访客到来前先建立通行证，查看同一住宅单位的住户，并管理自己的包裹分享。你只能访问自己有效的住宅单位资料及明确分享给你的包裹。"
     }
 )
