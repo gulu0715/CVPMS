@@ -255,7 +255,7 @@ private fun quickLinks(role: String): List<DashboardQuickLink> = when (role) {
         DashboardQuickLink("qrvalidate", "Scan Visitor QR", "Validate a one-time visitor pass", Icons.Outlined.QrCode2),
         DashboardQuickLink("action_register_walk_in", "Register walk-in visitor", "Open visitor entry form", Icons.Outlined.PersonAdd),
         DashboardQuickLink("action_receive_parcel", "Receive parcel", "Register a delivery for a Resident", Icons.Outlined.Inventory2),
-        DashboardQuickLink("collections", "Verify collection", "Verify a resident's OTP", Icons.Outlined.Verified),
+        DashboardQuickLink("action_verify_collection", "Verify collection", "Verify a resident's OTP", Icons.Outlined.Verified),
         DashboardQuickLink("visitors", "Visitor check-out", "Manage visitors currently on site", Icons.Outlined.Badge),
     )
     else -> listOf(
