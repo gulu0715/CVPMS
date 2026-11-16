@@ -27,7 +27,7 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
     val displayName=user.get("display_name")?.asString?: "CVPMS User"
     val items=nativeNavigationFor(role)
     // Every role starts at Dashboard. Pending work is surfaced there rather than forcing navigation.
-    var selected by remember(role){mutableStateOf("dashboard")}}
+    var selected by remember(role){mutableStateOf("dashboard")}
     var showMore by remember{mutableStateOf(false)}
     val pinned=when(role){"ADMIN"->listOf("dashboard","accounts","units");"GUARD"->listOf("dashboard","qrvalidate","parcels");else->listOf("dashboard","preapprovals","parcels")}
     val pinnedItems=pinned.mapNotNull{r->items.firstOrNull{it.route==r}}
