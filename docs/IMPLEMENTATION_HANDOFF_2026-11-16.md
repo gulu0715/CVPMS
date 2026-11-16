@@ -17,7 +17,8 @@ Do not merge this Draft PR or apply the database migration until the release che
 - Resident registration UI accepts a Unit Access Key rather than asking the Resident to select a Unit.
 - The Edge Function supports key verification, exact Unit resolution, registration and key-based Unit change.
 - SQL source adds Unit-bound key storage, disables legacy global keys, and adds atomic Primary/Member assignment.
-- Admin Unit creation form asks for a Unit Access Key and its client API calls the four-argument RPC.
+- Admin Unit creation form asks for a 12+ character Unit Access Key, calls the four-argument RPC, and shows the entered key once after creation.
+- The former global-key validator and invitation-token create/accept RPCs are revoked by the migration.
 - The household page now presents separate account membership rather than inviting accounts through one-time invitation tokens.
 - Admin Residents and Units navigation is grouped through the Resident & Unit Management workspace.
 
@@ -26,9 +27,10 @@ Do not merge this Draft PR or apply the database migration until the release che
 - SQL source adds Guard recipient lookup, Guard collector lookup, owner-only parcel intake, share, revoke and OTP verification RPCs.
 - Old unit-wide parcel intake and OTP RPC execution is revoked by the migration.
 - Parcel intake UI lets Guard select a Unit and an individual Resident.
-- Resident parcel cards show owner/shared status and support per-parcel sharing and revocation.
+- Resident parcel cards show owner/shared status, split into **My Parcels** and **Shared With Me**, and support per-parcel sharing and revocation.
 - Guard's Parcel Collection Management workspace lists parcels awaiting handover and asks which authorized Resident is physically collecting.
 - Successful collection records the Resident as `collected_by` and the signed-in Guard as `verified_by`; other outstanding OTPs are invalidated.
+- Parcel and collection RLS requires an active Resident membership in the parcel's Unit; moving Unit revokes old household shares and promotes the longest-standing remaining active Resident to Primary when needed.
 - Notifications are addressed to the parcel Owner on intake, to the selected delegate on share, and to the delegate when a share is revoked.
 
 ### Dashboard and navigation
@@ -70,7 +72,7 @@ Do not merge this Draft PR or apply the database migration until the release che
 - [ ] First active account is Primary; subsequent accounts are Members.
 - [ ] Every person signs in with their own Auth account.
 - [ ] Admin cannot create a Unit without a unique Unit Access Key.
-- [ ] Changing Unit requires a valid key and revokes old-household parcel shares.
+- [ ] Changing Unit requires a valid key and server-confirmed Unit preview, revokes old-household parcel shares and delegate OTPs, and promotes a remaining Primary when needed.
 
 ### Parcel privacy
 - [ ] Guard must select the exact Unit and an active Resident owner.
