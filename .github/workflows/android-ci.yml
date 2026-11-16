@@ -22,6 +22,11 @@ on:
 permissions:
   contents: read
 
+# A new commit on the same PR supersedes the previous build.
+concurrency:
+  group: cvpms-android-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
