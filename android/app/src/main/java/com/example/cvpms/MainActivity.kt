@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import com.example.cvpms.core.auth.SecureSessionStore
+import com.example.cvpms.core.auth.ResidentRegistrationValidator
 import com.example.cvpms.core.network.CvpmsApiClient
 import com.example.cvpms.core.network.jsonObject
 import com.example.cvpms.ui.CvpmsTheme
@@ -1843,25 +1844,42 @@ private fun VerifyCollectionDialog(
 private fun ChangePasswordDialog(busy: Boolean, onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) {
     var old by remember { mutableStateOf("") }
     var new by remember { mutableStateOf("") }
+    val newPasswordStrong = ResidentRegistrationValidator.isPasswordStrong(new)
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
         containerColor = CvpmsTokens.Surface,
         titleContentColor = CvpmsTokens.Navy,
         textContentColor = CvpmsTokens.SecondaryText,
-        title = { Text("Change password", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
+        title = { Text(tx("Change password","更改密码"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(old, { old = it }, label = { Text(tx("Current password","当前密码")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(13.dp))
-                OutlinedTextField(new, { new = it }, label = { Text(tx("New password (8+ characters)","新密码（至少 8 个字符）")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(13.dp))
+                OutlinedTextField(
+                    value = new,
+                    onValueChange = { new = it },
+                    label = { Text(tx("New password","新密码") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    shape = RoundedCornerShape(13.dp),
+                    isError = new.isNotEmpty() && !newPasswordStrong,
+                    supportingText = {
+                        Text(
+                            tx("At least 8 characters, including uppercase, lowercase, number and symbol.",
+                                "至少 8 个字符，并包含大写字母、小写字母、数字和符号。"),
+                            color = if (new.isBlank() || newPasswordStrong) CvpmsTokens.SecondaryText else CvpmsTokens.Error,
+                        )
+                    },
+                )
             }
         },
         confirmButton = {
-            Button(enabled = !busy && old.isNotBlank() && new.length >= 8, onClick = { onConfirm(old, new) }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) {
+            Button(enabled = !busy && old.isNotBlank() && newPasswordStrong, onClick = { onConfirm(old, new) }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text(tx("Update password","更新密码"))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel","取消")) } }
     )
 }
 
