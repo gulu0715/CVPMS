@@ -367,6 +367,16 @@ begin
    where authorized_user_id=p_user_id
      and revoked_at is null and used_at is null;
 
+  -- If this Resident owned parcels, revoke every delegate credential attached
+  -- to those old-household parcels as well.
+  update public.parcel_collection_credentials c
+     set revoked_at=now()
+    from public.parcels p
+   where p.id=c.parcel_id
+     and p.recipient_user_id=p_user_id
+     and c.authorized_user_id<>p_user_id
+     and c.revoked_at is null and c.used_at is null;
+
   -- Record each previous Unit so its next-longest-standing active Resident can
   -- become Primary if the departing Resident was the last Primary.
   for v_old_unit in
