@@ -730,3 +730,260 @@ grant execute on function public.resident_get_household_overview() to authentica
 -- Legacy member-management invitations remain stored for history but cannot be
 -- created, accepted, or revoked through resident-facing RPC endpoints.
 revoke all on function public.resident_revoke_household_invitation(uuid) from public, anon, authenticated;
+
+
+-- Preserve a Resident's own parcel and collection history after a Unit change.
+-- An Owner is identified by recipient_user_id; a Delegate still needs an active
+-- same-Unit membership and a currently active share.
+drop policy if exists parcels_read_owner_or_active_share_or_staff on public.parcels;
+create policy parcels_read_owner_or_active_share_or_staff
+on public.parcels
+for select
+to authenticated
+using (
+  (select app_private.is_admin())
+  or (select app_private.is_guard())
+  or (
+    (select app_private.is_active_resident())
+    and recipient_user_id = (select auth.uid())
+    and exists (
+      select 1 from public.profiles profile
+      where profile.id = (select auth.uid())
+        and profile.account_status = 'active'
+    )
+  )
+  or (
+    (select app_private.is_active_resident())
+    and exists (
+      select 1
+      from public.profiles profile
+      join public.unit_memberships m
+        on m.user_id = profile.id
+       and m.unit_id = parcels.unit_id
+       and m.is_active
+      join public.parcel_shares s
+        on s.shared_with_user_id = profile.id
+       and s.parcel_id = parcels.id
+       and s.status = 'active'
+      where profile.id = (select auth.uid())
+        and profile.account_status = 'active'
+    )
+  )
+);
+
+drop policy if exists collections_read_owner_or_active_share_or_staff on public.parcel_collections;
+create policy collections_read_owner_or_active_share_or_staff
+on public.parcel_collections
+for select
+to authenticated
+using (
+  (select app_private.is_admin())
+  or (select app_private.is_guard())
+  or exists (
+    select 1
+    from public.parcels p
+    join public.profiles profile on profile.id = (select auth.uid())
+    where p.id = parcel_collections.parcel_id
+      and (select app_private.is_active_resident())
+      and profile.account_status = 'active'
+      and (
+        p.recipient_user_id = (select auth.uid())
+        or exists (
+          select 1
+          from public.parcel_shares s
+          join public.unit_memberships m
+            on m.user_id = s.shared_with_user_id
+           and m.unit_id = p.unit_id
+           and m.is_active
+          where s.parcel_id = p.id
+            and s.shared_with_user_id = (select auth.uid())
+            and s.status = 'active'
+        )
+      )
+  )
+);
+
+create or replace function public.guard_list_parcel_collectors(p_parcel_id uuid)
+returns table(user_id uuid, full_name text, authorization_type text)
+language plpgsql
+security definer
+set search_path = ''
+stable
+as $function$
+begin
+  if not (select app_private.is_guard()) and not (select app_private.is_admin()) then
+    raise exception 'guard_required';
+  end if;
+
+  if not exists (
+    select 1 from public.parcels
+    where id = p_parcel_id and status <> 'collected'
+  ) then
+    raise exception 'parcel_not_awaiting_collection';
+  end if;
+
+  -- Owner remains entitled to their own parcel even after a Unit transfer.
+  return query
+  select p.id, p.full_name, 'owner'::text
+  from public.parcels parcel
+  join public.profiles p on p.id = parcel.recipient_user_id
+  where parcel.id = p_parcel_id
+    and parcel.recipient_user_id is not null
+    and p.app_role = 'resident'
+    and p.account_status = 'active';
+
+  -- Delegates must remain active members of the parcel's current Unit.
+  return query
+  select p.id, p.full_name, 'delegate'::text
+  from public.parcel_shares s
+  join public.parcels parcel on parcel.id = s.parcel_id
+  join public.profiles p on p.id = s.shared_with_user_id
+  join public.unit_memberships m
+    on m.user_id = p.id
+   and m.unit_id = parcel.unit_id
+   and m.is_active
+  where s.parcel_id = p_parcel_id
+    and s.status = 'active'
+    and p.app_role = 'resident'
+    and p.account_status = 'active';
+end;
+$function$;
+
+revoke all on function public.guard_list_parcel_collectors(uuid) from public, anon;
+grant execute on function public.guard_list_parcel_collectors(uuid) to authenticated;
+
+create or replace function public.guard_verify_parcel_collection_otp(
+  p_parcel_id uuid,
+  p_collector_user_id uuid,
+  p_otp text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_cred public.parcel_collection_credentials%rowtype;
+  v_parcel public.parcels%rowtype;
+  v_collection uuid;
+  v_is_owner boolean;
+begin
+  if not (select app_private.is_guard()) and not (select app_private.is_admin()) then
+    raise exception 'guard_required';
+  end if;
+
+  select * into v_parcel
+  from public.parcels
+  where id = p_parcel_id
+  for update;
+  if not found then raise exception 'parcel_not_found'; end if;
+  if v_parcel.status = 'collected' then raise exception 'parcel_already_collected'; end if;
+
+  select * into v_cred
+  from public.parcel_collection_credentials
+  where parcel_id = p_parcel_id
+    and authorized_user_id = p_collector_user_id
+  for update;
+  if not found then raise exception 'credential_not_found'; end if;
+  if v_cred.revoked_at is not null then raise exception 'credential_revoked'; end if;
+  if v_cred.used_at is not null then raise exception 'otp_already_used'; end if;
+  if v_cred.expires_at <= now() then raise exception 'otp_expired'; end if;
+  if v_cred.locked_until is not null and v_cred.locked_until > now() then
+    raise exception 'otp_temporarily_locked';
+  end if;
+
+  if not exists (
+    select 1 from public.profiles p
+    where p.id = p_collector_user_id
+      and p.app_role = 'resident'
+      and p.account_status = 'active'
+  ) then
+    raise exception 'collector_account_not_active';
+  end if;
+
+  v_is_owner := v_cred.credential_type = 'owner'
+    and v_parcel.recipient_user_id = p_collector_user_id;
+
+  if v_cred.credential_type = 'owner' and not v_is_owner then
+    raise exception 'parcel_owner_mismatch';
+  end if;
+
+  if v_cred.credential_type = 'delegate' then
+    if not exists (
+      select 1
+      from public.unit_memberships m
+      where m.user_id = p_collector_user_id
+        and m.unit_id = v_parcel.unit_id
+        and m.is_active
+    ) then
+      raise exception 'delegate_not_active_member_of_parcel_unit';
+    end if;
+
+    if not exists (
+      select 1 from public.parcel_shares s
+      where s.parcel_id = p_parcel_id
+        and s.shared_with_user_id = p_collector_user_id
+        and s.owner_user_id = v_parcel.recipient_user_id
+        and s.status = 'active'
+    ) then
+      raise exception 'delegate_share_inactive';
+    end if;
+  end if;
+
+  if extensions.crypt(p_otp, v_cred.otp_hash) <> v_cred.otp_hash then
+    update public.parcel_collection_credentials
+       set failed_attempts = least(failed_attempts + 1, 5),
+           locked_until = case
+             when failed_attempts + 1 >= 5 then now() + interval '15 minutes'
+             else null
+           end
+     where id = v_cred.id;
+    return null;
+  end if;
+
+  update public.parcel_collection_credentials
+     set used_at = now()
+   where id = v_cred.id;
+
+  update public.parcel_collection_credentials
+     set revoked_at = now()
+   where parcel_id = p_parcel_id
+     and id <> v_cred.id
+     and used_at is null
+     and revoked_at is null;
+
+  update public.parcels
+     set status = 'collected',
+         collected_at = now(),
+         collected_by = p_collector_user_id,
+         updated_at = now()
+   where id = p_parcel_id;
+
+  insert into public.parcel_collections(parcel_id, collected_by, verified_by)
+  values (p_parcel_id, p_collector_user_id, (select auth.uid()))
+  returning id into v_collection;
+
+  insert into public.audit_logs(actor_id, action, entity_type, entity_id, metadata)
+  values (
+    (select auth.uid()),
+    'parcel_collected_by_authorized_resident',
+    'parcel',
+    p_parcel_id::text,
+    jsonb_build_object('collector_user_id', p_collector_user_id, 'credential_type', v_cred.credential_type)
+  );
+
+  return v_collection;
+end;
+$function$;
+
+revoke all on function public.guard_verify_parcel_collection_otp(uuid, uuid, text) from public, anon;
+grant execute on function public.guard_verify_parcel_collection_otp(uuid, uuid, text) to authenticated;
+
+-- Retire every old Resident approval / Primary-member management endpoint.
+revoke all on function public.admin_approve_resident_to_unit(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.admin_approve_existing_household_member(uuid) from public, anon, authenticated;
+revoke all on function public.resident_revoke_household_member(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.resident_invite_household_member(uuid, text, integer) from public, anon, authenticated;
+revoke all on function public.resident_accept_household_invitation(text) from public, anon, authenticated;
+revoke all on function public.resident_revoke_household_invitation(uuid) from public, anon, authenticated;
+revoke all on function public.validate_resident_registration_key(uuid, text) from public, anon, authenticated;
