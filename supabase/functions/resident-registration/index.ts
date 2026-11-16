@@ -263,7 +263,7 @@ async function registerResident(req: Request, input: Record<string, unknown>) {
 
 async function changePassword(req: Request, input: Record<string, unknown>) {
   const authorization = req.headers.get("Authorization") ?? "";
-  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match) {
     return json(401, { success: false, code: "session_required", message: "Sign in before changing your password." });
   }
