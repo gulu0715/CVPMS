@@ -33,7 +33,7 @@ fun PremiumEmptyState(title:String,detail:String,onRetry:()->Unit) {
             Surface(color=CvpmsTokens.SoftBlue,shape=RoundedCornerShape(16.dp),modifier=Modifier.size(54.dp)){Icon(Icons.Outlined.Inbox,null,modifier=Modifier.padding(15.dp),tint=CvpmsTokens.Blue)}
             Text(title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy)
             Text(detail,style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.SecondaryText)
-            OutlinedButton(onClick=onRetry,shape=RoundedCornerShape(11.dp)){Icon(Icons.Outlined.Refresh,null);Spacer(Modifier.width(6.dp));Text(tx("Refresh data")))}
+            OutlinedButton(onClick=onRetry,shape=RoundedCornerShape(11.dp)){Icon(Icons.Outlined.Refresh,null);Spacer(Modifier.width(6.dp));Text(tx("Refresh data"))}
         }
     }
 }
