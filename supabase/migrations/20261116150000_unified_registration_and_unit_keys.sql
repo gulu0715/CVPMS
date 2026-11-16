@@ -421,6 +421,7 @@ as $function$
 declare
   v_id uuid;
   v_name text;
+  v_status public.parcel_status;
 begin
   if not (select app_private.is_guard()) and not (select app_private.is_admin()) then
     raise exception 'guard_required';
@@ -433,18 +434,25 @@ begin
     raise exception 'unit_not_found_or_inactive';
   end if;
 
-  select p.full_name into v_name
-  from public.profiles p
-  join public.unit_memberships m on m.user_id = p.id
-  where p.id = p_recipient_user_id
-    and p.app_role = 'resident'
-    and p.account_status = 'active'
-    and m.unit_id = p_unit_id
-    and m.is_active
-  limit 1;
+  if p_recipient_user_id is null then
+    -- Unassigned parcels stay staff-only; no household notification is created.
+    v_name := 'Unassigned';
+    v_status := 'received'::public.parcel_status;
+  else
+    select p.full_name into v_name
+    from public.profiles p
+    join public.unit_memberships m on m.user_id = p.id
+    where p.id = p_recipient_user_id
+      and p.app_role = 'resident'
+      and p.account_status = 'active'
+      and m.unit_id = p_unit_id
+      and m.is_active
+    limit 1;
 
-  if v_name is null then
-    raise exception 'recipient_not_active_member_of_unit';
+    if v_name is null then
+      raise exception 'recipient_not_active_member_of_unit';
+    end if;
+    v_status := 'notified'::public.parcel_status;
   end if;
 
   insert into public.parcels(
@@ -456,24 +464,31 @@ begin
     nullif(trim(p_courier_name), ''),
     nullif(trim(p_tracking_reference), ''),
     nullif(trim(p_description), ''),
-    'notified'
+    v_status
   )
   returning id into v_id;
 
-  insert into public.parcel_notifications(
-    parcel_id, recipient_user_id, notification_type, title, message
-  )
+  if p_recipient_user_id is not null then
+    insert into public.parcel_notifications(
+      parcel_id, recipient_user_id, notification_type, title, message
+    )
+    values (
+      v_id, p_recipient_user_id, 'parcel_received', 'Parcel received',
+      'A parcel addressed to you has arrived. Open CVPMS to view your personal collection code.'
+    );
+    update public.parcels set notified_at = now() where id = v_id;
+  end if;
+
+  insert into public.audit_logs(actor_id, action, entity_type, entity_id, metadata)
   values (
-    v_id, p_recipient_user_id, 'parcel_received', 'Parcel received',
-    'A parcel addressed to you has arrived. Open CVPMS to view your personal collection code.'
+    (select auth.uid()),
+    case when p_recipient_user_id is null then 'unassigned_parcel_registered' else 'parcel_registered_for_resident' end,
+    'parcel',
+    v_id::text,
+    jsonb_build_object('unit_id', p_unit_id, 'recipient_user_id', p_recipient_user_id)
   );
 
-  update public.parcels set notified_at = now() where id = v_id;
-
-  insert into public.audit_logs(actor_id, action, entity_type, entity_id)
-  values ((select auth.uid()), 'parcel_registered_for_resident', 'parcel', v_id::text);
-
-  -- The legacy return shape is retained for API compatibility. OTP plaintext is never returned here.
+  -- OTP plaintext is never returned to Guard, whether assigned or unassigned.
   return query select v_id, null::text, null::timestamptz;
 end;
 $function$;
@@ -573,7 +588,7 @@ declare
   v_unit_id uuid;
   v_owner uuid;
   v_otp text;
-  v_exp timestamptz := now() + interval '7 days';
+  v_exp timestamptz := now() + interval '15 minutes';
   v_rand bytea;
   v_num bigint;
 begin
@@ -598,6 +613,10 @@ begin
 
   if not found then
     raise exception 'parcel_not_available_for_collection';
+  end if;
+
+  if v_owner is null then
+    raise exception 'parcel_has_no_owner';
   end if;
 
   -- A parcel Owner keeps access to their own historical/uncollected parcel
@@ -995,3 +1014,78 @@ revoke all on function public.resident_invite_household_member(uuid, text, integ
 revoke all on function public.resident_accept_household_invitation(text) from public, anon, authenticated;
 revoke all on function public.resident_revoke_household_invitation(uuid) from public, anon, authenticated;
 revoke all on function public.validate_resident_registration_key(uuid, text) from public, anon, authenticated;
+
+
+-- Staff can assign a previously unassigned parcel to exactly one active Resident.
+-- The notification is created only after the server has validated Unit membership.
+create or replace function public.guard_assign_parcel_owner(
+  p_parcel_id uuid,
+  p_recipient_user_id uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_unit_id uuid;
+  v_owner_name text;
+begin
+  if not (select app_private.is_guard()) and not (select app_private.is_admin()) then
+    raise exception 'guard_required';
+  end if;
+
+  select p.unit_id into v_unit_id
+  from public.parcels p
+  where p.id = p_parcel_id
+    and p.recipient_user_id is null
+    and p.status in ('received','notified')
+  for update;
+  if not found then
+    raise exception 'unassigned_parcel_not_found_or_already_assigned';
+  end if;
+
+  select p.full_name into v_owner_name
+  from public.profiles p
+  join public.unit_memberships m
+    on m.user_id = p.id
+   and m.unit_id = v_unit_id
+   and m.is_active
+  where p.id = p_recipient_user_id
+    and p.app_role = 'resident'
+    and p.account_status = 'active'
+  limit 1;
+
+  if v_owner_name is null then
+    raise exception 'recipient_not_active_member_of_unit';
+  end if;
+
+  update public.parcels
+     set recipient_user_id = p_recipient_user_id,
+         recipient_name = v_owner_name,
+         status = 'notified',
+         notified_at = now(),
+         updated_at = now()
+   where id = p_parcel_id;
+
+  insert into public.parcel_notifications(
+    parcel_id, recipient_user_id, notification_type, title, message
+  )
+  values (
+    p_parcel_id, p_recipient_user_id, 'parcel_received', 'Parcel assigned to you',
+    'A parcel has been assigned to you. Open CVPMS to view your personal collection code.'
+  );
+
+  insert into public.audit_logs(actor_id, action, entity_type, entity_id, metadata)
+  values (
+    (select auth.uid()),
+    'unassigned_parcel_owner_assigned',
+    'parcel',
+    p_parcel_id::text,
+    jsonb_build_object('unit_id', v_unit_id, 'recipient_user_id', p_recipient_user_id)
+  );
+end;
+$function$;
+
+revoke all on function public.guard_assign_parcel_owner(uuid, uuid) from public, anon;
+grant execute on function public.guard_assign_parcel_owner(uuid, uuid) to authenticated;
