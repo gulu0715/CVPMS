@@ -1858,7 +1858,7 @@ private fun ChangePasswordDialog(busy: Boolean, onDismiss: () -> Unit, onConfirm
                 OutlinedTextField(
                     value = new,
                     onValueChange = { new = it },
-                    label = { Text(tx("New password","新密码") },
+                    label = { Text(tx("New password","新密码")) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
