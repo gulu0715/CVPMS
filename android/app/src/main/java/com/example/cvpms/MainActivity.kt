@@ -1702,7 +1702,7 @@ private fun OneTimeSecretDialog(title: String, description: String, value: Strin
         textContentColor = CvpmsTokens.SecondaryText,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("ONE-TIME SECURITY CREDENTIAL", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                Text("SECURE CREDENTIAL", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                 Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         },
@@ -1712,7 +1712,7 @@ private fun OneTimeSecretDialog(title: String, description: String, value: Strin
                 Surface(color = CvpmsTokens.SoftBlue, shape = RoundedCornerShape(16.dp)) {
                     Text(value, modifier = Modifier.fillMaxWidth().padding(18.dp), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
                 }
-                Text("For security, this value is shown once. Share it securely before closing this screen.", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                Text("For security, this value is shown only after creation. Share it securely before closing this screen.", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
             }
         },
         confirmButton = {
