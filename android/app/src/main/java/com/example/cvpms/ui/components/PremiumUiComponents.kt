@@ -108,11 +108,16 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
             if(route=="visitors"&&role=="GUARD"&&state=="CHECKED_IN") actions+="Check out" to "checkout"
             if(route=="preapprovals"&&role=="RESIDENT"&&state=="ACTIVE") actions+="Cancel pass" to "cancel_pass"
             if(route=="parcels"&&role=="GUARD"&&state=="AWAITING_COLLECTION") actions+="Verify OTP" to "verify_collection"
+            if(route=="collections"&&role=="GUARD"&&state=="AWAITING_COLLECTION") actions+="Verify OTP" to "verify_collection"
+            if(route=="parcels"&&role=="RESIDENT"&&item.get("is_owner")?.asBoolean==true&&state=="AWAITING_COLLECTION") {
+                actions+="Share with household member" to "share_parcel"
+                if(!item.get("share_id")?.asString.isNullOrBlank()) actions+="Revoke household access" to "revoke_parcel_share"
+            }
             if(actions.isNotEmpty()) {
                 HorizontalDivider(color=CvpmsTokens.Border.copy(alpha=0.75f))
                 Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
                     actions.forEach{(label,action)->
-                        TextButton(onClick={onAction(action)},colors=ButtonDefaults.textButtonColors(contentColor=if(action in setOf("reject","deactivate","unit_deactivate","cancel_pass")) CvpmsTokens.Error else CvpmsTokens.Blue),contentPadding=PaddingValues(horizontal=8.dp,vertical=2.dp)){Text(label,fontWeight=FontWeight.SemiBold)}
+                        TextButton(onClick={onAction(action)},colors=ButtonDefaults.textButtonColors(contentColor=if(action in setOf("reject","deactivate","unit_deactivate","cancel_pass","revoke_parcel_share")) CvpmsTokens.Error else CvpmsTokens.Blue),contentPadding=PaddingValues(horizontal=8.dp,vertical=2.dp)){Text(label,fontWeight=FontWeight.SemiBold)}
                     }
                 }
             }
