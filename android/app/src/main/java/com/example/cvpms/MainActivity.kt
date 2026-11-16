@@ -39,6 +39,7 @@ import com.example.cvpms.ui.theme.CvpmsTokens
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
+import com.google.gson.JsonNull
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import com.journeyapps.barcodescanner.ScanContract
@@ -300,7 +301,7 @@ private fun roleLabel(role: String) = when (role) {
 }
 
 @Composable
-internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, displayName: String, modifier: Modifier = Modifier, onNavigate: (String) -> Unit = {}) {
+internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, displayName: String, modifier: Modifier = Modifier, onNavigate: (String) -> Unit = {}, onLogout: () -> Unit = {}) {
     var response by remember(route) { mutableStateOf<JsonObject?>(null) }
     var loading by remember(route) { mutableStateOf(true) }
     var message by remember(route) { mutableStateOf("") }
@@ -588,7 +589,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                     else -> {
                         val data = response?.get("data")
                         val rows = data?.takeIf { it.isJsonArray }?.asJsonArray ?: JsonArray()
-                        if (route == "profile") ProfileContent(response, false, message, onEditProfile = { actionMode = "edit_profile"; actionItem = JsonObject() }, onChangePassword = { actionMode = "change_password"; actionItem = JsonObject() }, onChangeUnit = { actionMode = "change_unit"; actionItem = JsonObject() })
+                        if (route == "profile") ProfileContent(response, false, message, onEditProfile = { actionMode = "edit_profile"; actionItem = JsonObject() }, onChangePassword = { actionMode = "change_password"; actionItem = JsonObject() }, onChangeUnit = { actionMode = "change_unit"; actionItem = JsonObject() }, onLogout = onLogout)
                         else if (rows.size() == 0) PremiumEmptyState("No records yet", emptyDescription(route), onRetry = { reload() })
                         else {
                             OutlinedTextField(
@@ -1633,7 +1634,7 @@ private fun ParcelReceiveDialog(
                             text = { Column { Text(tx("Unassigned — staff only","暂未分配 — 仅工作人员可见")); Text(tx("No Resident notification until an Owner is assigned","分配 Owner 前不会通知住户"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText) } },
                             onClick = {
                                 selectedResidentId = ""
-                                selectedResidentLabel = tx("Unassigned (staff only)","暂未分配（仅工作人员可见）")
+                                selectedResidentLabel = "Unassigned (staff only) / 暂未分配（仅工作人员可见）"
                                 unassignedRecipient = true
                                 residentExpanded = false
                             },
