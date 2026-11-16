@@ -635,7 +635,8 @@ begin
   select p.unit_id, p.recipient_user_id
     into v_unit_id, v_owner
   from public.parcels p
-  where p.id = p_parcel_id and p.status <> 'collected'
+  where p.id = p_parcel_id
+    and p.status in ('received'::public.parcel_status, 'notified'::public.parcel_status)
   for update;
 
   if not found then
@@ -1926,7 +1927,8 @@ begin
   select p.unit_id, p.recipient_user_id
     into v_unit_id, v_owner
   from public.parcels p
-  where p.id = p_parcel_id and p.status <> 'collected'
+  where p.id = p_parcel_id
+    and p.status in ('received'::public.parcel_status, 'notified'::public.parcel_status)
   for update;
 
   if not found then
