@@ -322,6 +322,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     var availableCollectors by remember { mutableStateOf(JsonArray()) }
     var availableHouseholdMembers by remember { mutableStateOf(JsonArray()) }
     var availableParcelResidents by remember { mutableStateOf(JsonArray()) }
+    var availableParcelShares by remember { mutableStateOf(JsonArray()) }
     var showParcelDialog by remember { mutableStateOf(false) }
     var parcelUnits by remember { mutableStateOf(JsonArray()) }
     var showWalkInVisitorDialog by remember { mutableStateOf(false) }
@@ -404,6 +405,14 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                 availableParcelResidents = api.unitResidents(actionItem!!.get("unit_id")?.asString.orEmpty())
             } catch (e: Exception) {
                 availableParcelResidents = JsonArray()
+                message = friendlyError(e)
+            }
+        } else if (actionMode == "manage_parcel_shares" && actionItem != null) {
+            try {
+                val shareResponse = api.get("parcels/${actionItem!!.get("id").asString}/shares/")
+                availableParcelShares = shareResponse.getAsJsonArray("data") ?: JsonArray()
+            } catch (e: Exception) {
+                availableParcelShares = JsonArray()
                 message = friendlyError(e)
             }
         }
@@ -797,6 +806,22 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             "cancel_pass" -> ConfirmActionDialog("Cancel visitor pass?", "A cancelled QR pass can no longer be used.", { actionItem = null; actionMode = "" }) {
                 scope.launch { submit("visitor-pre-approvals/${actionItem!!.get("id").asString}/cancel/", JsonObject()); actionItem = null; actionMode = "" }
             }
+            "manage_parcel_shares" -> ManageParcelSharesDialog(
+                shares = availableParcelShares,
+                onDismiss = { actionItem = null; actionMode = "" },
+                onRevoke = { shareId ->
+                    scope.launch {
+                        submit("parcel-shares/$shareId/revoke/", JsonObject())
+                        val currentParcelId = actionItem?.get("id")?.asString.orEmpty()
+                        if (currentParcelId.isNotBlank()) {
+                            runCatching {
+                                val shareResponse = api.get("parcels/$currentParcelId/shares/")
+                                availableParcelShares = shareResponse.getAsJsonArray("data") ?: JsonArray()
+                            }
+                        }
+                    }
+                },
+            )
             "assign_parcel_owner" -> AssignParcelOwnerDialog(
                 residents = availableParcelResidents,
                 busy = busy,
