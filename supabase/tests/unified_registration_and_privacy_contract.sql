@@ -62,6 +62,17 @@ begin
     raise exception 'Android authenticated clients must not SELECT collection credentials';
   end if;
 
+  if has_table_privilege('authenticated','public.parcel_notifications','UPDATE') then
+    raise exception 'Authenticated clients must not have unrestricted notification UPDATE';
+  end if;
+  if not has_column_privilege('authenticated','public.parcel_notifications','read_at','UPDATE') then
+    raise exception 'Authenticated users must be able to mark their own notifications as read';
+  end if;
+  if has_table_privilege('authenticated','public.parcel_notifications','INSERT')
+     or has_table_privilege('authenticated','public.parcel_notifications','DELETE') then
+    raise exception 'Authenticated users must not create or delete notification rows';
+  end if;
+
   if has_function_privilege('anon','public.resolve_unit_access_key(text)','EXECUTE')
      or has_function_privilege('authenticated','public.resolve_unit_access_key(text)','EXECUTE') then
     raise exception 'Unit Access Key resolver must not be directly callable by anon/authenticated';
