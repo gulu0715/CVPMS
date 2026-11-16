@@ -2,7 +2,7 @@
 -- Run against an isolated local database after all migrations have been applied.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(32);
+select extensions.plan(33);
 
 select extensions.ok(to_regclass('public.parcels') is not null, 'parcels table exists');
 select extensions.ok(to_regclass('public.parcel_collections') is not null, 'parcel_collections table exists');
