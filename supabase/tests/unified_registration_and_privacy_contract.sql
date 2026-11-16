@@ -2,7 +2,7 @@
 -- Run against an isolated local database after all migrations have been applied.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(45);
+select extensions.plan(46);
 
 select extensions.ok(to_regclass('public.parcels') is not null, 'parcels table exists');
 select extensions.ok(to_regclass('public.parcel_collections') is not null, 'parcel_collections table exists');
@@ -231,6 +231,11 @@ select extensions.ok(
 select extensions.ok(
   not has_function_privilege('anon', 'public.admin_list_unit_access_key_status()', 'EXECUTE'),
   'anonymous role cannot invoke the Unit Access Key status RPC'
+);
+
+select extensions.ok(
+  position('p.id <> v_uid' in lower(pg_get_functiondef('public.resident_get_household_overview()'::regprocedure))) > 0,
+  'Household Members lists only other active Residents and does not repeat the current Resident'
 );
 
 select * from extensions.finish();
