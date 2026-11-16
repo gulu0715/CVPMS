@@ -29,7 +29,7 @@ as $function$
   where k.is_active
     and u.is_active
     and nullif(trim(p_unit_access_key), '') is not null
-    and extensions.crypt(trim(p_unit_access_key), k.key_hash) = k.key_hash
+    and extensions.crypt(lower(trim(p_unit_access_key)), k.key_hash) = k.key_hash
   limit 1;
 $function$;
 
@@ -690,3 +690,33 @@ $function$;
 
 revoke all on function public.resident_revoke_parcel_share(uuid) from public, anon;
 grant execute on function public.resident_revoke_parcel_share(uuid) to authenticated;
+
+create or replace function public.guard_list_parcel_collectors(p_parcel_id uuid)
+returns table(user_id uuid, full_name text, authorization_type text)
+language plpgsql
+security definer
+set search_path = ''
+stable
+as $function$
+begin
+  if not (select app_private.is_guard()) and not (select app_private.is_admin()) then
+    raise exception 'guard_required';
+  end if;
+  if not exists(select 1 from public.parcels where id=p_parcel_id and status <> 'collected') then
+    raise exception 'parcel_not_awaiting_collection';
+  end if;
+  return query
+  select p.id,p.full_name,'owner'::text
+  from public.parcels parcel
+  join public.profiles p on p.id=parcel.recipient_user_id
+  where parcel.id=p_parcel_id and parcel.recipient_user_id is not null
+  union all
+  select p.id,p.full_name,'delegate'::text
+  from public.parcel_shares s
+  join public.profiles p on p.id=s.shared_with_user_id
+  where s.parcel_id=p_parcel_id and s.status='active';
+end;
+$function$;
+
+revoke all on function public.guard_list_parcel_collectors(uuid) from public, anon;
+grant execute on function public.guard_list_parcel_collectors(uuid) to authenticated;
