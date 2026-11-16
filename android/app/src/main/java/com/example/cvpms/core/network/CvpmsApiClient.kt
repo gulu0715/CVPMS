@@ -289,17 +289,34 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         val rows = asArray(select("residential_units", mapOf("select" to "*", "order" to "block_name.asc,unit_number.asc")))
         val memberships = asArray(select("unit_memberships", mapOf("select" to "unit_id", "is_active" to "eq.true")))
         val currentRole = string(profileMe(), "role", "")
-        val keyStatuses = if (currentRole == "ADMIN") asArray(rpc("admin_list_unit_access_key_status")) else JsonArray()
+        // Older hosted schemas may not yet expose this Admin-only RPC. A missing
+        // RPC/schema-cache entry must not block the Units page or be treated as
+        // "no key": key actions remain disabled until the status is known.
+        val keyStatuses: JsonArray? = if (currentRole == "ADMIN") {
+            try {
+                asArray(rpc("admin_list_unit_access_key_status"))
+            } catch (_: Exception) {
+                null
+            }
+        } else {
+            JsonArray()
+        }
         val data = JsonArray()
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
             val item = normalizeUnit(row.asJsonObject)
             val id = string(item, "id")
             item.addProperty("member_count", memberships.count { it.isJsonObject && string(it.asJsonObject, "unit_id") == id })
-            val keyStatus = keyStatuses.firstOrNull {
-                it.isJsonObject && string(it.asJsonObject, "unit_id") == id
-            }?.asJsonObject?.get("has_active_access_key")?.asBoolean == true
-            item.addProperty("has_active_access_key", keyStatus)
+            if (keyStatuses == null) {
+                item.add("has_active_access_key", JsonNull.INSTANCE)
+                item.addProperty("key_status_unavailable", true)
+            } else {
+                val keyStatusRow = keyStatuses.firstOrNull {
+                    it.isJsonObject && string(it.asJsonObject, "unit_id") == id
+                }?.asJsonObject
+                item.addProperty("has_active_access_key", keyStatusRow?.get("has_active_access_key")?.takeUnless { it.isJsonNull }?.asBoolean ?: false)
+                item.addProperty("key_status_unavailable", false)
+            }
             data.add(item)
         }
         return success(data, "Residential units loaded.")
