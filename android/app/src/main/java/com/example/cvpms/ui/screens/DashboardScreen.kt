@@ -167,7 +167,7 @@ fun DashboardScreen(
             "ADMIN" -> listOf(
                 Triple("Pending approvals", "accounts", Icons.Outlined.Verified),
                 Triple("Visitors on site", "visitors", Icons.Outlined.Badge),
-                Triple("Parcels awaiting collection", "collections", Icons.Outlined.Inventory2),
+                Triple("Parcels awaiting collection", "parcels", Icons.Outlined.Inventory2),
             )
             "GUARD" -> listOf(
                 Triple("Visitors on site", "visitors", Icons.Outlined.Badge),
