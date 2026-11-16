@@ -319,7 +319,6 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     var secretDescription by remember { mutableStateOf("") }
     var actionItem by remember { mutableStateOf<JsonObject?>(null) }
     var actionMode by remember { mutableStateOf("") }
-    var availableUnits by remember { mutableStateOf(JsonArray()) }
     var availableCollectors by remember { mutableStateOf(JsonArray()) }
     var availableHouseholdMembers by remember { mutableStateOf(JsonArray()) }
     var showParcelDialog by remember { mutableStateOf(false) }
