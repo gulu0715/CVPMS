@@ -1,4 +1,11 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import {
+  isValidEmail,
+  isValidUnitAccessKey,
+  passwordProblems,
+  resolvePublishableKey,
+  trustedClientIp,
+} from "../_shared/registration_validation.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -21,34 +28,22 @@ function env(name: string): string {
 
 const supabaseUrl = env("SUPABASE_URL");
 const serviceRoleKey = env("SUPABASE_SERVICE_ROLE_KEY");
-const publishableKey =
-  Deno.env.get("SUPABASE_ANON_KEY") ??
-  (Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")
-    ? JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")!)["default"]
-    : undefined);
+const publishableKey = resolvePublishableKey(
+  Deno.env.get("SUPABASE_ANON_KEY"),
+  Deno.env.get("SUPABASE_PUBLISHABLE_KEYS"),
+  (name) => Deno.env.get(name),
+);
 if (!publishableKey) throw new Error("No Supabase anon / publishable key is configured.");
 
 const admin = createClient(supabaseUrl, serviceRoleKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
-function passwordProblems(password: string): string[] {
-  const problems: string[] = [];
-  if (password.length < 8) problems.push("Use at least 8 characters.");
-  if (!/[a-z]/.test(password)) problems.push("Add a lowercase letter.");
-  if (!/[A-Z]/.test(password)) problems.push("Add an uppercase letter.");
-  if (!/[0-9]/.test(password)) problems.push("Add a number.");
-  if (!/[^A-Za-z0-9]/.test(password)) problems.push("Add a symbol.");
-  return problems;
-}
-
 function clientIp(req: Request): string {
-  const forwarded = req.headers.get("x-forwarded-for")?.split(",").map((value) => value.trim()).filter(Boolean);
-  // In proxy chains, the right-most address is the one appended by the edge proxy.
-  return req.headers.get("cf-connecting-ip")?.trim()
-    || req.headers.get("x-real-ip")?.trim()
-    || forwarded?.at(-1)
-    || "unknown";
+  // Do not trust client-controlled X-Real-IP. The proxy-injected address is required.
+  const address = trustedClientIp(req.headers);
+  if (!address) throw new Error("Trusted client IP is unavailable; registration is temporarily unavailable.");
+  return address;
 }
 
 async function enforceKeyAttemptLimit(req: Request): Promise<boolean> {
@@ -73,7 +68,8 @@ async function enforceKeyAttemptLimit(req: Request): Promise<boolean> {
 
 async function resolveUnitKey(rawKey: string) {
   const key = rawKey.trim();
-  if (!key) return null;
+  // Avoid expensive bcrypt scans for values that cannot be valid generated Unit Keys.
+  if (!isValidUnitAccessKey(key)) return null;
   const { data, error } = await admin.rpc("resolve_unit_access_key", {
     p_unit_access_key: key,
   });
@@ -157,7 +153,7 @@ async function registerResident(req: Request, input: Record<string, unknown>) {
       message: "Password and Confirm Password do not match.",
     });
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  if (!isValidEmail(email)) {
     return json(400, { success: false, message: "Enter a valid email address." });
   }
 
@@ -202,15 +198,24 @@ async function registerResident(req: Request, input: Record<string, unknown>) {
 
   const userId = created.user.id;
   try {
-    const { error: profileError } = await admin
+    // Upsert handles both the normal Auth profile trigger and installations where
+    // the trigger did not create a row. The role is assigned by this trusted server
+    // path, never from user_metadata or a client-supplied role.
+    const { data: profile, error: profileError } = await admin
       .from("profiles")
-      .update({
+      .upsert({
+        id: userId,
         full_name: fullName,
         phone,
+        app_role: "resident",
         account_status: "active",
-      })
-      .eq("id", userId);
+      }, { onConflict: "id" })
+      .select("id,app_role,account_status")
+      .single();
     if (profileError) throw profileError;
+    if (profile.app_role !== "resident" || profile.account_status !== "active") {
+      throw new Error("Resident profile could not be activated safely.");
+    }
 
     const { error: membershipError } = await admin.rpc("resident_assign_unit_after_registration", {
       p_user_id: userId,
@@ -238,12 +243,19 @@ async function registerResident(req: Request, input: Record<string, unknown>) {
     // Auth and Postgres do not share one transaction. Roll back the Auth user if
     // profile, membership or session setup fails so no partial registration remains.
     const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
-    if (deleteError) console.error("Registration compensation could not delete the new Auth user:", deleteError);
     console.error("Resident registration failed after Auth user creation:", error);
+    if (deleteError) {
+      console.error("Registration compensation could not delete the new Auth user:", deleteError);
+      return json(500, {
+        success: false,
+        code: "registration_cleanup_incomplete",
+        message: "Registration could not be completed and account cleanup could not be confirmed. Contact support before retrying.",
+      });
+    }
     return json(500, {
       success: false,
       code: "registration_setup_failed",
-      message: "Registration could not be completed. No active account was created; please try again.",
+      message: "Registration could not be completed. The incomplete account was removed; please try again.",
     });
   }
 }
@@ -306,7 +318,15 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json(405, { success: false, message: "Method not allowed." });
 
   try {
-    const input = await req.json().catch(() => ({}));
+    const contentLength = Number(req.headers.get("content-length") ?? "0");
+    if (Number.isFinite(contentLength) && contentLength > 16_384) {
+      return json(413, { success: false, message: "Request body is too large." });
+    }
+    const parsed = await req.json().catch(() => null);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return json(400, { success: false, message: "A JSON object is required." });
+    }
+    const input = parsed as Record<string, unknown>;
     const action = String(input.action ?? "register");
     if (action === "resolve_unit") return await resolveOnly(req, input);
     if (action === "register") return await registerResident(req, input);
