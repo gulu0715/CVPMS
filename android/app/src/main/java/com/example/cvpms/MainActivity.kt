@@ -1420,9 +1420,13 @@ private fun ParcelReceiveDialog(
                                         residents = JsonArray()
                                         unitExpanded = false
                                         loadingResidents = true
+                                        val requestedUnitId = selectedUnitId
                                         scope.launch {
-                                            residents = try { loadResidents(selectedUnitId) } catch (_: Exception) { JsonArray() }
-                                            loadingResidents = false
+                                            val loadedResidents = try { loadResidents(requestedUnitId) } catch (_: Exception) { JsonArray() }
+                                            if (selectedUnitId == requestedUnitId) {
+                                                residents = loadedResidents
+                                                loadingResidents = false
+                                            }
                                         }
                                     },
                                 )
