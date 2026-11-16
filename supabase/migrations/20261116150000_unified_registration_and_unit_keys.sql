@@ -74,6 +74,7 @@ grant execute on function public.admin_create_unit_with_generated_key(text, text
 
 -- Old client-supplied-key function is retired; new clients cannot choose their own keys.
 revoke execute on function public.admin_create_unit(text, text, text) from public, anon, authenticated;
+revoke execute on function public.admin_create_unit(text, text, text, text) from public, anon, authenticated;
 
 create or replace function public.admin_rotate_unit_access_key(p_unit_id uuid)
 returns text
@@ -1263,7 +1264,7 @@ to authenticated
 using (recipient_user_id = (select auth.uid()));
 
 -- Authenticated users may only mark their own notification as read.
-revoke update on public.parcel_notifications from anon, authenticated;
+revoke update on public.parcel_notifications from public, anon, authenticated;
 grant update (read_at) on public.parcel_notifications to authenticated;
 
 
