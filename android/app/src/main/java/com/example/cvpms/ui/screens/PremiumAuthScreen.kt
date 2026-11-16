@@ -336,6 +336,7 @@ fun PremiumAuthScreen(
                                                 jsonObject(
                                                     "email" to email.trim(),
                                                     "password" to password,
+                                                    "confirm_password" to confirmPassword,
                                                     "full_name" to name.trim(),
                                                     "phone" to phone.trim(),
                                                     "unit_access_key" to registrationKey.trim(),
