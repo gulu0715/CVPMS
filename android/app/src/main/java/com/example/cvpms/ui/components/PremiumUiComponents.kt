@@ -113,7 +113,7 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
             if(route=="accounts"&&role=="ADMIN"&&state=="ACTIVE") actions+="Deactivate" to "deactivate"
             if(route=="accounts"&&role=="ADMIN"&&state=="PENDING_APPROVAL") actions+="Legacy account: review status" to "legacy_account_info"
             if(route=="accounts"&&role=="ADMIN"&&state=="SUSPENDED") actions+="Reactivate" to "activate"
-            if(route=="residents"&&role=="ADMIN"&&state=="ACTIVE"&&
+            if(route=="residents"&&role=="ADMIN"&&state in setOf("ACTIVE","SUSPENDED")&&
                 !item.get("unit_id")?.asString.isNullOrBlank()&&(item.get("active_unit_count")?.asInt ?: 0)==1
             ) actions+="Remove from Unit" to "remove_resident_from_unit"
             if(route=="units"&&role=="ADMIN"&&state=="ACTIVE") actions+="Deactivate unit" to "unit_deactivate"
