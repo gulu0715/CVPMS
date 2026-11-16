@@ -50,6 +50,7 @@ This handoff reports observed source and verification state. It does not claim d
 - Guard collector list and OTP verification are updated so the Owner can still collect their own parcel after a Unit transfer, while Delegates still require an active same-Unit share.
 - Uncollected parcels remain attached to their original Unit after the Owner changes Unit; Owner history and Owner collection access are preserved, while old household shares and unused credentials are revoked. A management reassignment workflow is still needed if a parcel must be physically transferred to a different Unit.
 - Successful collection keeps `collected_by` as the actual Resident and `verified_by` as the Guard/Admin session, then invalidates other unused credentials.
+- OTP generation is restricted to parcels whose status is `received` or `notified`; returned/completed parcels cannot generate a fresh collection code.
 
 ### Android UI / workflow
 - Unit create form no longer asks Admin to invent/type a key; the server generates it and the App displays it once.
@@ -60,6 +61,7 @@ This handoff reports observed source and verification state. It does not claim d
 - Guard parcel receiving explicitly tells the Guard that the Owner generates the OTP personally.
 - Guard Dashboard has direct Walk-in Visitor form, Receive Parcel form, visitor QR scanner launch and collection-verification selection/action.
 - Admin Dashboard no longer has Pending Resident Approval as a workflow.
+- Admin Residents records with one active Unit membership expose **Remove from Unit**. The server-side transaction ends that membership without deleting the Auth account, returns the Resident's pending parcels to the staff-only unassigned queue, revokes active shares and all related unused OTP credentials, rotates the Unit key (or revokes it for an inactive Unit), and writes an audit record. The new key is shown once to the Admin.
 - Default navigation starts at Dashboard. Bottom navigation uses up to three pinned routes plus More.
 - Fixed one Compose-localization call that was invoked from a non-Composable callback.
 
@@ -70,6 +72,7 @@ This handoff reports observed source and verification state. It does not claim d
 - CI also builds the Debug APK and creates a SHA-256 checksum artifact after tests succeed.
 - CI type-checks the resident-registration Edge Function using Deno.
 - Added a SQL contract test for RLS, recipient-only notifications, notification read-state permissions, safe Receiving/Sharing RPC return values and legacy endpoint revocation.
+- The SQL contract suite now contains 42 pgTAP assertions, including the Admin Remove-from-Unit RPC security contract, retirement of the legacy unit-wide OTP RPCs and the awaiting-only OTP-generation boundary.
 
 ## 3. Read-only inspection of active Supabase project
 
@@ -97,16 +100,18 @@ These live facts are used for compatibility review. They do not replace a stagin
 - No current database rows were created, changed, revoked, or cleaned up by this work.
 - No development Unit Key fixture script was run.
 - No real Resident accounts were created for the new registration model.
-- Latest PR #3 head `27c58a73ee4c675c99b0794a5c500593172c3ef2` passed CI Run #43834627764 (all 17 workflow steps completed successfully).
-- Debug APK artifact `CVPMS-debug-apk-209` (Artifact ID `14209819902`) was uploaded from that exact head, with a generated SHA-256 checksum.
+- Baseline commit `e99f3cf58eb8fad4a186d8f841ac56cce62d8495` passed CI Run #43839799462 (all 17 steps); it produced Artifact `CVPMS-debug-apk-220` (Artifact ID `14212483309`) with SHA-256 `7ef79634383dcf2079ec5c2cb9d88ab6073cf0c9d9cd1896aa8151a10694437c`.
+- That baseline Artifact is an intermediate candidate: the final follow-up commit further tightened OTP issuance and Unit-removal credential revocation. Do not label the baseline APK as the final version.
+- The workflow run triggered by the latest handoff/source revision is the final verification gate; its exact head, result, artifact and checksum are to be reported from the latest PR #3 Actions run.
 - CI success verifies source compilation, JVM tests, migration replay, SQL contract tests, database lint and Edge Function validation; it does not replace physical-device acceptance.
 - No physical Android device acceptance has been performed.
-- Forgot-password UX uses an in-person management-assisted recovery instruction; no email/SMS reset message or anonymous reset token is generated. A formal management identity-verification SOP still needs operational approval.
+- Forgot-password UX provides bilingual in-person management-assisted recovery instructions; no email/SMS reset message or anonymous reset token is generated. The actual management identity-verification/password-reset SOP and any Admin-issued temporary-password utility are not implemented and require operational/security approval.
 
 ## 5. Required release checks
 
 ### Schema and migration
 - [ ] Review all SQL against the current live schema and expected prior migration order.
+- [ ] Validate the latest Admin Remove-from-Unit and awaiting-only OTP refinements on the current final PR head.
 - [ ] Validate both source migrations on an isolated staging database matching the project.
 - [ ] Run Supabase security/performance advisors on the staging schema.
 - [ ] Verify RLS for Owner history after Unit transfer and Delegate access after share revoke.
@@ -125,8 +130,8 @@ These live facts are used for compatibility review. They do not replace a stagin
 - [ ] Test actual Owner and Delegate identity versus Guard verifier identity.
 
 ### Final delivery
-- [ ] CI succeeds on the latest PR #3 head.
-- [ ] Debug APK and SHA-256 checksum are uploaded as artifacts.
+- [ ] CI succeeds on the latest PR #3 head after the final source/documentation updates.
+- [ ] Debug APK and SHA-256 checksum from that exact head are uploaded as artifacts.
 - [ ] Test report and known limitations are included.
 - [ ] Authorized real test accounts exercise the integrated workflows.
 - [ ] Physical Android device acceptance succeeds.
