@@ -975,7 +975,7 @@ private fun DataRecordCard(item: JsonObject, route: String, role: String, onActi
         "accounts" -> item.get("display_name")?.asString ?: item.get("email")?.asString ?: "Account"
         "units" -> item.get("unit_code")?.asString ?: "Unit ${item.get("id")?.asString ?: ""}"
         "residents" -> item.get("display_name")?.asString ?: item.get("email")?.asString ?: "Resident"
-        "household" -> item.get("invitee_email")?.asString ?: "Invitation"
+        "household" -> item.get("display_name")?.asString ?: "Resident"
         "visitors" -> item.get("visitor_name")?.asString ?: "Visitor"
         "preapprovals" -> item.get("visitor_name")?.asString ?: "Visitor pass"
         "parcels" -> item.get("courier_company")?.asString ?: "Parcel"
@@ -987,7 +987,7 @@ private fun DataRecordCard(item: JsonObject, route: String, role: String, onActi
         "accounts" -> listOf("id", "email", "role", "status")
         "units" -> listOf("id", "block", "unit_number", "status", "member_count")
         "residents" -> listOf("id", "email", "phone", "status", "units")
-        "household" -> listOf("unit_code", "invitee_email", "status", "expires_at", "accepted_at")
+        "household" -> listOf("unit_code", "membership_role")
         "visitors" -> listOf("unit_code", "vehicle_plate", "purpose", "status", "checked_in_at", "checked_out_at")
         "preapprovals" -> listOf("unit_code", "visitor_phone", "purpose", "status", "expected_at", "expires_at")
         "parcels" -> listOf("unit_code", "tracking_number", "description", "status", "notification_status", "received_at")
