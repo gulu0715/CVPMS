@@ -838,3 +838,7 @@ grant execute on function public.guard_list_parcel_collectors(uuid) to authentic
 -- supported household association path after this migration.
 revoke execute on function public.resident_invite_household_member(uuid,text,integer) from public, anon, authenticated;
 revoke execute on function public.resident_accept_household_invitation(text) from public, anon, authenticated;
+
+-- Retire the former global-key validator. The Unit Access Key resolver is now
+-- the only supported registration-key validation entry point.
+revoke execute on function public.validate_resident_registration_key(uuid,text) from public, anon, authenticated;
