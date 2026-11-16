@@ -1,108 +1,134 @@
-# CVPMS Implementation Handoff — 2026-11-16
+# CVPMS Unified Implementation Handoff — 2026-11-16
 
-This document records the current implementation state for the confirmed household, parcel privacy and role-dashboard changes.
+**Product specification:** `docs/CONFIRMED_CHANGE_SPEC_2026-11-16.md`  
+**Implementation branch:** `feature/unified-full-system`  
+**Draft integration PR:** https://github.com/gulu0715/CVPMS/pull/3  
+**Delivery model:** one integrated full-system release candidate; no user-facing staged releases.
 
-## Development location
+This handoff reports observed source and verification state. It does not claim deployment or acceptance that has not happened.
+
+## 1. Repository and branch
 
 - Repository: `gulu0715/CVPMS`
-- Branch: `feature/confirmed-household-privacy-dashboard`
-- Draft PR: https://github.com/gulu0715/CVPMS/pull/2
-- Base branch: `feature/native-compose-premium-ui`
+- New branch created from the previous privacy/dashboard work so the complete change set is consolidated into one PR against `main`.
+- PR #3 is open and Draft. It is not merged.
+- Existing PR #1 and PR #2 remain Draft and were not merged.
+- Main branch was not modified.
+- CI workflow on this integration branch uses `contents: read` only and no automatic source-bundle push to `main`.
+- CI now uses a concurrency group to cancel superseded PR builds.
 
-Do not merge this Draft PR or apply the database migration until the release checks below are completed.
+## 2. Source changes made on this branch
 
-## Implemented in source
+### Registration and Unit Access Key
+- New registration validator shared by App code and JVM tests.
+- Required Resident fields: Full Name, Email, Phone, Password, Confirm Password and Unit Access Key.
+- Client checks email format, strong password, confirm-password equality, phone presence, and 16/32-character key length.
+- Updated `resident-registration` Edge Function supports:
+  - `resolve_unit`: server-side key validation and Unit preview.
+  - `register`: creates a separate Auth account, marks its profile active, assigns active equal Unit membership, then establishes the App session.
+  - `change_unit`: resolves the target key and performs a server-side membership transition.
+- Registration uses the trusted server Auth Admin API with email confirmation explicitly marked complete; no user-facing confirmation email is required. The service-role key remains server-side.
+- Failure after Auth user creation attempts compensating deletion so a partial registration is not reported as successful.
+- New migration creates server-generated 32-character hexadecimal Unit Access Keys from cryptographic randomness, stores salted hashes only, returns plaintext once at creation/rotation, and supports Admin rotate/revoke.
+- A per-IP fingerprint rate-limit table/function protects public Edge Function key attempts.
+- Unit key resolver RPC is service-role-only; anonymous/authenticated direct resolver access is revoked.
+- Old global registration-key validation and household invitation paths are retired from the supported flow.
+- Primary/Member membership hierarchy is removed from the active model; active membership is equal `member`.
+- Resident household overview is now a read-only list of equal active Residents. No invitation or member-management privilege is returned.
 
-### Unit Access Key and household membership
-- Resident registration UI accepts a Unit Access Key rather than asking the Resident to select a Unit.
-- The Edge Function supports key verification, exact Unit resolution, registration and key-based Unit change.
-- SQL source adds Unit-bound key storage, disables legacy global keys, and adds atomic Primary/Member assignment.
-- Admin Unit creation form asks for a 12+ character Unit Access Key, calls the four-argument RPC, and shows the entered key once after creation.
-- The former global-key validator and invitation-token create/accept RPCs are revoked by the migration.
-- The household page now presents separate account membership rather than inviting accounts through one-time invitation tokens.
-- Admin Residents and Units navigation is grouped through the Resident & Unit Management workspace.
+### Parcel privacy and collection
+- New migration adds per-parcel owner/share/credential model from the previous privacy foundation, plus Resident-owned OTP generation.
+- Guard Receiving creates the parcel and Owner notification but does not receive OTP plaintext.
+- Parcel Owner or an active Delegate signs into CVPMS and generates their own personal OTP.
+- Sharing creates the active share and notification only; the sharer never receives a Delegate's OTP.
+- Owner's parcel history remains visible after Unit transfer based on `recipient_user_id`.
+- Delegate access still requires active same-Unit membership and active share.
+- Unit transfer revokes old household shares and unused Owner/Delegate credentials.
+- Guard collector list and OTP verification are updated so the Owner can still collect their own parcel after a Unit transfer, while Delegates still require an active same-Unit share.
+- Successful collection keeps `collected_by` as the actual Resident and `verified_by` as the Guard/Admin session, then invalidates other unused credentials.
 
-### Parcel privacy and delegated collection
-- SQL source adds `parcels.recipient_user_id`, per-parcel `parcel_shares`, and per-user hashed one-time collection credentials.
-- SQL source adds Guard recipient lookup, Guard collector lookup, owner-only parcel intake, share, revoke and OTP verification RPCs.
-- Old unit-wide parcel intake and OTP RPC execution is revoked by the migration.
-- Parcel intake UI lets Guard select a Unit and an individual Resident.
-- Resident parcel cards show owner/shared status, split into **My Parcels** and **Shared With Me**, and support per-parcel sharing and revocation.
-- Guard's Parcel Collection Management workspace lists parcels awaiting handover and asks which authorized Resident is physically collecting.
-- Successful collection records the Resident as `collected_by` and the signed-in Guard as `verified_by`; other outstanding OTPs are invalidated.
-- Parcel and collection RLS requires an active Resident membership in the parcel's Unit; moving Unit revokes old household shares and promotes the longest-standing remaining active Resident to Primary when needed.
-- Notifications are addressed to the parcel Owner on intake, to the selected delegate on share, and to the delegate when a share is revoked.
+### Android UI / workflow
+- Unit create form no longer asks Admin to invent/type a key; the server generates it and the App displays it once.
+- Unit workspace exposes key status plus Rotate/Revoke/Generate actions.
+- Registration screen requires Phone and Confirm Password, and applies shared validation rules.
+- Resident My Parcels and Shared With Me tabs are retained.
+- Resident parcel cards expose personal OTP generation; Owners can share/revoke.
+- Guard parcel receiving explicitly tells the Guard that the Owner generates the OTP personally.
+- Guard Dashboard has direct Walk-in Visitor form, Receive Parcel form, visitor QR scanner launch and collection-verification selection/action.
+- Admin Dashboard no longer has Pending Resident Approval as a workflow.
+- Default navigation starts at Dashboard. Bottom navigation uses up to three pinned routes plus More.
+- Fixed one Compose-localization call that was invoked from a non-Composable callback.
 
-### Dashboard and navigation
-- Native navigation starts every role at Dashboard.
-- Bottom navigation is limited to three pinned destinations plus More.
-- Resident Notifications is available from More.
-- Dashboard has role-specific quick actions and an Action Required section.
-- Guard's Receive Parcel and Resident's Create Visitor Pass shortcuts open their forms directly.
-- Resident Unit details remain in Profile/Unit workspace, not on the Dashboard.
+### Tests and CI
+- Added `ResidentRegistrationValidator` pure validation helper.
+- Added JVM unit tests for email validation, password strength, Confirm Password, 16/32-character key length, and required Phone.
+- Updated the CI workflow to use read-only repository permission and cancel superseded builds.
+- CI also builds the Debug APK and creates a SHA-256 checksum artifact after tests succeed.
 
-## Not yet deployed or verified
+## 3. Read-only inspection of active Supabase project
 
-- The SQL migration is committed as source only; it has **not** been applied to the active Supabase project.
-- The updated `resident-registration` Edge Function is committed as source only; it has **not** been deployed to the active project.
-- The 24 deterministic development keys in `supabase/dev_unit_access_keys.sql` have **not** been inserted into the active database.
-- No real Resident test accounts have been created for the new model.
-- No physical-device acceptance test has been performed.
-- The latest Android CI runs were still in progress at the time this handoff was written; no successful build is claimed here.
-- No APK is considered ready for unified testing until CI produces an artifact from the final branch head.
+The connected project was inspected using read-only metadata tools only. No migration, SQL write, Edge Function deployment, user creation, key rotation, seed or cleanup was performed.
 
-## Release / cutover order
+Observed facts at inspection:
+- Project is active and healthy.
+- Existing applied migrations included the original CVPMS migrations through `20261114014030 cvpms_resident_registration_access_key`.
+- `profiles` default `account_status` is `pending`; the registration Edge Function explicitly updates the newly created profile to `active` before calling membership assignment.
+- Existing `unit_memberships.membership_role` enum values are `primary` and `member`; the new migration changes existing rows to `member` and removes the one-active-primary index.
+- Existing `registration_access_keys` in `app_private` did not yet have `unit_id`; the privacy foundation migration adds it.
+- Existing parcel table had no `recipient_user_id` yet; the privacy foundation migration adds it.
+- Existing DB had 24 residential units and zero unit memberships at inspection time. These are counts only; no records were changed.
+- PostgreSQL 17 and the `pgcrypto` extension in schema `extensions` are present.
 
-1. Review the migration against the active database schema and test it on a staging project.
-2. Deploy the updated `resident-registration` Edge Function together with the matching SQL migration.
-3. Run the development Unit Key fixture script only in the development database.
-4. Register separate Auth accounts with keys such as `A1a`, `A1b`, ... `C4b`.
-5. Verify Resident membership and privacy with actual authenticated accounts.
-6. Verify Guard parcel intake, owner-only notifications, share/revoke and delegated OTP.
-7. Verify Dashboard and role navigation on physical Android devices.
-8. Only then update the Draft PR status and prepare the APK for the user's unified test.
+These live facts are used for compatibility review. They do not replace a staging migration test.
 
-## Unified acceptance checklist
+## 4. Not deployed / not yet verified
 
-### Unit keys and independent accounts
-- [ ] A1a resolves only to Block A / Floor 1 / Unit 1.
-- [ ] A1b resolves only to Block A / Floor 1 / Unit 2.
-- [ ] Case variants of a key resolve consistently.
-- [ ] Invalid, revoked and inactive-Unit keys are rejected.
-- [ ] First active account is Primary; subsequent accounts are Members.
-- [ ] Every person signs in with their own Auth account.
-- [ ] Admin cannot create a Unit without a unique Unit Access Key.
-- [ ] Changing Unit requires a valid key and server-confirmed Unit preview, revokes old-household parcel shares and delegate OTPs, and promotes a remaining Primary when needed.
+- `20261116090000_household_parcel_privacy_foundation.sql` remains source-only.
+- `20261116150000_unified_registration_and_unit_keys.sql` remains source-only.
+- Updated `resident-registration` Edge Function remains source-only.
+- No production Supabase migration was applied.
+- No production Edge Function was deployed.
+- No current database rows were created, changed, revoked, or cleaned up by this work.
+- No development Unit Key fixture script was run.
+- No real Resident accounts were created for the new registration model.
+- CI runs were in progress during this handoff; a successful final-head build is not yet confirmed.
+- No APK is considered release-ready until generated from the final passing PR head.
+- No physical Android device acceptance has been performed.
+- Forgot-password recovery without email/SMS is not finalized.
 
-### Parcel privacy
-- [ ] Guard must select the exact Unit and an active Resident owner.
-- [ ] New parcel appears to the Owner only; other household members cannot see it.
-- [ ] Owner can share a parcel with one or more active members of the same Unit.
-- [ ] Only selected recipients can view a shared parcel.
-- [ ] Revoking a share immediately removes access and revokes unused delegate OTP.
-- [ ] A new parcel notification goes only to its Owner.
-- [ ] Share and revoke notifications go only to the affected delegate.
+## 5. Required release checks
 
-### OTP and collection audit
-- [ ] Owner and each delegate have independent OTP credentials.
-- [ ] Wrong OTP increments attempts and locks after five failures for 15 minutes.
-- [ ] Expired, used and revoked OTPs are rejected.
-- [ ] Guard selects the actual Resident collecting the parcel.
-- [ ] `parcel_collections.collected_by` and `verified_by` record different correct identities.
-- [ ] Successful collection invalidates all other unused credentials for that parcel.
+### Schema and migration
+- [ ] Review all SQL against the current live schema and expected prior migration order.
+- [ ] Validate both source migrations on an isolated staging database matching the project.
+- [ ] Run Supabase security/performance advisors on the staging schema.
+- [ ] Verify RLS for Owner history after Unit transfer and Delegate access after share revoke.
+- [ ] Verify old approval, Primary-member and invitation RPCs are no longer executable by Resident clients.
+- [ ] Verify the Unit Key rate limit, bcrypt validation, rotation and revocation.
 
-### Visitors
-- [ ] QR expiry and one-time validation remain enforced.
-- [ ] Existing visitor data visibility is unchanged by this parcel-privacy migration.
+### App and backend tests
+- [ ] Build all Android Kotlin sources.
+- [ ] Run the newly added JVM validation tests.
+- [ ] Add and run broader integration tests for registration compensation, Unit change, share/revoke and OTP verification.
+- [ ] Verify all role Dashboard quick actions open the required workflow.
+- [ ] Verify Camera permission/cancel/manual-token fallback.
+- [ ] Verify My Parcels and Shared With Me filtering and personal Notification Inbox.
+- [ ] Test invalid/expired/used/revoked/locked OTPs and duplicate collection.
+- [ ] Test actual Owner and Delegate identity versus Guard verifier identity.
 
-### Dashboard and navigation
-- [ ] Admin, Guard and Resident all start at Dashboard.
-- [ ] Three pinned navigation destinations plus More are visible.
-- [ ] Quick actions open the correct workflow.
-- [ ] Action Required reflects actionable pending work.
-- [ ] Resident Notifications inbox shows only that Resident's notifications.
-- [ ] Resident Unit information is not a prominent Dashboard metric.
+### Final delivery
+- [ ] CI succeeds on the latest PR #3 head.
+- [ ] Debug APK and SHA-256 checksum are uploaded as artifacts.
+- [ ] Test report and known limitations are included.
+- [ ] Authorized real test accounts exercise the integrated workflows.
+- [ ] Physical Android device acceptance succeeds.
+- [ ] User separately authorizes any production migration/deployment and any PR merge.
 
-## Important test-data warning
+## 6. Safety boundaries
 
-The short keys `A1a` through `C4b` are development fixtures only. Production Unit Access Keys must be long, random, unique per Unit, and delivered securely. Never use the development fixture script on production data.
+- Do not merge PR #3 automatically.
+- Do not apply SQL migrations to the hosted production Supabase database without separate explicit authorization.
+- Do not deploy Edge Functions without separate explicit authorization.
+- Do not clean up test or legacy records without a reviewed inventory and explicit authorization.
+- Do not expose service-role keys or OTP plaintext in the App, logs, notifications or Git history.
+- Do not present the Draft PR, an intermediate APK or a passing CI job as a completed physical-device release.
