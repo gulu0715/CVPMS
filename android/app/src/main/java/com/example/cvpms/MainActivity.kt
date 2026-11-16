@@ -321,6 +321,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     var actionMode by remember { mutableStateOf("") }
     var availableCollectors by remember { mutableStateOf(JsonArray()) }
     var availableHouseholdMembers by remember { mutableStateOf(JsonArray()) }
+    var availableParcelResidents by remember { mutableStateOf(JsonArray()) }
     var showParcelDialog by remember { mutableStateOf(false) }
     var parcelUnits by remember { mutableStateOf(JsonArray()) }
     var showWalkInVisitorDialog by remember { mutableStateOf(false) }
@@ -398,6 +399,13 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                 availableHouseholdMembers = JsonArray()
                 message = friendlyError(e)
             }
+        } else if (actionMode == "assign_parcel_owner" && actionItem != null) {
+            try {
+                availableParcelResidents = api.unitResidents(actionItem!!.get("unit_id")?.asString.orEmpty())
+            } catch (e: Exception) {
+                availableParcelResidents = JsonArray()
+                message = friendlyError(e)
+            }
         }
     }
 
@@ -405,12 +413,20 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
         "accounts" -> null
         "units" -> if (role == "ADMIN") ({ formTitle = "Create residential unit"; formEndpoint = "units/"; formSpec = listOf(FieldSpec("block", "Block / Building"), FieldSpec("floor_label", "Floor label"), FieldSpec("unit_number", "Unit number")); showForm = true }) else null
         "household" -> null
-        "visitors" -> if (role == "GUARD") ({ formTitle = "Register walk-in visitor"; formEndpoint = "visitors/"; formSpec = listOf(FieldSpec("unit_id", "Target unit ID"), FieldSpec("visitor_name", "Visitor name"), FieldSpec("visitor_phone", "Phone (optional)"), FieldSpec("vehicle_plate", "Vehicle plate (optional)"), FieldSpec("purpose", "Purpose")); showForm = true }) else null
+        "visitors" -> if (role == "GUARD") ({
+            scope.launch {
+                try {
+                    val unitResponse = api.get("units/")
+                    visitorUnits = unitResponse.getAsJsonArray("data") ?: JsonArray()
+                    showWalkInVisitorDialog = true
+                } catch (e: Exception) { message = friendlyError(e) }
+            }
+        }) else null
         "preapprovals" -> if (role == "RESIDENT") ({
             val expected = OffsetDateTime.now().plusMinutes(30).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
             val expiry = OffsetDateTime.now().plusHours(4).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
             formTitle = "Create visitor pass"; formEndpoint = "visitor-pre-approvals/";
-            formSpec = listOf(FieldSpec("unit_id", "Your unit ID"), FieldSpec("visitor_name", "Visitor name"), FieldSpec("visitor_phone", "Phone (optional)"), FieldSpec("vehicle_plate", "Vehicle plate (optional)"), FieldSpec("purpose", "Purpose"), FieldSpec("expected_at", "Expected time (ISO 8601)", expected), FieldSpec("expires_at", "Pass expiry (ISO 8601)", expiry)); showForm = true
+            formSpec = listOf(FieldSpec("visitor_name", "Visitor name"), FieldSpec("visitor_phone", "Phone (optional)"), FieldSpec("vehicle_plate", "Vehicle plate (optional)"), FieldSpec("purpose", "Purpose"), FieldSpec("expected_at", "Expected time (ISO 8601)", expected), FieldSpec("expires_at", "Pass expiry (ISO 8601)", expiry)); showForm = true
         }) else null
         "parcels" -> if (role == "GUARD") ({
             scope.launch {
@@ -786,6 +802,17 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             }
             "cancel_pass" -> ConfirmActionDialog("Cancel visitor pass?", "A cancelled QR pass can no longer be used.", { actionItem = null; actionMode = "" }) {
                 scope.launch { submit("visitor-pre-approvals/${actionItem!!.get("id").asString}/cancel/", JsonObject()); actionItem = null; actionMode = "" }
+            }
+            "assign_parcel_owner" -> AssignParcelOwnerDialog(
+                residents = availableParcelResidents,
+                busy = busy,
+                onDismiss = { actionItem = null; actionMode = "" },
+            ) { residentId ->
+                scope.launch {
+                    submit("parcels/${actionItem!!.get("id").asString}/assign-owner/", jsonObject("recipient_user_id" to residentId))
+                    actionItem = null
+                    actionMode = ""
+                }
             }
             "generate_parcel_otp" -> ConfirmActionDialog(
                 "Generate your personal collection code?",
