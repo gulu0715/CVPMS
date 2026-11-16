@@ -53,13 +53,12 @@ fun PremiumAuthScreen(
     var messageIsError by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
 
-    val passwordChecks = listOf(
-        password.length >= 8,
-        password.any { it.isLowerCase() },
-        password.any { it.isUpperCase() },
-        password.any { it.isDigit() },
-        password.any { !it.isLetterOrDigit() },
-    )
+    val hasMinLength = password.length >= 8
+    val hasLowercase = password.any { it.isLowerCase() }
+    val hasUppercase = password.any { it.isUpperCase() }
+    val hasNumber = password.any { it.isDigit() }
+    val hasSymbol = password.any { !it.isLetterOrDigit() }
+    val passwordChecks = listOf(hasMinLength, hasLowercase, hasUppercase, hasNumber, hasSymbol)
     val passwordScore = passwordChecks.count { it }
     val passwordStrong = ResidentRegistrationValidator.isPasswordStrong(password)
     val passwordsMatch = ResidentRegistrationValidator.passwordsMatch(password, confirmPassword)
