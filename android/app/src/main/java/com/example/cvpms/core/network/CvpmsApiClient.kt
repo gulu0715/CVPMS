@@ -476,8 +476,32 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     }
 
     private suspend fun collections(): JsonObject {
-        val rows = asArray(select("parcel_collections", mapOf("select" to "*,parcels(id,unit_id,recipient_name,residential_units(block_name,unit_number))", "order" to "verified_at.desc")))
+        val role = string(profileMe(), "role", "RESIDENT")
         val data = JsonArray()
+        if (role == "GUARD") {
+            val rows = asArray(select("parcels", mapOf(
+                "select" to "id,unit_id,recipient_user_id,recipient_name,status,received_at,residential_units(block_name,unit_number)",
+                "status" to "in.(received,notified)",
+                "order" to "received_at.asc",
+            )))
+            rows.forEach { row ->
+                if (!row.isJsonObject) return@forEach
+                val source = row.asJsonObject
+                val unit = source.getAsJsonObject("residential_units")
+                data.add(JsonObject().apply {
+                    add("id", source.get("id") ?: JsonNull.INSTANCE)
+                    add("parcel_id", source.get("id") ?: JsonNull.INSTANCE)
+                    add("recipient_user_id", source.get("recipient_user_id") ?: JsonNull.INSTANCE)
+                    addProperty("unit_code", unitCode(unit))
+                    addProperty("recipient_name", string(source, "recipient_name"))
+                    addProperty("collected_at", "")
+                    addProperty("received_at", string(source, "received_at"))
+                    addProperty("status", "AWAITING_COLLECTION")
+                })
+            }
+            return success(data, "Parcels awaiting secure handover loaded.")
+        }
+        val rows = asArray(select("parcel_collections", mapOf("select" to "*,parcels(id,unit_id,recipient_name,residential_units(block_name,unit_number))", "order" to "verified_at.desc")))
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
             val source = row.asJsonObject
@@ -510,6 +534,10 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             })
         }
         return success(data, "In-app notifications loaded.")
+    }
+
+    suspend fun parcelCollectors(parcelId: String): JsonArray {
+        return asArray(rpc("guard_list_parcel_collectors", rpcArgs("p_parcel_id" to parcelId)))
     }
 
     suspend fun unitResidents(unitId: String): JsonArray {
