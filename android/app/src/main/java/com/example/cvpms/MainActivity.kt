@@ -188,10 +188,10 @@ private fun AuthScreen(
                     }
                 ) {
                     if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                    else Text(if (registerMode) "Submit registration" else "Sign in")
+                    else Text(tx(if (registerMode) "Submit registration" else "Sign in"))
                 }
                 TextButton(onClick = { registerMode = !registerMode; message = "" }) {
-                    Text(if (registerMode) "Already registered? Sign in" else "New resident? Register here")
+                    Text(tx(if (registerMode) "Already registered? Sign in" else "New resident? Register here"))
                 }
             }
         }
@@ -244,7 +244,7 @@ private fun CvpmsShell(api: CvpmsApiClient, store: SecureSessionStore, user: Jso
             topBar = {
                 TopAppBar(
                     title = { Column { Text(tx(items.firstOrNull { it.route == selected }?.title ?: "Dashboard"), fontWeight = FontWeight.SemiBold); Text(tx("Community Visitor & Parcel Management"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
-                    navigationIcon = { IconButton(onClick = { drawerScope.launch { drawerState.open() } }) { Icon(Icons.Outlined.Menu, contentDescription = "Open menu") } },
+                    navigationIcon = { IconButton(onClick = { drawerScope.launch { drawerState.open() } }) { Icon(Icons.Outlined.Menu, contentDescription = tx("Open menu")) } },
                     actions = { Text(roleLabel(role), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(end = 16.dp)) },
                 )
             },
@@ -1054,7 +1054,7 @@ private fun StatusLabel(value: String) {
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
     Surface(color = bg, shape = RoundedCornerShape(6.dp)) {
-        Text(value.replace('_', ' '), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall)
+        Text(tx(value.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -1177,7 +1177,7 @@ private fun HouseholdContent(
                             Icon(Icons.Outlined.HomeWork, null, tint = CvpmsTokens.Blue, modifier = Modifier.padding(10.dp))
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(unit.get("unit_code")?.asString ?: "Residential unit", fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
+                            Text(unit.get("unit_code")?.asString ?: tx("Residential unit"), fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
                             Text(tx("Unit ID: ")) + (unit.get("id")?.asString ?: "—"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                         }
                         PremiumStatusBadge(unit.get("status")?.asString ?: "ACTIVE")
@@ -1200,7 +1200,7 @@ private fun HouseholdContent(
                             Icon(Icons.Outlined.Person, null, tint = CvpmsTokens.Teal, modifier = Modifier.padding(10.dp))
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(member.get("display_name")?.asString ?: "Member", fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
+                            Text(member.get("display_name")?.asString ?: tx("Member"), fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
                             Text(member.get("unit_code")?.asString ?: "", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                         }
                         Column(horizontalAlignment = Alignment.End) {
@@ -1224,7 +1224,7 @@ private fun HouseholdContent(
                 ) {
                     Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(invitation.get("invitee_email")?.asString ?: "Invitation", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
+                            Text(invitation.get("invitee_email")?.asString ?: tx("Invitation"), modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
                             PremiumStatusBadge(invitation.get("status")?.asString ?: "PENDING")
                         }
                         Text(tx("Unit: ")) + (invitation.get("unit_code")?.asString ?: "—"), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
@@ -1370,7 +1370,7 @@ private fun ProfileContent(
                     Text(displayName, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(email, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text(role.replace('_', ' '), color = Color.White.copy(alpha = 0.84f), style = MaterialTheme.typography.labelSmall)
+                        Text(tx(role.replace('_', ' ').uppercase()), color = Color.White.copy(alpha = 0.84f), style = MaterialTheme.typography.labelSmall)
                         if (status.isNotBlank()) PremiumStatusBadge(status)
                     }
                 }
@@ -1583,7 +1583,7 @@ private fun ParcelReceiveDialog(
                             if (element.isJsonObject) {
                                 val unit = element.asJsonObject
                                 DropdownMenuItem(
-                                    text = { Text(unit.get("unit_code")?.asString ?: "Unit") },
+                                    text = { Text(unit.get("unit_code")?.asString ?: tx("Unit")) },
                                     onClick = {
                                         selectedUnitId = unit.get("id")?.asString.orEmpty()
                                         selectedUnitLabel = unit.get("unit_code")?.asString.orEmpty()
@@ -1641,8 +1641,8 @@ private fun ParcelReceiveDialog(
                                 DropdownMenuItem(
                                     text = {
                                         Column {
-                                            Text(resident.get("full_name")?.asString ?: "Resident")
-                                            Text(resident.get("membership_role")?.asString?.uppercase() ?: "MEMBER", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                                            Text(resident.get("full_name")?.asString ?: tx("Resident"))
+                                            Text(tx(resident.get("membership_role")?.asString?.uppercase() ?: "MEMBER"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                                         }
                                     },
                                     onClick = {
@@ -1711,7 +1711,7 @@ private fun CvpmsFormDialog(title: String, fields: List<FieldSpec>, busy: Boolea
                     OutlinedTextField(
                         value = state.value,
                         onValueChange = { state.value = it },
-                        label = { Text(field.label) },
+                        label = { Text(tx(field.label)) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = !field.key.contains("purpose") && !field.key.contains("description") && !field.key.contains("notes"),
                         minLines = if (field.key.contains("purpose") || field.key.contains("description") || field.key.contains("notes")) 2 else 1,
@@ -2161,7 +2161,7 @@ private fun WalkInVisitorDialog(
                             if (element.isJsonObject) {
                                 val unit = element.asJsonObject
                                 DropdownMenuItem(
-                                    text = { Text(unit.get("unit_code")?.asString ?: "Residential unit") },
+                                    text = { Text(unit.get("unit_code")?.asString ?: tx("Residential unit")) },
                                     onClick = {
                                         selectedUnitId = unit.get("id")?.asString.orEmpty()
                                         selectedUnitLabel = unit.get("unit_code")?.asString.orEmpty()
@@ -2333,7 +2333,7 @@ private fun AssignParcelOwnerDialog(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(13.dp),
                     ) {
-                        Text(selectedName.ifBlank { "Select active Resident" }, modifier = Modifier.weight(1f))
+                        Text(selectedName.ifBlank { tx("Select active Resident") }, modifier = Modifier.weight(1f))
                         Text(tx("⌄"))
                     }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -2418,7 +2418,7 @@ private fun ManageParcelSharesDialog(
                                 horizontalArrangement = Arrangement.spacedBy(9.dp),
                             ) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(share.get("display_name")?.asString ?: "Resident", fontWeight = FontWeight.SemiBold)
+                                    Text(share.get("display_name")?.asString ?: tx("Resident"), fontWeight = FontWeight.SemiBold)
                                     Text(status, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                                 }
                                 if (status == "ACTIVE" && shareId.isNotBlank()) {
