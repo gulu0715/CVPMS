@@ -168,7 +168,7 @@ as $function$
     and u.is_active
     and nullif(trim(p_unit_access_key), '') is not null
     and length(trim(p_unit_access_key)) in (16, 32)
-    and trim(p_unit_access_key) ~ '^[A-Za-z0-9]+
+    and trim(p_unit_access_key) !~ '[^A-Za-z0-9]'
   limit 1;
 $function$;
 
