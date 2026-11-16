@@ -335,11 +335,15 @@ private fun localizedQuickDetail(value: String): String = tx(value, when(value) 
     "Review parcel records" -> "查看包裹记录"
     "Scan a visitor pass" -> "扫描访客通行证"
     "Register a walk-in" -> "登记临时访客"
+    "Validate a one-time visitor pass" -> "验证一次性访客通行证"
+    "Open visitor entry form" -> "打开访客登记表单"
+    "Register a delivery for a Resident" -> "登记住户包裹送达"
+    "Verify a resident's OTP" -> "验证住户领取 OTP"
     "Register a delivery" -> "登记包裹送达"
     "Verify collection OTP" -> "验证包裹领取 OTP"
     "Pre-approve a guest" -> "预先批准访客"
     "View shared unit access" -> "查看住宅共享权限"
-    "Manage invitations" -> "管理家庭邀请"
+    "Manage household members" -> "管理家庭住户"
     "Review parcel status" -> "查看包裹状态"
     else -> value
 })
@@ -367,12 +371,12 @@ private fun roleMessage(role: String) = tx(
 @Composable
 private fun roleGuide(role: String) = tx(
     when(role) {
-        "ADMIN" -> "Review account approvals, maintain residential units and monitor visitor, parcel and collection activity. Sensitive changes are processed through role-checked Supabase functions."
+        "ADMIN" -> "Manage resident accounts, Unit Access Keys and residential units, and monitor visitor and parcel operations. Sensitive changes are processed through role-checked backend functions."
         "GUARD" -> "Validate one-time visitor QR passes, register walk-in visitors, receive parcels and verify collection OTPs. Each protected action is checked by the backend."
         else -> "Create visitor passes before guests arrive, view your household members and manage your own parcel sharing. Your data is restricted to your active Unit membership and explicit parcel shares."
     },
     when(role) {
-        "ADMIN" -> "审核账号申请、维护住宅单位，并查看访客、包裹及领取活动。敏感操作由经过角色权限检查的 Supabase 函数处理。"
+        "ADMIN" -> "管理住户账号、Unit Access Key 和住宅单位，并查看访客与包裹活动。敏感操作由经过角色权限检查的后台服务处理。"
         "GUARD" -> "验证一次性访客二维码、登记临时访客、接收包裹并验证领取 OTP。每项受保护操作都会由后端检查权限。"
         else -> "访客到来前先建立通行证，查看同一住宅单位的住户，并管理自己的包裹分享。你只能访问自己有效的住宅单位资料及明确分享给你的包裹。"
     }
