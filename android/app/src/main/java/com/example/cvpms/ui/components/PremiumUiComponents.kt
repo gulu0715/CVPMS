@@ -66,7 +66,7 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
     }
     val keys=when(route) {
         "accounts"->listOf("email","role","status")
-        "units"->listOf("block","unit_number","member_count","status")
+        "units"->listOf("block","unit_number","member_count","status","has_active_access_key")
         "residents"->listOf("email","phone","status","units")
         "household"->listOf("unit_code","invitee_email","status","expires_at","accepted_at")
         "visitors"->listOf("unit_code","vehicle_plate","purpose","status","checked_in_at","checked_out_at")
@@ -110,14 +110,20 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
             }
             val state=item.get("status")?.takeUnless{it.isJsonNull}?.asString.orEmpty()
             val actions=mutableListOf<Pair<String,String>>()
-            if(route=="accounts"&&role=="ADMIN"&&state=="PENDING_APPROVAL"){actions+="Approve Resident" to "approve";actions+="Approve Guard" to "approve_guard";actions+="Approve Member" to "approve_member";actions+="Reject" to "reject"}
             if(route=="accounts"&&role=="ADMIN"&&state=="ACTIVE") actions+="Deactivate" to "deactivate"
+            if(route=="accounts"&&role=="ADMIN"&&state=="PENDING_APPROVAL") actions+="Legacy account: review status" to "legacy_account_info"
             if(route=="accounts"&&role=="ADMIN"&&state=="SUSPENDED") actions+="Reactivate" to "activate"
             if(route=="units"&&role=="ADMIN"&&state=="ACTIVE") actions+="Deactivate unit" to "unit_deactivate"
+            if(route=="units"&&role=="ADMIN"&&item.get("has_active_access_key")?.asBoolean==true) actions+="Rotate Unit Access Key" to "rotate_unit_key"
+            if(route=="units"&&role=="ADMIN"&&item.get("has_active_access_key")?.asBoolean==true) actions+="Revoke Unit Access Key" to "revoke_unit_key"
+            if(route=="units"&&role=="ADMIN"&&item.get("has_active_access_key")?.asBoolean!=true) actions+="Generate Unit Access Key" to "rotate_unit_key"
             if(route=="units"&&role=="ADMIN"&&state=="INACTIVE") actions+="Activate unit" to "unit_activate"
             if(route=="visitors"&&role=="GUARD"&&state=="CHECKED_IN") actions+="Check out" to "checkout"
             if(route=="preapprovals"&&role=="RESIDENT"&&state=="ACTIVE") actions+="Cancel pass" to "cancel_pass"
             if(route=="collections"&&role=="GUARD"&&state=="AWAITING_COLLECTION") actions+="Verify OTP" to "verify_collection"
+            if(route=="parcels"&&role=="RESIDENT"&&state=="AWAITING_COLLECTION") {
+                actions+="Generate my collection OTP" to "generate_parcel_otp"
+            }
             if(route=="parcels"&&role=="RESIDENT"&&item.get("is_owner")?.asBoolean==true&&state=="AWAITING_COLLECTION") {
                 actions+="Share with household member" to "share_parcel"
                 if(!item.get("share_id")?.asString.isNullOrBlank()) actions+="Revoke household access" to "revoke_parcel_share"
@@ -126,7 +132,7 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
                 HorizontalDivider(color=CvpmsTokens.Border.copy(alpha=0.75f))
                 Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
                     actions.forEach{(label,action)->
-                        TextButton(onClick={onAction(action)},colors=ButtonDefaults.textButtonColors(contentColor=if(action in setOf("reject","deactivate","unit_deactivate","cancel_pass","revoke_parcel_share")) CvpmsTokens.Error else CvpmsTokens.Blue),contentPadding=PaddingValues(horizontal=8.dp,vertical=2.dp)){Text(label,fontWeight=FontWeight.SemiBold)}
+                        TextButton(onClick={onAction(action)},colors=ButtonDefaults.textButtonColors(contentColor=if(action in setOf("reject","deactivate","unit_deactivate","revoke_unit_key","cancel_pass","revoke_parcel_share")) CvpmsTokens.Error else CvpmsTokens.Blue),contentPadding=PaddingValues(horizontal=8.dp,vertical=2.dp)){Text(label,fontWeight=FontWeight.SemiBold)}
                     }
                 }
             }
@@ -135,7 +141,7 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
 }
 
 private fun recordContext(route:String,role:String)=when(route) {
-    "accounts"->"Account access and approval";"residents"->"Resident membership";"units"->"Residential unit record"
+    "accounts"->"Account access and roles";"residents"->"Resident membership";"units"->"Residential unit record"
     "household"->"Shared household access";"visitors"->if(role=="GUARD")"Gate visitor record" else "Visitor history for your unit"
     "preapprovals"->"One-time visitor pass";"parcels"->"Parcel receiving record";"collections"->"Parcel handover history"
     "notifications"->"In-app parcel notification";else->"Community record"
