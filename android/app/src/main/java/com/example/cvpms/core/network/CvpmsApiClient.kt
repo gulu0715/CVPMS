@@ -204,7 +204,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         val profile = profileRows.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
             ?: throw IOException("Your CVPMS profile has not been created. Please contact the administrator.")
         val memberships = asArray(
-            select("unit_memberships", mapOf("select" to "membership_role,unit_id", "user_id" to "eq.$userId", "is_active" to "eq.true"))
+            select("unit_memberships", mapOf("select" to "unit_id", "user_id" to "eq.$userId", "is_active" to "eq.true"))
         )
         val role = string(profile, "app_role", "resident").uppercase()
         val status = profileStatus(string(profile, "account_status", "pending"))
@@ -213,14 +213,12 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             addProperty("email", string(authUser, "email"))
             addProperty("role", role)
             addProperty("status", status)
-            addProperty("can_manage_members", memberships.any { it.isJsonObject && string(it.asJsonObject, "membership_role") == "primary" })
-            addProperty("can_accept_household_invitation", role == "RESIDENT" && status in setOf("ACTIVE", "PENDING_APPROVAL"))
+            addProperty("can_manage_members", false)
+            addProperty("can_accept_household_invitation", false)
         }
         if (role == "RESIDENT") {
-            val primaryMembership = memberships.firstOrNull {
-                it.isJsonObject && string(it.asJsonObject, "membership_role") == "primary"
-            } ?: memberships.firstOrNull { it.isJsonObject }
-            val unitId = primaryMembership?.takeIf { it.isJsonObject }?.asJsonObject?.let { string(it, "unit_id") }.orEmpty()
+            val activeMembership = memberships.firstOrNull { it.isJsonObject }
+            val unitId = activeMembership?.asJsonObject?.let { string(it, "unit_id") }.orEmpty()
             if (unitId.isNotBlank()) {
                 val unit = firstObject(select("residential_units", mapOf(
                     "select" to "id,block_name,unit_number,floor_label",
@@ -233,7 +231,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             }
             val household = try { rpc("resident_get_household_overview") } catch (_: Exception) { JsonNull.INSTANCE }
             if (household.isJsonObject) {
-                data.addProperty("can_manage_members", household.asJsonObject.get("can_manage_members")?.asBoolean == true)
+                data.addProperty("can_manage_members", false)
                 data.addProperty("can_accept_household_invitation", household.asJsonObject.get("can_accept_household_invitation")?.asBoolean == true)
             }
         }
@@ -251,7 +249,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val visitors = asArray(select("visitor_records", mapOf("select" to "id", "status" to "eq.checked_in")))
                 val parcels = asArray(select("parcels", mapOf("select" to "id", "status" to "in.(received,notified)")))
                 data.addProperty("Accounts", accounts.size())
-                data.addProperty("Pending approvals", accounts.count { it.isJsonObject && string(it.asJsonObject, "account_status") == "pending" })
+                data.addProperty("Residents", accounts.count { it.isJsonObject && string(it.asJsonObject, "app_role") == "resident" && string(it.asJsonObject, "account_status") == "active" })
                 data.addProperty("Residential units", units.size())
                 data.addProperty("Visitors on site", visitors.size())
                 data.addProperty("Parcels awaiting collection", parcels.size())
@@ -329,7 +327,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     }.mapNotNull { membership ->
                         val m = membership.asJsonObject
                         val code = unitCodes[string(m, "unit_id")].orEmpty()
-                        if (code.isBlank()) null else "$code (${upper(string(m, "membership_role"))})"
+                        if (code.isBlank()) null else code
                     }
                     addProperty("units", linkedUnits.joinToString(", ").ifBlank { "Not assigned" })
                 }
@@ -350,8 +348,8 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 add("user_id", member.get("id") ?: JsonNull.INSTANCE)
                 add("unit_id", member.get("unit_id") ?: JsonNull.INSTANCE)
                 addProperty("display_name", string(member, "display_name", "Resident"))
-                addProperty("role", string(member, "role", "MEMBER"))
-                addProperty("membership_role", string(member, "role", "MEMBER").lowercase())
+                addProperty("role", "Resident")
+                addProperty("membership_role", "member")
                 addProperty("unit_code", string(member, "unit_code"))
             })
         }
@@ -359,7 +357,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             add("units", original.get("units") ?: JsonArray())
             add("members", members)
             add("invitations", JsonArray())
-            addProperty("can_manage_members", original.get("can_manage_members")?.asBoolean == true)
+            addProperty("can_manage_members", false)
             addProperty("can_accept_household_invitation", false)
         }
         return success(data, "Independent household accounts loaded.")
@@ -616,15 +614,29 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 success(message = "Signed out.")
             }
             clean == "units" -> {
-                val result = rpc("admin_create_unit", rpcArgs(
+                val result = rpc("admin_create_unit_with_generated_key", rpcArgs(
                     "p_block_name" to required(payload, "block"),
                     "p_unit_number" to required(payload, "unit_number"),
                     "p_floor_label" to required(payload, "floor_label"),
-                    "p_unit_access_key" to required(payload, "unit_access_key"),
                 ))
-                success(JsonObject().apply { add("id", result) }, "Residential unit created.")
+                val row = firstObject(result) ?: throw IOException("The Unit was not created.")
+                success(JsonObject().apply {
+                    add("id", row.get("unit_id") ?: JsonNull.INSTANCE)
+                    add("unit_access_key", row.get("unit_access_key") ?: JsonNull.INSTANCE)
+                }, "Residential unit created. Copy the generated Unit Access Key now; it will not be shown again.")
             }
-            clean == "household-invitations" -> throw IllegalArgumentException("Household invitations have been replaced by Unit Access Key registration.")
+            clean.matches(Regex("units/[^/]+/rotate-key")) -> {
+                val unitId = clean.split('/')[1]
+                val key = rpc("admin_rotate_unit_access_key", rpcArgs("p_unit_id" to unitId))
+                success(JsonObject().apply { addProperty("unit_access_key", key.asString) },
+                    "Unit Access Key rotated. Copy the new key now; the previous key is invalid.")
+            }
+            clean.matches(Regex("units/[^/]+/revoke-key")) -> {
+                val unitId = clean.split('/')[1]
+                rpc("admin_revoke_unit_access_key", rpcArgs("p_unit_id" to unitId))
+                success(message = "Unit Access Key revoked. Existing Unit memberships remain active.")
+            }
+            clean == "household-invitations" -> throw IllegalArgumentException("Household invitations are disabled. Residents join with the Unit Access Key during registration.")
             clean == "household-invitations-legacy-disabled" -> {
                 val invitationArgs = rpcArgs(
                     "p_unit_id" to required(payload, "unit_id"),
