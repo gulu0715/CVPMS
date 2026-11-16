@@ -306,6 +306,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     var message by remember(route) { mutableStateOf("") }
     var searchQuery by remember(route) { mutableStateOf("") }
     var statusFilter by remember(route) { mutableStateOf("All") }
+    var parcelTab by remember(route) { mutableStateOf("my") }
     var busy by remember { mutableStateOf(false) }
     var refreshKey by remember { mutableIntStateOf(0) }
     var showForm by remember { mutableStateOf(false) }
@@ -561,11 +562,30 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                                     )
                                 }
                             }
+                            if (route == "parcels" && role == "RESIDENT") {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(
+                                        selected = parcelTab == "my",
+                                        onClick = { parcelTab = "my" },
+                                        label = { Text(tx("My Parcels","我的包裹")) },
+                                        shape = RoundedCornerShape(50),
+                                    )
+                                    FilterChip(
+                                        selected = parcelTab == "shared",
+                                        onClick = { parcelTab = "shared" },
+                                        label = { Text(tx("Shared With Me","与我共享")) },
+                                        shape = RoundedCornerShape(50),
+                                    )
+                                }
+                            }
                             val filteredRows = rows.toList().filter { element ->
                                 if (!element.isJsonObject) false
                                 else {
                                     val item = element.asJsonObject
                                     val matchesQuery = searchQuery.isBlank() || item.toString().contains(searchQuery.trim(), ignoreCase = true)
+                                    val matchesParcelTab = route != "parcels" || role != "RESIDENT" ||
+                                        if (parcelTab == "my") item.get("is_owner")?.asBoolean == true
+                                        else item.get("is_shared_with_me")?.asBoolean == true
                                     val status = item.get("status")?.takeUnless { it.isJsonNull }?.asString.orEmpty().uppercase()
                                     val matchesStatus = when (statusFilter) {
                                         "Pending" -> status.contains("PENDING") || status.contains("AWAITING")
@@ -573,7 +593,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                                         "Completed" -> status in setOf("CHECKED_OUT", "COLLECTED", "USED")
                                         else -> true
                                     }
-                                    matchesQuery && matchesStatus
+                                    matchesQuery && matchesStatus && matchesParcelTab
                                 }
                             }
                             if (filteredRows.isEmpty()) {
