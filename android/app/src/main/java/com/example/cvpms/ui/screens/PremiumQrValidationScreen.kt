@@ -46,11 +46,11 @@ fun PremiumQrValidationScreen(api:CvpmsApiClient,message:String,onMessage:(Strin
             }
         }
         if(message.isNotBlank()) PremiumMessageStrip(message)
-        OutlinedTextField(token,{token=it},label={Text(tx("QR token / manual code")))},modifier=Modifier.fillMaxWidth(),minLines=2,shape=RoundedCornerShape(13.dp))
+        OutlinedTextField(token,{token=it},label={Text(tx("QR token / manual code"))},modifier=Modifier.fillMaxWidth(),minLines=2,shape=RoundedCornerShape(13.dp))
         OutlinedButton(modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp),onClick={
             val options=ScanOptions().apply{setDesiredBarcodeFormats(ScanOptions.QR_CODE);setPrompt("Scan CVPMS visitor pass");setBeepEnabled(false);setOrientationLocked(false)}
             launcher.launch(options)
-        }){Icon(Icons.Outlined.QrCodeScanner,null);Spacer(Modifier.width(8.dp));Text(tx("Scan QR with camera")))}
+        }){Icon(Icons.Outlined.QrCodeScanner,null);Spacer(Modifier.width(8.dp));Text(tx("Scan QR with camera"))}
         Text(tx("Camera unavailable? Enter the one-time pass token above. Entry is never approved without a successful server response."),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.SecondaryText)
         Button(enabled=token.isNotBlank()&&!busy,modifier=Modifier.fillMaxWidth().height(52.dp),shape=RoundedCornerShape(12.dp),colors=ButtonDefaults.buttonColors(containerColor=CvpmsTokens.Navy),onClick={
             scope.launch{
@@ -62,6 +62,6 @@ fun PremiumQrValidationScreen(api:CvpmsApiClient,message:String,onMessage:(Strin
                 }catch(e:Exception){onMessage(e.message?:"Unable to validate this pass. Check the connection and try again.")}
                 busy=false
             }
-        }){if(busy)CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp)else Text(tx("Validate and check in")))}
+        }){if(busy)CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp)else Text(tx("Validate and check in"))}
     }
 }
