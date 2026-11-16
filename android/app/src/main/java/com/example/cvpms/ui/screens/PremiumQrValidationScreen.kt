@@ -34,15 +34,15 @@ fun PremiumQrValidationScreen(api:CvpmsApiClient,message:String,onMessage:(Strin
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=2.dp,vertical=18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-            Text(tx("GATE OPERATIONS")),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.Teal,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
-            Text(tx("Validate visitor pass")),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy)
-            Text(tx("Scan the resident's one-time QR pass. The server checks its approval status, expiry and usage before recording entry.")),color=CvpmsTokens.SecondaryText,style=MaterialTheme.typography.bodySmall)
+            Text(tx("GATE OPERATIONS"),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.Teal,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
+            Text(tx("Validate visitor pass"),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy)
+            Text(tx("Scan the resident's one-time QR pass. The server checks its approval status, expiry and usage before recording entry."),color=CvpmsTokens.SecondaryText,style=MaterialTheme.typography.bodySmall)
         }
         Card(colors=CardDefaults.cardColors(containerColor=CvpmsTokens.Surface),shape=RoundedCornerShape(18.dp),border=androidx.compose.foundation.BorderStroke(1.dp,CvpmsTokens.Border),elevation=CardDefaults.cardElevation(0.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(9.dp)) {
                 Surface(color=CvpmsTokens.SoftBlue,shape=RoundedCornerShape(18.dp),modifier=Modifier.size(66.dp)){Icon(Icons.Outlined.QrCodeScanner,null,tint=CvpmsTokens.Blue,modifier=Modifier.padding(17.dp))}
-                Text(tx("Scan a one-time visitor pass")),fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy)
-                Text(tx("Only a successful server validation can approve entry. Expired or previously used passes are rejected.")),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.SecondaryText)
+                Text(tx("Scan a one-time visitor pass"),fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy)
+                Text(tx("Only a successful server validation can approve entry. Expired or previously used passes are rejected."),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.SecondaryText)
             }
         }
         if(message.isNotBlank()) PremiumMessageStrip(message)
@@ -51,7 +51,7 @@ fun PremiumQrValidationScreen(api:CvpmsApiClient,message:String,onMessage:(Strin
             val options=ScanOptions().apply{setDesiredBarcodeFormats(ScanOptions.QR_CODE);setPrompt("Scan CVPMS visitor pass");setBeepEnabled(false);setOrientationLocked(false)}
             launcher.launch(options)
         }){Icon(Icons.Outlined.QrCodeScanner,null);Spacer(Modifier.width(8.dp));Text(tx("Scan QR with camera")))}
-        Text(tx("Camera unavailable? Enter the one-time pass token above. Entry is never approved without a successful server response.")),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.SecondaryText)
+        Text(tx("Camera unavailable? Enter the one-time pass token above. Entry is never approved without a successful server response."),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.SecondaryText)
         Button(enabled=token.isNotBlank()&&!busy,modifier=Modifier.fillMaxWidth().height(52.dp),shape=RoundedCornerShape(12.dp),colors=ButtonDefaults.buttonColors(containerColor=CvpmsTokens.Navy),onClick={
             scope.launch{
                 busy=true
