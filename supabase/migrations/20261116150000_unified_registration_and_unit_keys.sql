@@ -1467,12 +1467,6 @@ $function$;
 revoke all on function public.resident_share_parcel(uuid, uuid) from public, anon;
 grant execute on function public.resident_share_parcel(uuid, uuid) to authenticated;
 
-    and extensions.crypt(lower(trim(p_unit_access_key)), k.key_hash) = k.key_hash
-  limit 1;
-$function$;
-
-revoke all on function public.resolve_unit_access_key(text) from public, anon, authenticated;
-grant execute on function public.resolve_unit_access_key(text) to service_role;
 
 -- Durable, privacy-preserving per-IP rate limiting for the public key-resolution endpoint.
 create table if not exists app_private.unit_access_key_rate_limits (
