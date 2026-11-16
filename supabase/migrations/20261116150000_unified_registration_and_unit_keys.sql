@@ -581,6 +581,15 @@ begin
     raise exception 'active_resident_required';
   end if;
 
+  if not exists (
+    select 1 from public.profiles p
+    where p.id = v_uid
+      and p.app_role = 'resident'
+      and p.account_status = 'active'
+  ) then
+    raise exception 'active_resident_account_required';
+  end if;
+
   select p.unit_id, p.recipient_user_id
     into v_unit_id, v_owner
   from public.parcels p
@@ -591,14 +600,13 @@ begin
     raise exception 'parcel_not_available_for_collection';
   end if;
 
-  if not exists (
+  -- A parcel Owner keeps access to their own historical/uncollected parcel
+  -- after moving Units. A Delegate must still belong to the parcel's Unit.
+  if v_uid <> v_owner and not exists (
     select 1 from public.unit_memberships m
-    join public.profiles p on p.id = m.user_id
     where m.user_id = v_uid
       and m.unit_id = v_unit_id
       and m.is_active
-      and p.app_role = 'resident'
-      and p.account_status = 'active'
   ) then
     raise exception 'active_unit_membership_required';
   end if;
