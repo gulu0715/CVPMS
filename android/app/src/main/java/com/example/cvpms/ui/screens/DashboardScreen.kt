@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PeopleAlt
+import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Verified
@@ -312,7 +313,11 @@ private fun localizedMetricLabel(key: String): String = tx(
 
 @Composable
 private fun localizedQuickTitle(value: String): String = tx(value, when(value) {
-    "Approvals" -> "账号审批"
+    "Approvals" -> "账号"
+    "Scan Visitor QR" -> "扫描访客二维码"
+    "Register walk-in visitor" -> "登记临时访客"
+    "Receive parcel" -> "接收包裹"
+    "Verify collection" -> "验证包裹领取"
     "Residential units" -> "住宅单位"
     "Visitor records" -> "访客记录"
     "Parcel receiving" -> "包裹接收"
