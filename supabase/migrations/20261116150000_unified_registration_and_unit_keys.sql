@@ -1286,7 +1286,9 @@ to authenticated
 using (recipient_user_id = (select auth.uid()));
 
 -- Authenticated users may only mark their own notification as read.
-revoke update on public.parcel_notifications from public, anon, authenticated;
+-- Supabase's default privileges can grant broader table DML to API roles,
+-- so remove INSERT/DELETE explicitly (including inherited PUBLIC grants).
+revoke insert, update, delete on public.parcel_notifications from public, anon, authenticated;
 grant update (read_at) on public.parcel_notifications to authenticated;
 
 
