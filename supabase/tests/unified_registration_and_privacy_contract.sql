@@ -2,7 +2,7 @@
 -- Run against an isolated local database after all migrations have been applied.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(41);
+select extensions.plan(42);
 
 select extensions.ok(to_regclass('public.parcels') is not null, 'parcels table exists');
 select extensions.ok(to_regclass('public.parcel_collections') is not null, 'parcel_collections table exists');
@@ -149,6 +149,12 @@ select extensions.ok(
   position('15 minutes' in pg_get_functiondef('public.resident_generate_parcel_collection_otp(uuid)'::regprocedure)) > 0
   and position('v_owner is null' in pg_get_functiondef('public.resident_generate_parcel_collection_otp(uuid)'::regprocedure)) > 0,
   'OTP expires after 15 minutes and unassigned parcels cannot generate a Resident OTP'
+);
+select extensions.ok(
+  position('p.status in' in pg_get_functiondef('public.resident_generate_parcel_collection_otp(uuid)'::regprocedure)) > 0
+  and position('received' in pg_get_functiondef('public.resident_generate_parcel_collection_otp(uuid)'::regprocedure)) > 0
+  and position('notified' in pg_get_functiondef('public.resident_generate_parcel_collection_otp(uuid)'::regprocedure)) > 0,
+  'OTP generation is limited to parcels awaiting collection, not returned or completed parcels'
 );
 
 select extensions.ok(
