@@ -875,14 +875,6 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                     actionMode = ""
                 }
             }
-            "legacy_account_info" -> ConfirmActionDialog(
-                "Legacy account requires review",
-                "This account predates automatic Unit Key registration. It was not approved by the new registration flow. Check its role and access status; do not treat this record as a new Resident registration request.",
-                { actionItem = null; actionMode = "" },
-            ) {
-                actionItem = null
-                actionMode = ""
-            }
             "share_parcel" -> ShareParcelDialog(
                 members = availableHouseholdMembers,
                 ownerUserId = actionItem?.get("recipient_user_id")?.asString.orEmpty(),
