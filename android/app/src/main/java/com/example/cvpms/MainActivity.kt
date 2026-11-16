@@ -2134,3 +2134,71 @@ private fun WalkInVisitorDialog(
         },
     )
 }
+
+
+@Composable
+private fun PendingCollectionPickerDialog(
+    parcels: JsonArray,
+    onDismiss: () -> Unit,
+    onSelect: (JsonObject) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = CvpmsTokens.Surface,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("PARCEL COLLECTION", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
+                Text("Select parcel to verify", style = MaterialTheme.typography.titleLarge, color = CvpmsTokens.Navy, fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(
+                Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                Text(
+                    "Choose the parcel presented at the guardhouse. The next screen verifies the OTP against the actual Owner or active Delegate.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CvpmsTokens.SecondaryText,
+                )
+                parcels.forEach { element ->
+                    if (element.isJsonObject) {
+                        val parcel = element.asJsonObject
+                        Card(
+                            onClick = { onSelect(parcel) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Surface),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, CvpmsTokens.Border),
+                            elevation = CardDefaults.cardElevation(0.dp),
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    parcel.get("recipient_name")?.asString ?: "Resident",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = CvpmsTokens.PrimaryText,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    parcel.get("unit_code")?.asString ?: "Residential Unit",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CvpmsTokens.SecondaryText,
+                                )
+                                Text(
+                                    "Received: " + (parcel.get("received_at")?.asString ?: "—"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = CvpmsTokens.SecondaryText,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
