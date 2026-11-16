@@ -56,7 +56,7 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
         "accounts"->item.get("display_name")?.asString?:item.get("email")?.asString?:"Account"
         "units"->item.get("unit_code")?.asString?:"Residential unit"
         "residents"->item.get("display_name")?.asString?:item.get("email")?.asString?:"Resident"
-        "household"->item.get("invitee_email")?.asString?:"Invitation"
+        "household"->item.get("display_name")?.asString?:"Resident"
         "visitors"->item.get("visitor_name")?.asString?:"Visitor"
         "preapprovals"->item.get("visitor_name")?.asString?:"Visitor pass"
         "parcels"->item.get("recipient_name")?.asString?:item.get("courier_company")?.asString?:"Parcel"
@@ -68,7 +68,7 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
         "accounts"->listOf("email","role","status")
         "units"->listOf("block","unit_number","member_count","status","has_active_access_key")
         "residents"->listOf("email","phone","status","units")
-        "household"->listOf("unit_code","invitee_email","status","expires_at","accepted_at")
+        "household"->listOf("unit_code","membership_role")
         "visitors"->listOf("unit_code","vehicle_plate","purpose","status","checked_in_at","checked_out_at")
         "preapprovals"->listOf("unit_code","visitor_phone","purpose","status","expected_at","expires_at")
         "parcels"->listOf("unit_code","courier_company","tracking_number","description","status","notification_status","received_at")
