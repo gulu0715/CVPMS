@@ -73,7 +73,6 @@ revoke all on function public.admin_create_unit_with_generated_key(text, text, t
 grant execute on function public.admin_create_unit_with_generated_key(text, text, text) to authenticated;
 
 -- Old client-supplied-key function is retired; new clients cannot choose their own keys.
-revoke execute on function public.admin_create_unit(text, text, text, text) from public, anon, authenticated;
 revoke execute on function public.admin_create_unit(text, text, text) from public, anon, authenticated;
 
 create or replace function public.admin_rotate_unit_access_key(p_unit_id uuid)
