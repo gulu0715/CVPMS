@@ -142,20 +142,20 @@ private fun AuthScreen(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("CVPMS", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        Text(tx("CVPMS")), fontSize = 32.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(6.dp))
-        Text("Community Visitor & Parcel Management", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tx("Community Visitor & Parcel Management")), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(28.dp))
         Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(if (registerMode) "Resident registration" else "Welcome back", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                Text(if (registerMode) "Create your account and join your Unit with its Access Key." else "Sign in to continue to your community workspace.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (registerMode) tx("Resident registration") else tx("Welcome back"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                Text(if (registerMode) tx("Create your account and join your Unit with its Access Key.") else tx("Sign in to continue to your community workspace."), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (registerMode) {
-                    OutlinedTextField(name, { name = it }, label = { Text("Full name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(phone, { phone = it }, label = { Text("Phone (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(name, { name = it }, label = { Text(tx("Full name"))) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(phone, { phone = it }, label = { Text(tx("Phone (optional)"))) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 }
-                OutlinedTextField(email, { email = it }, label = { Text("Email") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(password, { password = it }, label = { Text("Password") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                OutlinedTextField(email, { email = it }, label = { Text(tx("Email"))) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(password, { password = it }, label = { Text(tx("Password"))) }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                 if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 Button(
                     enabled = !busy,
@@ -196,7 +196,7 @@ private fun AuthScreen(
             }
         }
         Spacer(Modifier.height(16.dp))
-        Text("For residents, security guards and administrators", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tx("For residents, security guards and administrators")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -217,7 +217,7 @@ private fun CvpmsShell(api: CvpmsApiClient, store: SecureSessionStore, user: Jso
         drawerContent = {
             ModalDrawerSheet(modifier = Modifier.widthIn(max = 320.dp)) {
                 Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                    Text("CVPMS", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text(tx("CVPMS")), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     Text(displayName, style = MaterialTheme.typography.titleMedium)
                     Text(roleLabel(role), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
                 }
@@ -233,7 +233,7 @@ private fun CvpmsShell(api: CvpmsApiClient, store: SecureSessionStore, user: Jso
                 }
                 Spacer(Modifier.weight(1f))
                 NavigationDrawerItem(
-                    label = { Text("Sign out") }, selected = false, onClick = onLogout,
+                    label = { Text(tx("Sign out"))) }, selected = false, onClick = onLogout,
                     icon = { Icon(Icons.Outlined.Logout, contentDescription = null) },
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
@@ -243,7 +243,7 @@ private fun CvpmsShell(api: CvpmsApiClient, store: SecureSessionStore, user: Jso
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Column { Text(items.firstOrNull { it.route == selected }?.title ?: "Dashboard", fontWeight = FontWeight.SemiBold); Text("Community Visitor & Parcel Management", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+                    title = { Column { Text(items.firstOrNull { it.route == selected }?.title ?: "Dashboard", fontWeight = FontWeight.SemiBold); Text(tx("Community Visitor & Parcel Management")), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
                     navigationIcon = { IconButton(onClick = { drawerScope.launch { drawerState.open() } }) { Icon(Icons.Outlined.Menu, contentDescription = "Open menu") } },
                     actions = { Text(roleLabel(role), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(end = 16.dp)) },
                 )
@@ -543,27 +543,14 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             else -> {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(routeTitle(route), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
-                        Text(routeSubtitle(route, role), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
+                        Text(tx(routeTitle(route)), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
+                        Text(tx(routeSubtitle(route, role)), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
                     }
-                    if (role == "ADMIN" && route == "units") {
-                        OutlinedButton(onClick = { onNavigate("residents") }, shape = RoundedCornerShape(12.dp)) {
-                            Text(tx("Residents","住户"))
-                        }
-                    }
-                    if (role == "ADMIN" && route == "residents") {
-                        OutlinedButton(onClick = { onNavigate("units") }, shape = RoundedCornerShape(12.dp)) {
-                            Text(tx("Units","住宅单位"))
-                        }
-                    }
-                    if (role == "ADMIN" && route == "units") {
-                        OutlinedButton(onClick = { onNavigate("residents") }, shape = RoundedCornerShape(12.dp)) {
-                            Text(tx("Residents","住户"))
-                        }
-                    }
-                    if (role == "ADMIN" && route == "residents") {
-                        OutlinedButton(onClick = { onNavigate("units") }, shape = RoundedCornerShape(12.dp)) {
-                            Text(tx("Units","住宅单位"))
+                    if (role == "ADMIN" && route in setOf("units", "residents")) {
+                        val targetRoute = if (route == "units") "residents" else "units"
+                        val targetLabel = if (route == "units") tx("Residents", "住户") else tx("Units", "住宅单位")
+                        OutlinedButton(onClick = { onNavigate(targetRoute) }, shape = RoundedCornerShape(12.dp)) {
+                            Text(targetLabel)
                         }
                     }
                     if (route == "notifications") {
@@ -595,7 +582,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                                 singleLine = true,
                                 shape = RoundedCornerShape(13.dp),
                                 leadingIcon = { Icon(Icons.Outlined.Search, null, tint = CvpmsTokens.SecondaryText) },
-                                placeholder = { Text("Search " + routeTitle(route).lowercase()) },
+                                placeholder = { Text(tx("Search ")) + routeTitle(route).lowercase()) },
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = CvpmsTokens.Blue,
                                     unfocusedBorderColor = CvpmsTokens.Border,
@@ -612,7 +599,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                                     FilterChip(
                                         selected = statusFilter == option,
                                         onClick = { statusFilter = option },
-                                        label = { Text(option) },
+                                        label = { Text(tx(option)) },
                                         shape = RoundedCornerShape(50),
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = CvpmsTokens.Navy,
@@ -682,13 +669,13 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                     }
                 }
                 if (route == "accounts" && role == "ADMIN") {
-                    Text("Manage account roles and access status. New Resident accounts become active automatically after a valid Unit Access Key is accepted.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tx("Manage account roles and access status. New Resident accounts become active automatically after a valid Unit Access Key is accepted.")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (route == "parcels" && role == "GUARD") {
-                    Text("Parcel Receiving records the selected Owner and creates an in-app notification. The Owner generates their personal collection code inside CVPMS; Guard never receives the Owner's OTP.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tx("Parcel Receiving records the selected Owner and creates an in-app notification. The Owner generates their personal collection code inside CVPMS; Guard never receives the Owner's OTP.")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                         if (route == "notifications") {
-                    Text("These are in-app parcel notifications. Email, SMS and push delivery are not enabled in this version.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tx("These are in-app parcel notifications. Email, SMS and push delivery are not enabled in this version.")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -1191,14 +1178,14 @@ private fun HouseholdContent(
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(unit.get("unit_code")?.asString ?: "Residential unit", fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
-                            Text("Unit ID: " + (unit.get("id")?.asString ?: "—"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                            Text(tx("Unit ID: ")) + (unit.get("id")?.asString ?: "—"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                         }
                         PremiumStatusBadge(unit.get("status")?.asString ?: "ACTIVE")
                     }
                 }
             }
         }
-        item { Text("Household members", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy) }
+        item { Text(tx("Household members")), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy) }
         if (members.size() == 0) item { Text(tx("No active household members found.","没有找到有效的家庭成员。"), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText) }
         items(members.toList()) { element ->
             if (element.isJsonObject) {
@@ -1240,10 +1227,10 @@ private fun HouseholdContent(
                             Text(invitation.get("invitee_email")?.asString ?: "Invitation", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
                             PremiumStatusBadge(invitation.get("status")?.asString ?: "PENDING")
                         }
-                        Text("Unit: " + (invitation.get("unit_code")?.asString ?: "—"), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
-                        Text("Expires: " + (invitation.get("expires_at")?.asString ?: "—"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                        Text(tx("Unit: ")) + (invitation.get("unit_code")?.asString ?: "—"), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
+                        Text(tx("Expires: ")) + (invitation.get("expires_at")?.asString ?: "—"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                         if (canManageMembers && invitation.get("status")?.asString == "PENDING") {
-                            TextButton(onClick = { onRevokeInvitation(invitation) }, colors = ButtonDefaults.textButtonColors(contentColor = CvpmsTokens.Error)) { Text("Revoke invitation") }
+                            TextButton(onClick = { onRevokeInvitation(invitation) }, colors = ButtonDefaults.textButtonColors(contentColor = CvpmsTokens.Error)) { Text(tx("Revoke invitation"))) }
                         }
                     }
                 }
@@ -1370,7 +1357,7 @@ private fun ProfileContent(
     val status = field("status")
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 2.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("ACCOUNT SETTINGS", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(tx("ACCOUNT SETTINGS")), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Text(tx("My profile","我的个人资料"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
             Text(tx("Review your account details and security settings.","查看账号资料与安全设置。"), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
         }
@@ -1461,14 +1448,14 @@ private fun EditProfileDialog(
         textContentColor = CvpmsTokens.SecondaryText,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("ACCOUNT SETTINGS", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Text("Edit profile", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(tx("ACCOUNT SETTINGS")), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(tx("Edit profile")), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Display name") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(13.dp))
-                OutlinedTextField(phone, { phone = it }, label = { Text("Phone") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(13.dp))
+                OutlinedTextField(name, { name = it }, label = { Text(tx("Display name"))) }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(13.dp))
+                OutlinedTextField(phone, { phone = it }, label = { Text(tx("Phone"))) }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(13.dp))
             }
         },
         confirmButton = {
@@ -1481,7 +1468,7 @@ private fun EditProfileDialog(
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text(tx("Save changes","保存更改"))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = CvpmsTokens.SecondaryText) } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel")), color = CvpmsTokens.SecondaryText) } }
     )
 }
 
@@ -1510,7 +1497,7 @@ private fun ShareParcelDialog(
         textContentColor = CvpmsTokens.SecondaryText,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("PARCEL PRIVACY", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
+                Text(tx("PARCEL PRIVACY")), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
                 Text(tx("Share this parcel","共享此包裹"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         },
@@ -1521,7 +1508,7 @@ private fun ShareParcelDialog(
                 Box {
                     OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
                         Text(selectedLabel.ifBlank { tx("Select household member","选择家庭成员") }, modifier = Modifier.weight(1f))
-                        Text("⌄")
+                        Text(tx("⌄")))
                     }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         eligible.forEach { element ->
@@ -1578,7 +1565,7 @@ private fun ParcelReceiveDialog(
         textContentColor = CvpmsTokens.SecondaryText,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("PARCEL RECEIVING", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
+                Text(tx("PARCEL RECEIVING")), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
                 Text(tx("Receive a parcel","登记收到包裹"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         },
@@ -1589,7 +1576,7 @@ private fun ParcelReceiveDialog(
                 Box {
                     OutlinedButton(onClick = { unitExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
                         Text(selectedUnitLabel.ifBlank { tx("Select residential unit","选择住宅单位") }, modifier = Modifier.weight(1f))
-                        Text("⌄")
+                        Text(tx("⌄")))
                     }
                     DropdownMenu(expanded = unitExpanded, onDismissRequest = { unitExpanded = false }) {
                         units.forEach { element ->
@@ -1636,7 +1623,7 @@ private fun ParcelReceiveDialog(
                             },
                             modifier = Modifier.weight(1f),
                         )
-                        Text("⌄")
+                        Text(tx("⌄")))
                     }
                     DropdownMenu(expanded = residentExpanded, onDismissRequest = { residentExpanded = false }) {
                         DropdownMenuItem(
@@ -1712,13 +1699,13 @@ private fun CvpmsFormDialog(title: String, fields: List<FieldSpec>, busy: Boolea
         textContentColor = CvpmsTokens.SecondaryText,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("COMMUNITY SERVICES", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(tx("COMMUNITY SERVICES")), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(tx(title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         },
         text = {
             Column(Modifier.heightIn(max = 500.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                Text("Complete the details below. The server validates your role and permissions before saving.", style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
+                Text(tx("Complete the details below. The server validates your role and permissions before saving.")), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
                 fields.forEach { field ->
                     val state = values[field.key]!!
                     OutlinedTextField(
@@ -1752,7 +1739,7 @@ private fun CvpmsFormDialog(title: String, fields: List<FieldSpec>, busy: Boolea
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text(tx("Review and submit","确认并提交"))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = CvpmsTokens.SecondaryText) } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel")), color = CvpmsTokens.SecondaryText) } }
     )
 }
 
@@ -1768,14 +1755,14 @@ private fun ConfirmInputDialog(title: String, description: String, label: String
         title = { Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                Text(description, style = MaterialTheme.typography.bodySmall)
+                Text(tx(description), style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(value, { value = it }, label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp))
             }
         },
         confirmButton = {
             Button(enabled = value.isNotBlank(), onClick = { onConfirm(value.trim()) }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) { Text(tx("Continue","继续")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel"))) } }
     )
 }
 
@@ -1792,7 +1779,7 @@ private fun ConfirmActionDialog(title: String, description: String, onDismiss: (
         confirmButton = {
             Button(onClick = onConfirm, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) { Text(tx("Confirm","确认")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel"))) } }
     )
 }
 
@@ -1815,7 +1802,7 @@ private fun VerifyCollectionDialog(
         textContentColor = CvpmsTokens.SecondaryText,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("PARCEL COLLECTION", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(tx("PARCEL COLLECTION")), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Text(tx("Verify collection","验证包裹领取"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         },
@@ -1826,7 +1813,7 @@ private fun VerifyCollectionDialog(
                 Box {
                     OutlinedButton(onClick = { menuExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
                         Text(selectedCollectorLabel.ifBlank { tx("Select authorized collector","选择获授权的领取人") }, modifier = Modifier.weight(1f))
-                        Text("⌄")
+                        Text(tx("⌄")))
                     }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                         collectors.forEach { element ->
@@ -1861,7 +1848,7 @@ private fun VerifyCollectionDialog(
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text(tx("Verify and collect","验证并完成领取"))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel"))) } }
     )
 }
 
@@ -1918,7 +1905,7 @@ private fun OneTimeSecretDialog(title: String, description: String, value: Strin
         textContentColor = CvpmsTokens.SecondaryText,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("SECURE CREDENTIAL", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                Text(tx("SECURE CREDENTIAL")), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                 Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         },
@@ -1928,11 +1915,11 @@ private fun OneTimeSecretDialog(title: String, description: String, value: Strin
                 Surface(color = CvpmsTokens.SoftBlue, shape = RoundedCornerShape(16.dp)) {
                     Text(value, modifier = Modifier.fillMaxWidth().padding(18.dp), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
                 }
-                Text("For security, this value is shown only after creation. Share it securely before closing this screen.", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                Text(tx("For security, this value is shown only after creation. Share it securely before closing this screen.")), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
             }
         },
         confirmButton = {
-            Button(onClick = onDismiss, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) { Text("Done") }
+            Button(onClick = onDismiss, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) { Text(tx("Done"))) }
         }
     )
 }
@@ -1948,7 +1935,7 @@ private fun QrPassDialog(qrPayload: String, onDismiss: () -> Unit) {
         textContentColor = CvpmsTokens.SecondaryText,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("VISITOR PRE-APPROVAL", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
+                Text(tx("VISITOR PRE-APPROVAL")), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
                 Text(tx("Visitor pass created","访客通行证已建立"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         },
@@ -1960,11 +1947,11 @@ private fun QrPassDialog(qrPayload: String, onDismiss: () -> Unit) {
                     }
                 }
                 Text(tx("Show this QR at the security gate. The pass is validated by the backend and can be used only once before expiry.","请在保安岗亭出示此 QR。通行证由后端验证，并且只能在有效期内使用一次。"), style = MaterialTheme.typography.bodySmall)
-                Text("Keep the QR private. Anyone holding it may attempt to present it before it expires.", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Warning)
+                Text(tx("Keep the QR private. Anyone holding it may attempt to present it before it expires.")), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Warning)
             }
         },
         confirmButton = {
-            Button(onClick = onDismiss, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) { Text("Done") }
+            Button(onClick = onDismiss, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) { Text(tx("Done"))) }
         }
     )
 }
@@ -2146,7 +2133,7 @@ private fun WalkInVisitorDialog(
         textContentColor = CvpmsTokens.SecondaryText,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("VISITOR RECORD MANAGEMENT", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
+                Text(tx("VISITOR RECORD MANAGEMENT")), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
                 Text(tx("Register walk-in visitor", "登记临时访客"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         },
@@ -2167,7 +2154,7 @@ private fun WalkInVisitorDialog(
                         shape = RoundedCornerShape(13.dp),
                     ) {
                         Text(selectedUnitLabel.ifBlank { tx("Select residential unit", "选择住宅单位") }, modifier = Modifier.weight(1f))
-                        Text("⌄")
+                        Text(tx("⌄")))
                     }
                     DropdownMenu(expanded = unitExpanded, onDismissRequest = { unitExpanded = false }) {
                         units.forEach { element ->
@@ -2258,8 +2245,8 @@ private fun PendingCollectionPickerDialog(
         containerColor = CvpmsTokens.Surface,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("PARCEL COLLECTION", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
-                Text("Select parcel to verify", style = MaterialTheme.typography.titleLarge, color = CvpmsTokens.Navy, fontWeight = FontWeight.Bold)
+                Text(tx("PARCEL COLLECTION")), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
+                Text(tx("Select parcel to verify")), style = MaterialTheme.typography.titleLarge, color = CvpmsTokens.Navy, fontWeight = FontWeight.Bold)
             }
         },
         text = {
@@ -2267,8 +2254,7 @@ private fun PendingCollectionPickerDialog(
                 Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                Text(
-                    "Choose the parcel presented at the guardhouse. The next screen verifies the OTP against the actual Owner or active Delegate.",
+                Text(tx("Choose the parcel presented at the guardhouse. The next screen verifies the OTP against the actual Owner or active Delegate.")),
                     style = MaterialTheme.typography.bodySmall,
                     color = CvpmsTokens.SecondaryText,
                 )
@@ -2295,8 +2281,7 @@ private fun PendingCollectionPickerDialog(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = CvpmsTokens.SecondaryText,
                                 )
-                                Text(
-                                    "Received: " + (parcel.get("received_at")?.asString ?: "—"),
+                                Text(tx("Received: ")) + (parcel.get("received_at")?.asString ?: "—"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = CvpmsTokens.SecondaryText,
                                 )
@@ -2308,7 +2293,7 @@ private fun PendingCollectionPickerDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(tx("Cancel"))) }
         },
     )
 }
@@ -2333,14 +2318,13 @@ private fun AssignParcelOwnerDialog(
         textContentColor = CvpmsTokens.SecondaryText,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("PARCEL OWNER", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
-                Text("Assign unassigned parcel", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(tx("PARCEL OWNER")), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
+                Text(tx("Assign unassigned parcel")), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    "Only assign this parcel after confirming the actual recipient. The selected Resident will be the only household user notified.",
+                Text(tx("Only assign this parcel after confirming the actual recipient. The selected Resident will be the only household user notified.")),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Box {
@@ -2350,7 +2334,7 @@ private fun AssignParcelOwnerDialog(
                         shape = RoundedCornerShape(13.dp),
                     ) {
                         Text(selectedName.ifBlank { "Select active Resident" }, modifier = Modifier.weight(1f))
-                        Text("⌄")
+                        Text(tx("⌄")))
                     }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         residents.forEach { element ->
@@ -2369,7 +2353,7 @@ private fun AssignParcelOwnerDialog(
                     }
                 }
                 if (residents.size() == 0) {
-                    Text("No active Residents are available in this Unit.", color = CvpmsTokens.Warning, style = MaterialTheme.typography.labelSmall)
+                    Text(tx("No active Residents are available in this Unit.")), color = CvpmsTokens.Warning, style = MaterialTheme.typography.labelSmall)
                 }
             }
         },
@@ -2381,11 +2365,11 @@ private fun AssignParcelOwnerDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
             ) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
-                else Text("Assign Owner")
+                else Text(tx("Assign Owner")))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(tx("Cancel"))) }
         },
     )
 }
@@ -2405,8 +2389,8 @@ private fun ManageParcelSharesDialog(
         textContentColor = CvpmsTokens.SecondaryText,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("PARCEL PRIVACY", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
-                Text("Shared access", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(tx("PARCEL PRIVACY")), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
+                Text(tx("Shared access")), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         },
         text = {
@@ -2415,7 +2399,7 @@ private fun ManageParcelSharesDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (shares.size() == 0) {
-                    Text("This parcel is not currently shared with anyone.", style = MaterialTheme.typography.bodySmall)
+                    Text(tx("This parcel is not currently shared with anyone.")), style = MaterialTheme.typography.bodySmall)
                 }
                 shares.forEach { element ->
                     if (element.isJsonObject) {
@@ -2439,22 +2423,21 @@ private fun ManageParcelSharesDialog(
                                 }
                                 if (status == "ACTIVE" && shareId.isNotBlank()) {
                                     TextButton(onClick = { onRevoke(shareId) }) {
-                                        Text("Revoke", color = CvpmsTokens.Error)
+                                        Text(tx("Revoke")), color = CvpmsTokens.Error)
                                     }
                                 }
                             }
                         }
                     }
                 }
-                Text(
-                    "Revoking access immediately blocks parcel viewing and collection, and cancels any unused OTP for that Resident.",
+                Text(tx("Revoking access immediately blocks parcel viewing and collection, and cancels any unused OTP for that Resident.")),
                     style = MaterialTheme.typography.bodySmall,
                     color = CvpmsTokens.SecondaryText,
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Done") }
+            TextButton(onClick = onDismiss) { Text(tx("Done"))) }
         },
         dismissButton = {},
     )
