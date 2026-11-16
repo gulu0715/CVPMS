@@ -556,12 +556,11 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             "visitor-pre-approvals" -> preApprovals()
             "parcels" -> parcels()
             "parcel-collections" -> collections()
+            "admin/notifications", "notifications" -> notifications()
             else -> if (path.trim('/').matches(Regex("parcels/[^/]+/shares"))) {
                 val parcelId = path.trim('/').split('/')[1]
                 success(parcelShares(parcelId), "Parcel shares loaded.")
             } else throw IllegalArgumentException("Unsupported CVPMS request: GET $path")
-            "admin/notifications", "notifications" -> notifications()
-            else -> throw IllegalArgumentException("Unsupported CVPMS request: GET $path")
         }
     }
 
