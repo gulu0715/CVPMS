@@ -28,11 +28,11 @@ function env(name: string): string {
 
 const supabaseUrl = env("SUPABASE_URL");
 const serviceRoleKey = env("SUPABASE_SERVICE_ROLE_KEY");
-const publishableKey = resolvePublishableKey(
+const publishableKey: string = resolvePublishableKey(
   Deno.env.get("SUPABASE_ANON_KEY"),
   Deno.env.get("SUPABASE_PUBLISHABLE_KEYS"),
   (name) => Deno.env.get(name),
-);
+) ?? "";
 if (!publishableKey) throw new Error("No Supabase anon / publishable key is configured.");
 
 const admin = createClient(supabaseUrl, serviceRoleKey, {
