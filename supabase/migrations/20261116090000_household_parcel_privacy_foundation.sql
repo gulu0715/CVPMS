@@ -39,7 +39,7 @@ as $function$
 $function$;
 
 revoke all on function public.resolve_unit_access_key(text) from public;
-grant execute on function public.resolve_unit_access_key(text) to anon, authenticated;
+grant execute on function public.resolve_unit_access_key(text) to anon, authenticated, service_role;
 
 -- Existing parcels remain unassigned until a staff member explicitly maps them
 -- to a real Resident. They must not become visible to all Unit members.
