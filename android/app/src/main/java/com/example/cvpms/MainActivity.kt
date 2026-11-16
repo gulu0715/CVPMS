@@ -729,11 +729,6 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                     if (formEndpoint == "visitor-pre-approvals/" && data.has("pass_payload")) {
                         qrPayload = data.get("pass_payload").asString
                     }
-                    if (formEndpoint == "household-invitations/" && data.has("invitation_token")) {
-                        secretTitle = "Household invitation created"
-                        secretDescription = "Share this one-time token with the invited person. It is stored as a hash and will not be shown again."
-                        secretValue = data.get("invitation_token").asString
-                    }
                     if (formEndpoint == "parcels/" && data.get("collection_otp")?.takeUnless { it.isJsonNull } != null) {
                         secretTitle = "Parcel collection OTP"
                         secretDescription = "The Owner generates their own personal code inside CVPMS. Guard does not receive the OTP."
@@ -1956,7 +1951,7 @@ private fun routeSubtitle(route: String, role: String) = tx(
     when (route) {
         "accounts" -> "Manage account roles and access status."
         "units" -> if (role == "RESIDENT") "View your active residential unit." else "Create and maintain residential units."
-        "residents" -> "Review resident registration and unit membership."
+        "residents" -> "View and manage Residents linked to residential Units."
         "household" -> "View Residents with independent accounts linked to your Unit."
         "visitors" -> if (role == "GUARD") "Register walk-in visitors and record departures." else "Review visitor entry history for your unit."
         "preapprovals" -> "Create, review and cancel one-time visitor passes."
@@ -1967,7 +1962,7 @@ private fun routeSubtitle(route: String, role: String) = tx(
     when (route) {
         "accounts" -> "管理账号角色与访问状态。"
         "units" -> if (role == "RESIDENT") "查看已关联的住宅单位。" else "建立并维护住宅单位。"
-        "residents" -> "审核住户注册及单位关联。"
+        "residents" -> "查看并管理已关联住宅单位的住户账号。"
         "household" -> "查看关联到同一住宅单位的独立住户账号。"
         "visitors" -> if (role == "GUARD") "登记临时访客及离场记录。" else "查看本单位访客出入记录。"
         "preapprovals" -> "建立、查看及取消一次性访客通行证。"
