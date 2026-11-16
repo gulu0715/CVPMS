@@ -42,6 +42,34 @@ function passwordProblems(password: string): string[] {
   return problems;
 }
 
+function clientIp(req: Request): string {
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return req.headers.get("cf-connecting-ip")?.trim()
+    || req.headers.get("x-real-ip")?.trim()
+    || forwarded
+    || "unknown";
+}
+
+async function enforceKeyAttemptLimit(req: Request): Promise<boolean> {
+  const ip = clientIp(req);
+  const material = new TextEncoder().encode(`${serviceRoleKey}:${ip}`);
+  const digest = await crypto.subtle.digest("SHA-256", material);
+  const fingerprint = Array.from(new Uint8Array(digest))
+    .map((value) => value.toString(16).padStart(2, "0"))
+    .join("");
+
+  const { data, error } = await admin.rpc("consume_unit_access_key_attempt", {
+    p_ip_fingerprint: fingerprint,
+    p_max_attempts: 20,
+    p_window_seconds: 900,
+  });
+  if (error) {
+    console.error("Unit Access Key rate-limit check failed:", error);
+    throw new Error("Registration service is temporarily unavailable. Please try again later.");
+  }
+  return data === true;
+}
+
 async function resolveUnitKey(rawKey: string) {
   const key = rawKey.trim();
   if (!key) return null;
@@ -52,16 +80,25 @@ async function resolveUnitKey(rawKey: string) {
   return Array.isArray(data) && data.length === 1 ? data[0] : null;
 }
 
-async function resolveOnly(input: Record<string, unknown>) {
+async function resolveOnly(req: Request, input: Record<string, unknown>) {
+  if (!(await enforceKeyAttemptLimit(req))) {
+    return json(429, {
+      success: false,
+      code: "too_many_attempts",
+      message: "Too many attempts. Please try again in 15 minutes.",
+    });
+  }
+
   const key = String(input.unit_access_key ?? "");
   const unit = await resolveUnitKey(key);
   if (!unit) {
     return json(403, {
       success: false,
       code: "invalid_unit_access_key",
-      message: "The Unit Access Key is invalid, revoked, or its Unit is unavailable.",
+      message: "The Unit Access Key is invalid or unavailable.",
     });
   }
+
   return json(200, {
     success: true,
     data: {
@@ -73,16 +110,48 @@ async function resolveOnly(input: Record<string, unknown>) {
   });
 }
 
-async function registerResident(input: Record<string, unknown>) {
+async function createPasswordSession(email: string, password: string) {
+  const response = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+    method: "POST",
+    headers: {
+      apikey: publishableKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ email, password }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.access_token || !data.refresh_token) {
+    console.error("Newly created account could not obtain an app session:", data.error_code ?? data.code ?? response.status);
+    throw new Error("The account was created but the app session could not be started. Please sign in.");
+  }
+  return data;
+}
+
+async function registerResident(req: Request, input: Record<string, unknown>) {
+  if (!(await enforceKeyAttemptLimit(req))) {
+    return json(429, {
+      success: false,
+      code: "too_many_attempts",
+      message: "Too many attempts. Please try again in 15 minutes.",
+    });
+  }
+
   const email = String(input.email ?? "").trim().toLowerCase();
   const password = String(input.password ?? "");
   const fullName = String(input.full_name ?? "").trim();
   const phone = String(input.phone ?? "").trim();
   const accessKey = String(input.unit_access_key ?? "");
 
-  if (!email || !password || !fullName || !accessKey) {
-    return json(400, { success: false, message: "Complete all required registration fields." });
+  if (!email || !password || !fullName || !phone || !accessKey) {
+    return json(400, {
+      success: false,
+      message: "Name, Email, Phone, Password and Unit Access Key are required.",
+    });
   }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return json(400, { success: false, message: "Enter a valid email address." });
+  }
+
   const weakReasons = passwordProblems(password);
   if (weakReasons.length) {
     return json(422, {
@@ -98,77 +167,87 @@ async function registerResident(input: Record<string, unknown>) {
     return json(403, {
       success: false,
       code: "invalid_unit_access_key",
-      message: "The Unit Access Key is invalid, revoked, or its Unit is unavailable.",
+      message: "The Unit Access Key is invalid or unavailable.",
     });
   }
 
-  // Continue through the public Auth signup endpoint so configured confirmation
-  // behavior and email templates remain unchanged.
-  const signupResponse = await fetch(`${supabaseUrl}/auth/v1/signup`, {
-    method: "POST",
-    headers: { apikey: publishableKey, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      email,
-      password,
-      data: { full_name: fullName, ...(phone ? { phone } : {}) },
-    }),
+  // Admin createUser with email_confirm=true creates a confirmed Auth identity
+  // without sending a confirmation email or requiring an email-verification step.
+  const { data: created, error: createError } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: fullName, phone },
   });
-  const signupData = await signupResponse.json().catch(() => ({}));
-  if (!signupResponse.ok) {
-    const message = signupData.msg ?? signupData.message ??
-      signupData.error_description ?? signupData.error ??
-      "Registration was rejected by Supabase Auth.";
-    return json(signupResponse.status, {
+
+  if (createError || !created.user?.id) {
+    const duplicate = /already|registered|exists/i.test(createError?.message ?? "");
+    return json(duplicate ? 409 : 400, {
       success: false,
-      code: signupData.code ?? "signup_failed",
-      message: String(message),
-      details: signupData.weak_password?.reasons ?? signupData.details ?? [],
+      code: duplicate ? "account_already_exists" : "account_creation_failed",
+      message: duplicate
+        ? "An account with this email address already exists."
+        : "The account could not be created. Check the details and try again.",
     });
   }
 
-  const userId = signupData.user?.id ?? signupData.id;
-  if (!userId) {
-    return json(502, { success: false, message: "Supabase Auth did not return the new account ID." });
-  }
-
+  const userId = created.user.id;
   try {
     const { error: profileError } = await admin
       .from("profiles")
-      .update({ account_status: "active" })
+      .update({
+        full_name: fullName,
+        phone,
+        account_status: "active",
+      })
       .eq("id", userId);
     if (profileError) throw profileError;
 
-    // Locks the Unit and assigns Primary/Member inside one database transaction.
     const { error: membershipError } = await admin.rpc("resident_assign_unit_after_registration", {
       p_user_id: userId,
       p_unit_id: unit.unit_id,
     });
     if (membershipError) throw membershipError;
-  } catch (error) {
-    await admin.auth.admin.deleteUser(userId);
-    throw error;
-  }
 
-  return json(200, {
-    success: true,
-    data: {
-      user_id: userId,
-      unit: {
-        block_name: unit.block_name,
-        floor_label: unit.floor_label,
-        unit_number: unit.unit_number,
+    // The returned session lets the Resident enter the app immediately.
+    const session = await createPasswordSession(email, password);
+    return json(200, {
+      success: true,
+      data: {
+        user_id: userId,
+        access: session.access_token,
+        refresh: session.refresh_token,
+        unit: {
+          block_name: unit.block_name,
+          floor_label: unit.floor_label,
+          unit_number: unit.unit_number,
+        },
       },
-      confirmation_required: !signupData.access_token,
-      ...(signupData.access_token ? { access: signupData.access_token } : {}),
-      ...(signupData.refresh_token ? { refresh: signupData.refresh_token } : {}),
-    },
-    message: signupData.access_token
-      ? "Registration complete. Your individual account is linked to the confirmed Unit."
-      : "Registration complete. Verify your email if requested, then sign in. Your Unit membership is already created.",
-  });
+      message: "Registration complete. Your account is active and linked to your Unit.",
+    });
+  } catch (error) {
+    // Auth and Postgres do not share one transaction. Roll back the Auth user if
+    // profile, membership or session setup fails so no partial registration remains.
+    const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
+    if (deleteError) console.error("Registration compensation could not delete the new Auth user:", deleteError);
+    console.error("Resident registration failed after Auth user creation:", error);
+    return json(500, {
+      success: false,
+      code: "registration_setup_failed",
+      message: "Registration could not be completed. No active account was created; please try again.",
+    });
+  }
 }
 
 async function changeResidentUnit(req: Request, input: Record<string, unknown>) {
+  if (!(await enforceKeyAttemptLimit(req))) {
+    return json(429, {
+      success: false,
+      code: "too_many_attempts",
+      message: "Too many attempts. Please try again in 15 minutes.",
+    });
+  }
+
   const authorization = req.headers.get("Authorization") ?? "";
   const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match) return json(401, { success: false, message: "Sign in before changing your Unit." });
@@ -183,14 +262,21 @@ async function changeResidentUnit(req: Request, input: Record<string, unknown>) 
 
   const unit = await resolveUnitKey(String(input.unit_access_key ?? ""));
   if (!unit) {
-    return json(403, { success: false, code: "invalid_unit_access_key", message: "The Unit Access Key is invalid or unavailable." });
+    return json(403, {
+      success: false,
+      code: "invalid_unit_access_key",
+      message: "The Unit Access Key is invalid or unavailable.",
+    });
   }
 
   const { data, error } = await admin.rpc("resident_change_unit_after_key", {
     p_user_id: userData.user.id,
     p_unit_id: unit.unit_id,
   });
-  if (error) throw error;
+  if (error) {
+    console.error("Resident Unit change failed:", error);
+    return json(400, { success: false, message: "The Unit change could not be completed." });
+  }
 
   return json(200, {
     success: true,
@@ -202,7 +288,7 @@ async function changeResidentUnit(req: Request, input: Record<string, unknown>) 
         unit_number: unit.unit_number,
       },
     },
-    message: "Your residential Unit and household access have been updated.",
+    message: "Your residential Unit has been updated. Your personal history is preserved.",
   });
 }
 
@@ -213,12 +299,15 @@ Deno.serve(async (req: Request) => {
   try {
     const input = await req.json().catch(() => ({}));
     const action = String(input.action ?? "register");
-    if (action === "resolve_unit") return await resolveOnly(input);
-    if (action === "register") return await registerResident(input);
+    if (action === "resolve_unit") return await resolveOnly(req, input);
+    if (action === "register") return await registerResident(req, input);
     if (action === "change_unit") return await changeResidentUnit(req, input);
     return json(400, { success: false, message: "Unknown registration action." });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unexpected registration error.";
-    return json(500, { success: false, message });
+    console.error("Resident registration request failed:", error);
+    return json(500, {
+      success: false,
+      message: "The registration service is temporarily unavailable. Please try again.",
+    });
   }
 });
