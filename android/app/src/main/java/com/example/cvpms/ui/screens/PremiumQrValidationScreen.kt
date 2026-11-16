@@ -26,10 +26,12 @@ fun PremiumQrValidationScreen(api:CvpmsApiClient,message:String,onMessage:(Strin
     var token by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
     val scope=rememberCoroutineScope()
-    val launcher=rememberLauncherForActivityResult(ScanContract()){result->if(result.contents!=null)token=result.contents else onMessage("QR scan cancelled. You can enter the token manually.")}
+    val scanPrompt = tx("Scan CVPMS visitor pass")
+    val scanCancelledMessage = tx("QR scan cancelled. You can enter the token manually.")
+    val launcher=rememberLauncherForActivityResult(ScanContract()){result->if(result.contents!=null)token=result.contents else onMessage(scanCancelledMessage)}
     // Opening this Guard action starts the camera scanner immediately; cancelling returns to manual entry.
     LaunchedEffect(Unit) {
-        val options=ScanOptions().apply{setDesiredBarcodeFormats(ScanOptions.QR_CODE);setPrompt("Scan CVPMS visitor pass");setBeepEnabled(false);setOrientationLocked(false)}
+        val options=ScanOptions().apply{setDesiredBarcodeFormats(ScanOptions.QR_CODE);setPrompt(scanPrompt);setBeepEnabled(false);setOrientationLocked(false)}
         launcher.launch(options)
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=2.dp,vertical=18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
