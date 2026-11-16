@@ -651,6 +651,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             "share_parcel" -> ShareParcelDialog(
                 members = availableHouseholdMembers,
                 ownerUserId = actionItem?.get("recipient_user_id")?.asString.orEmpty(),
+                unitId = actionItem?.get("unit_id")?.asString.orEmpty(),
                 busy = busy,
                 onDismiss = { actionItem = null; actionMode = "" },
             ) { memberId ->
@@ -1180,6 +1181,7 @@ private fun EditProfileDialog(
 private fun ShareParcelDialog(
     members: JsonArray,
     ownerUserId: String,
+    unitId: String,
     busy: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
@@ -1188,7 +1190,9 @@ private fun ShareParcelDialog(
     var selectedLabel by remember(members) { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
     val eligible = members.filter {
-        it.isJsonObject && it.asJsonObject.get("user_id")?.asString != ownerUserId
+        it.isJsonObject &&
+            it.asJsonObject.get("user_id")?.asString != ownerUserId &&
+            it.asJsonObject.get("unit_id")?.asString == unitId
     }
     AlertDialog(
         onDismissRequest = onDismiss,
