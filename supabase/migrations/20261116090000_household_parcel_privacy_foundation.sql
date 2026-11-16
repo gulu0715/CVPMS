@@ -848,6 +848,7 @@ revoke execute on function public.validate_resident_registration_key(uuid,text) 
 -- disclose OTPs or preserve approval/invitation/Primary behavior. The unified second
 -- migration recreates safe replacements and grants only the required role access.
 revoke all on function public.admin_create_unit(text, text, text) from public, anon, authenticated;
+revoke all on function public.admin_create_unit(text, text, text, text) from public, anon, authenticated;
 revoke all on function public.guard_register_parcel_for_resident(uuid, uuid, text, text, text) from public, anon, authenticated;
 revoke all on function public.guard_register_parcel(uuid, text, text, text, text) from public, anon, authenticated;
 revoke all on function public.guard_verify_parcel_otp(uuid, text) from public, anon, authenticated;
@@ -871,5 +872,5 @@ to authenticated
 using (recipient_user_id = (select auth.uid()));
 
 -- Authenticated users may only mark their own notification as read.
-revoke update on public.parcel_notifications from anon, authenticated;
+revoke update on public.parcel_notifications from public, anon, authenticated;
 grant update (read_at) on public.parcel_notifications to authenticated;
