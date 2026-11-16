@@ -1,148 +1,168 @@
--- Run only after the unified source migrations have been applied to an isolated test database.
--- This test is read-only and intentionally fails fast when any security invariant is missing.
-do $contract$
-declare
-  v_rls boolean;
-  v_function_def text;
-begin
-  if to_regclass('public.parcels') is null
-     or to_regclass('public.parcel_collections') is null
-     or to_regclass('public.parcel_shares') is null
-     or to_regclass('public.parcel_collection_credentials') is null then
-    raise exception 'CVPMS privacy tables are missing; apply the foundation migration first';
-  end if;
+-- pgTAP contract checks for the CVPMS registration and privacy migrations.
+-- Run against an isolated local database after all migrations have been applied.
+begin;
+create extension if not exists pgtap with schema extensions;
+select extensions.plan(32);
 
-  if not exists (
+select extensions.ok(to_regclass('public.parcels') is not null, 'parcels table exists');
+select extensions.ok(to_regclass('public.parcel_collections') is not null, 'parcel_collections table exists');
+select extensions.ok(to_regclass('public.parcel_shares') is not null, 'parcel_shares table exists');
+select extensions.ok(to_regclass('public.parcel_collection_credentials') is not null, 'private parcel credentials table exists');
+
+select extensions.ok(
+  exists (
     select 1 from information_schema.columns
     where table_schema='public' and table_name='parcels' and column_name='recipient_user_id'
-  ) then
-    raise exception 'parcels.recipient_user_id is required';
-  end if;
-
-  if not exists (
+  ),
+  'each assigned parcel can reference its individual Resident owner'
+);
+select extensions.ok(
+  exists (
     select 1 from information_schema.columns
     where table_schema='app_private' and table_name='registration_access_keys' and column_name='unit_id'
-  ) then
-    raise exception 'registration_access_keys.unit_id is required';
-  end if;
+  ),
+  'Unit Access Keys are bound to a residential Unit'
+);
 
-  select c.relrowsecurity into v_rls
-  from pg_class c where c.oid='public.parcels'::regclass;
-  if not coalesce(v_rls,false) then raise exception 'RLS must be enabled on parcels'; end if;
+select extensions.ok((select relrowsecurity from pg_class where oid='public.parcels'::regclass), 'RLS is enabled on parcels');
+select extensions.ok((select relrowsecurity from pg_class where oid='public.parcel_collections'::regclass), 'RLS is enabled on parcel_collections');
+select extensions.ok((select relrowsecurity from pg_class where oid='public.parcel_shares'::regclass), 'RLS is enabled on parcel_shares');
+select extensions.ok((select relrowsecurity from pg_class where oid='public.parcel_collection_credentials'::regclass), 'RLS is enabled on parcel collection credentials');
+select extensions.ok((select relrowsecurity from pg_class where oid='public.parcel_notifications'::regclass), 'RLS is enabled on parcel notifications');
 
-  select c.relrowsecurity into v_rls
-  from pg_class c where c.oid='public.parcel_collections'::regclass;
-  if not coalesce(v_rls,false) then raise exception 'RLS must be enabled on parcel_collections'; end if;
-
-  select c.relrowsecurity into v_rls
-  from pg_class c where c.oid='public.parcel_shares'::regclass;
-  if not coalesce(v_rls,false) then raise exception 'RLS must be enabled on parcel_shares'; end if;
-
-  select c.relrowsecurity into v_rls
-  from pg_class c where c.oid='public.parcel_collection_credentials'::regclass;
-  if not coalesce(v_rls,false) then raise exception 'RLS must be enabled on parcel_collection_credentials'; end if;
-
-  select c.relrowsecurity into v_rls
-  from pg_class c where c.oid='public.parcel_notifications'::regclass;
-  if not coalesce(v_rls,false) then raise exception 'RLS must be enabled on parcel_notifications'; end if;
-
-  if not exists (
+select extensions.ok(
+  exists (
     select 1 from pg_policies
-    where schemaname='public'
-      and tablename='parcel_notifications'
+    where schemaname='public' and tablename='parcels'
+      and policyname='parcels_read_owner_or_active_share_or_staff'
+      and cmd='SELECT'
+  ),
+  'parcel reads use the owner-or-active-share policy'
+);
+select extensions.ok(
+  exists (
+    select 1 from pg_policies
+    where schemaname='public' and tablename='parcel_shares'
+      and policyname='parcel_shares_read_related'
+      and cmd='SELECT'
+  ),
+  'parcel share rows are limited to related users and staff'
+);
+select extensions.ok(
+  exists (
+    select 1 from pg_policies
+    where schemaname='public' and tablename='parcel_notifications'
       and policyname='notifications_read_own'
       and cmd='SELECT'
       and qual ilike '%auth.uid%'
       and qual not ilike '%is_admin%'
-  ) then
-    raise exception 'Parcel notifications must be recipient-only';
-  end if;
+  ),
+  'notifications are visible only to their named recipient'
+);
 
-  if has_table_privilege('authenticated','public.parcel_collection_credentials','SELECT') then
-    raise exception 'Android authenticated clients must not SELECT collection credentials';
-  end if;
+select extensions.ok(
+  not has_table_privilege('authenticated','public.parcel_collection_credentials','SELECT'),
+  'authenticated clients cannot read OTP hashes'
+);
+select extensions.ok(
+  not has_table_privilege('authenticated','public.parcel_notifications','UPDATE')
+  and has_column_privilege('authenticated','public.parcel_notifications','read_at','UPDATE'),
+  'authenticated clients can update only the read timestamp, not notification contents'
+);
+select extensions.ok(
+  not has_table_privilege('authenticated','public.parcel_notifications','INSERT')
+  and not has_table_privilege('authenticated','public.parcel_notifications','DELETE'),
+  'authenticated clients cannot forge or delete notification rows'
+);
 
-  if has_table_privilege('authenticated','public.parcel_notifications','UPDATE') then
-    raise exception 'Authenticated clients must not have unrestricted notification UPDATE';
-  end if;
-  if not has_column_privilege('authenticated','public.parcel_notifications','read_at','UPDATE') then
-    raise exception 'Authenticated users must be able to mark their own notifications as read';
-  end if;
-  if has_table_privilege('authenticated','public.parcel_notifications','INSERT')
-     or has_table_privilege('authenticated','public.parcel_notifications','DELETE') then
-    raise exception 'Authenticated users must not create or delete notification rows';
-  end if;
+select extensions.ok(
+  not has_function_privilege('anon','public.resolve_unit_access_key(text)','EXECUTE'),
+  'anonymous clients cannot call the Unit Access Key resolver'
+);
+select extensions.ok(
+  not has_function_privilege('authenticated','public.resolve_unit_access_key(text)','EXECUTE'),
+  'signed-in clients cannot call the Unit Access Key resolver directly'
+);
+select extensions.ok(
+  has_function_privilege('service_role','public.resolve_unit_access_key(text)','EXECUTE'),
+  'only the trusted Edge Function service role can resolve Unit Access Keys'
+);
 
-  if has_function_privilege('anon','public.resolve_unit_access_key(text)','EXECUTE')
-     or has_function_privilege('authenticated','public.resolve_unit_access_key(text)','EXECUTE') then
-    raise exception 'Unit Access Key resolver must not be directly callable by anon/authenticated';
-  end if;
-  if not has_function_privilege('service_role','public.resolve_unit_access_key(text)','EXECUTE') then
-    raise exception 'service_role must be able to resolve Unit Access Keys';
-  end if;
+select extensions.ok(
+  not has_function_privilege('authenticated','public.resident_assign_unit_after_registration(uuid,uuid)','EXECUTE'),
+  'Resident clients cannot self-assign membership through the internal registration RPC'
+);
+select extensions.ok(
+  has_function_privilege('service_role','public.resident_assign_unit_after_registration(uuid,uuid)','EXECUTE'),
+  'the trusted registration Edge Function can assign an active membership'
+);
+select extensions.ok(
+  not has_function_privilege('authenticated','public.admin_approve_resident_to_unit(uuid,uuid)','EXECUTE'),
+  'legacy Resident Admin approval RPC is retired'
+);
+select extensions.ok(
+  not has_function_privilege('authenticated','public.admin_assign_primary_resident(uuid,uuid)','EXECUTE')
+  and not has_function_privilege('authenticated','public.admin_change_primary_resident(uuid,uuid)','EXECUTE'),
+  'legacy Primary Resident hierarchy RPCs are retired'
+);
+select extensions.ok(
+  not has_function_privilege('authenticated','public.resident_invite_household_member(uuid,text,integer)','EXECUTE'),
+  'legacy email-based household invitation RPC is retired'
+);
 
-  if has_function_privilege('authenticated','public.resident_assign_unit_after_registration(uuid,uuid)','EXECUTE') then
-    raise exception 'Resident clients must not call membership assignment directly';
-  end if;
-  if not has_function_privilege('service_role','public.resident_assign_unit_after_registration(uuid,uuid)','EXECUTE') then
-    raise exception 'service_role must be able to assign a registration membership';
-  end if;
+select extensions.ok(
+  to_regprocedure('public.admin_create_unit_with_generated_key(text,text,text)') is not null
+  and to_regprocedure('public.admin_rotate_unit_access_key(uuid)') is not null
+  and to_regprocedure('public.admin_revoke_unit_access_key(uuid)') is not null,
+  'Admin Unit Access Key create, rotate and revoke RPCs exist'
+);
+select extensions.ok(
+  to_regprocedure('public.guard_register_parcel_for_resident(uuid,uuid,text,text,text)') is not null
+  and to_regprocedure('public.resident_share_parcel(uuid,uuid)') is not null
+  and to_regprocedure('public.resident_revoke_parcel_share(uuid)') is not null
+  and to_regprocedure('public.resident_generate_parcel_collection_otp(uuid)') is not null
+  and to_regprocedure('public.guard_assign_parcel_owner(uuid,uuid)') is not null
+  and to_regprocedure('public.resident_list_parcel_shares(uuid)') is not null,
+  'Owner, Delegate and staff parcel privacy RPCs exist'
+);
 
-  if has_function_privilege('authenticated','public.admin_approve_resident_to_unit(uuid,uuid)','EXECUTE') then
-    raise exception 'legacy Resident Admin approval RPC must be retired';
-  end if;
+select extensions.ok(
+  position(
+    'return query select v_id, null::text, null::timestamptz'
+    in pg_get_functiondef('public.guard_register_parcel_for_resident(uuid,uuid,text,text,text)'::regprocedure)
+  ) > 0,
+  'Guard parcel intake never returns the Owner OTP plaintext'
+);
+select extensions.ok(
+  position(
+    'return query select v_share_id, null::text, null::timestamptz'
+    in pg_get_functiondef('public.resident_share_parcel(uuid,uuid)'::regprocedure)
+  ) > 0,
+  'Owner sharing never returns the Delegate OTP plaintext'
+);
+select extensions.ok(
+  position('15 minutes' in pg_get_functiondef('public.resident_generate_parcel_collection_otp(uuid)'::regprocedure)) > 0
+  and position('v_owner is null' in pg_get_functiondef('public.resident_generate_parcel_collection_otp(uuid)'::regprocedure)) > 0,
+  'OTP expires after 15 minutes and unassigned parcels cannot generate a Resident OTP'
+);
 
-  if has_function_privilege('authenticated','public.admin_assign_primary_resident(uuid,uuid)','EXECUTE')
-     or has_function_privilege('authenticated','public.admin_change_primary_resident(uuid,uuid)','EXECUTE') then
-    raise exception 'legacy Primary Resident hierarchy RPCs must be retired';
-  end if;
-  if has_function_privilege('authenticated','public.resident_invite_household_member(uuid,text,integer)','EXECUTE') then
-    raise exception 'legacy household invitation RPC must be retired';
-  end if;
-
-  if to_regprocedure('public.admin_create_unit_with_generated_key(text,text,text)') is null
-     or to_regprocedure('public.admin_rotate_unit_access_key(uuid)') is null
-     or to_regprocedure('public.admin_revoke_unit_access_key(uuid)') is null then
-    raise exception 'Admin Unit Access Key lifecycle RPCs are missing';
-  end if;
-
-  if to_regprocedure('public.guard_register_parcel_for_resident(uuid,uuid,text,text,text)') is null
-     or to_regprocedure('public.resident_share_parcel(uuid,uuid)') is null
-     or to_regprocedure('public.resident_revoke_parcel_share(uuid)') is null
-     or to_regprocedure('public.resident_generate_parcel_collection_otp(uuid)') is null
-     or to_regprocedure('public.guard_assign_parcel_owner(uuid,uuid)') is null
-     or to_regprocedure('public.resident_list_parcel_shares(uuid)') is null then
-    raise exception 'Owner/Delegate parcel privacy RPCs are missing';
-  end if;
-
-  select pg_get_functiondef('public.guard_register_parcel_for_resident(uuid,uuid,text,text,text)'::regprocedure)
-    into v_function_def;
-  if position('return query select v_id, null::text, null::timestamptz' in v_function_def) = 0 then
-    raise exception 'Guard parcel intake must not return Owner OTP plaintext';
-  end if;
-
-  select pg_get_functiondef('public.resident_share_parcel(uuid,uuid)'::regprocedure)
-    into v_function_def;
-  if position('return query select v_share_id, null::text, null::timestamptz' in v_function_def) = 0 then
-    raise exception 'Owner share operation must not return Delegate OTP plaintext';
-  end if;
-
-  select pg_get_functiondef('public.resident_generate_parcel_collection_otp(uuid)'::regprocedure)
-    into v_function_def;
-  if position('15 minutes' in v_function_def) = 0 then
-    raise exception 'Parcel OTP must use the configured short expiry';
-  end if;
-  if position('v_owner is null' in v_function_def) = 0 then
-    raise exception 'Unassigned parcels must never receive a Resident OTP';
-  end if;
-
-  if exists (
+select extensions.ok(
+  not exists (
     select 1 from pg_indexes
     where schemaname='public' and indexname='unit_memberships_one_active_primary_per_unit'
-  ) then
-    raise exception 'Primary-member uniqueness index must be removed';
-  end if;
+  ),
+  'the one-Primary-per-Unit uniqueness rule is removed'
+);
+select extensions.ok(
+  position('length(trim(p_unit_access_key)) in (16, 32)' in pg_get_functiondef('public.resolve_unit_access_key(text)'::regprocedure)) > 0
+  and position('^[A-Za-z0-9]+$' in pg_get_functiondef('public.resolve_unit_access_key(text)'::regprocedure)) > 0,
+  'Unit Key resolver accepts only 16- or 32-character alphanumeric keys'
+);
+select extensions.ok(
+  not has_function_privilege('anon','public.handle_new_user()','EXECUTE')
+  and not has_function_privilege('authenticated','public.handle_new_user()','EXECUTE'),
+  'Auth profile trigger cannot be invoked as a public RPC'
+);
 
-  raise notice 'CVPMS unified registration/privacy contract checks passed';
-end;
-$contract$;
+select * from extensions.finish();
+rollback;
