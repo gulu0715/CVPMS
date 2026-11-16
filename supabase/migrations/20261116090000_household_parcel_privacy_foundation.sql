@@ -89,6 +89,7 @@ alter table public.parcel_shares enable row level security;
 alter table public.parcel_collection_credentials enable row level security;
 
 drop policy if exists parcels_read_staff_or_unit on public.parcels;
+drop policy if exists parcels_read_owner_or_active_share_or_staff on public.parcels;
 create policy parcels_read_owner_or_active_share_or_staff
 on public.parcels
 for select
@@ -106,6 +107,7 @@ using (
 );
 
 drop policy if exists collections_read_staff_or_unit on public.parcel_collections;
+drop policy if exists collections_read_owner_or_active_share_or_staff on public.parcel_collections;
 create policy collections_read_owner_or_active_share_or_staff
 on public.parcel_collections
 for select
