@@ -319,6 +319,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     var actionItem by remember { mutableStateOf<JsonObject?>(null) }
     var actionMode by remember { mutableStateOf("") }
     var availableUnits by remember { mutableStateOf(JsonArray()) }
+    var availableCollectors by remember { mutableStateOf(JsonArray()) }
     var showParcelDialog by remember { mutableStateOf(false) }
     var parcelUnits by remember { mutableStateOf(JsonArray()) }
     val scope = rememberCoroutineScope()
@@ -376,11 +377,12 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
         loading = false
     }
 
-    LaunchedEffect(actionMode) {
-        if (actionMode == "change_unit") {
+    LaunchedEffect(actionMode, actionItem) {
+        if (actionMode == "verify_collection" && actionItem != null) {
             try {
-                availableUnits = api.registrationUnits()
+                availableCollectors = api.parcelCollectors(actionItem!!.get("id").asString)
             } catch (e: Exception) {
+                availableCollectors = JsonArray()
                 message = friendlyError(e)
             }
         }
@@ -637,8 +639,16 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             "cancel_pass" -> ConfirmActionDialog("Cancel visitor pass?", "A cancelled QR pass can no longer be used.", { actionItem = null; actionMode = "" }) {
                 scope.launch { submit("visitor-pre-approvals/${actionItem!!.get("id").asString}/cancel/", JsonObject()); actionItem = null; actionMode = "" }
             }
-            "verify_collection" -> VerifyCollectionDialog(busy = busy, onDismiss = { actionItem = null; actionMode = "" }) { code ->
-                scope.launch { submit("parcels/${actionItem!!.get("id").asString}/verify-collection/", jsonObject("code" to code)); actionItem = null; actionMode = "" }
+            "verify_collection" -> VerifyCollectionDialog(
+                collectors = availableCollectors,
+                busy = busy,
+                onDismiss = { actionItem = null; actionMode = "" },
+            ) { collectorId, code ->
+                scope.launch {
+                    submit("parcels/${actionItem!!.get("id").asString}/verify-collection/", jsonObject("collector_user_id" to collectorId, "code" to code))
+                    actionItem = null
+                    actionMode = ""
+                }
             }
             "change_password" -> ChangePasswordDialog(busy = busy, onDismiss = { actionItem = null; actionMode = "" }) { old, new ->
                 scope.launch { submit("auth/change-password/", jsonObject("old_password" to old, "new_password" to new)); actionItem = null; actionMode = "" }
@@ -746,7 +756,7 @@ private fun DataRecordCard(item: JsonObject, route: String, role: String, onActi
                 }
                 if (route == "visitors" && role == "GUARD" && state == "CHECKED_IN") TextButton(onClick = { onAction("checkout") }) { Text(tx("Check out","办理离场")) }
                 if (route == "preapprovals" && role == "RESIDENT" && state == "ACTIVE") TextButton(onClick = { onAction("cancel_pass") }) { Text(tx("Cancel pass","取消通行证")) }
-                if (route == "parcels" && role == "GUARD" && state == "AWAITING_COLLECTION") {
+                if (route == "collections" && role == "GUARD" && state == "AWAITING_COLLECTION") {
                     TextButton(onClick = { onAction("verify_collection") }) { Text(tx("Verify OTP","验证 OTP")) }
                 }
             }
@@ -1354,7 +1364,15 @@ private fun ConfirmActionDialog(title: String, description: String, onDismiss: (
 }
 
 @Composable
-private fun VerifyCollectionDialog(busy: Boolean, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+private fun VerifyCollectionDialog(
+    collectors: JsonArray,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (String, String) -> Unit,
+) {
+    var selectedCollectorId by remember(collectors) { mutableStateOf("") }
+    var selectedCollectorLabel by remember(collectors) { mutableStateOf("") }
+    var menuExpanded by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1370,7 +1388,28 @@ private fun VerifyCollectionDialog(busy: Boolean, onDismiss: () -> Unit, onConfi
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                Text("Enter the six-digit OTP provided by the resident. The server verifies the code, expiry and attempt limit, then records the signed-in Guard.", style = MaterialTheme.typography.bodySmall)
+                Text(tx("Select the person physically collecting the parcel. The selected Resident is recorded as collected_by; your Guard account is recorded as verified_by.",
+                    "选择实际前来领取包裹的人。系统会将该住户记录为 collected_by，并将当前保安记录为 verified_by。"), style = MaterialTheme.typography.bodySmall)
+                Box {
+                    OutlinedButton(onClick = { menuExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
+                        Text(selectedCollectorLabel.ifBlank { tx("Select authorized collector","选择获授权的领取人") }, modifier = Modifier.weight(1f))
+                        Text("⌄")
+                    }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        collectors.forEach { element ->
+                            if (element.isJsonObject) {
+                                val collector = element.asJsonObject
+                                val id = collector.get("user_id")?.asString.orEmpty()
+                                val label = "${collector.get("full_name")?.asString ?: "Resident"} · ${collector.get("authorization_type")?.asString ?: "owner"}"
+                                DropdownMenuItem(text = { Text(label) }, onClick = {
+                                    selectedCollectorId = id
+                                    selectedCollectorLabel = label
+                                    menuExpanded = false
+                                })
+                            }
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = code,
                     onValueChange = { input -> if (input.length <= 6 && input.all(Char::isDigit)) code = input },
@@ -1380,11 +1419,12 @@ private fun VerifyCollectionDialog(busy: Boolean, onDismiss: () -> Unit, onConfi
                     shape = RoundedCornerShape(13.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 )
-                Text("The parcel is not marked collected unless the backend confirms the OTP.", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                Text(tx("The backend checks the selected person's active authorization, OTP expiry, one-time use and failed-attempt lockout.",
+                    "后端会检查领取人的有效授权、OTP 有效期、一次性使用状态及错误次数锁定。"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
             }
         },
         confirmButton = {
-            Button(enabled = !busy && code.length == 6, onClick = { onConfirm(code) }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) {
+            Button(enabled = !busy && selectedCollectorId.isNotBlank() && code.length == 6, onClick = { onConfirm(selectedCollectorId, code) }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text(tx("Verify and collect","验证并完成领取"))
             }
         },
