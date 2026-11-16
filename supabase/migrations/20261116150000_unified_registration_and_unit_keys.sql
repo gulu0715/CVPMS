@@ -8,6 +8,10 @@ update public.unit_memberships
 set membership_role = 'member'::public.membership_role
 where membership_role <> 'member'::public.membership_role;
 
+-- Remove both the pre-existing hosted index and the name used by the
+-- intermediate local privacy foundation. Either one would preserve the
+-- obsolete Primary Resident hierarchy and block multiple equal residents.
+drop index if exists public.uq_one_active_primary_per_unit;
 drop index if exists public.unit_memberships_one_active_primary_per_unit;
 
 comment on column public.unit_memberships.membership_role is
