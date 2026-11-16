@@ -147,7 +147,7 @@ private fun AuthScreen(
         Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(if (registerMode) "Resident registration" else "Welcome back", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                Text(if (registerMode) "Submit your details for administrator approval." else "Sign in to continue to your community workspace.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (registerMode) "Create your account and join your Unit with its Access Key." else "Sign in to continue to your community workspace.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (registerMode) {
                     OutlinedTextField(name, { name = it }, label = { Text("Full name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     OutlinedTextField(phone, { phone = it }, label = { Text("Phone (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -166,7 +166,7 @@ private fun AuthScreen(
                                 if (registerMode) {
                                     val response = api.post("auth/register/", jsonObject("email" to email, "password" to password, "display_name" to name, "phone" to phone))
                                     if (isSuccess(response)) {
-                                        message = "Registration submitted. Wait for an administrator to approve your account."
+                                        message = "Registration complete. Your account is active and linked to your Unit."
                                         registerMode = false
                                     } else message = responseMessage(response)
                                 } else {
@@ -399,7 +399,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
 
     val createAction: (() -> Unit)? = when (route) {
         "accounts" -> null
-        "units" -> if (role == "ADMIN") ({ formTitle = "Create residential unit"; formEndpoint = "units/"; formSpec = listOf(FieldSpec("block", "Block / Building"), FieldSpec("floor_label", "Floor label"), FieldSpec("unit_number", "Unit number"), FieldSpec("unit_access_key", "Unit Access Key (12+ characters)")); showForm = true }) else null
+        "units" -> if (role == "ADMIN") ({ formTitle = "Create residential unit"; formEndpoint = "units/"; formSpec = listOf(FieldSpec("block", "Block / Building"), FieldSpec("floor_label", "Floor label"), FieldSpec("unit_number", "Unit number")); showForm = true }) else null
         "household" -> null
         "visitors" -> if (role == "GUARD") ({ formTitle = "Register walk-in visitor"; formEndpoint = "visitors/"; formSpec = listOf(FieldSpec("unit_id", "Target unit ID"), FieldSpec("visitor_name", "Visitor name"), FieldSpec("visitor_phone", "Phone (optional)"), FieldSpec("vehicle_plate", "Vehicle plate (optional)"), FieldSpec("purpose", "Purpose")); showForm = true }) else null
         "preapprovals" -> if (role == "RESIDENT") ({
@@ -439,8 +439,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                         "action_create_visitor_pass" -> {
                             val unitId = response?.getAsJsonObject("data")?.get("unit_id")?.asString.orEmpty()
                             if (unitId.isBlank()) {
-                                message = tx("Your account has no active Unit membership. Contact the administrator.",
-                                    "你的账号尚未关联有效住宅单位，请联系管理员。")
+                                message = "Your account has no active Unit membership. Contact the administrator. / 你的账号尚未关联有效住宅单位，请联系管理员。"
                             } else {
                                 val expected = OffsetDateTime.now().plusMinutes(30).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
                                 val expiry = OffsetDateTime.now().plusHours(4).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
@@ -659,10 +658,10 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
         CvpmsFormDialog(title = formTitle, fields = formSpec, busy = busy, onDismiss = { showForm = false }, onSubmit = { payload ->
             scope.launch {
                 submit(formEndpoint, payload) { data ->
-                    if (formEndpoint == "units/" && payload.has("unit_access_key")) {
+                    if (formEndpoint == "units/" && data.has("unit_access_key")) {
                         secretTitle = "New Unit Access Key"
                         secretDescription = "This key is stored only as a bcrypt hash. Share it securely with the residents who belong to this Unit. It will not be retrievable from the database later."
-                        secretValue = payload.get("unit_access_key").asString
+                        secretValue = data.get("unit_access_key").asString
                     }
                     if (formEndpoint == "visitor-pre-approvals/" && data.has("pass_payload")) {
                         qrPayload = data.get("pass_payload").asString
