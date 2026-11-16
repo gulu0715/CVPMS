@@ -434,7 +434,15 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                 onRetry = { reload() },
                 onNavigate = { target ->
                     when (target) {
-                        "action_receive_parcel" -> createAction?.invoke()
+                        "action_receive_parcel" -> {
+                            scope.launch {
+                                try {
+                                    val unitResponse = api.get("units/")
+                                    parcelUnits = unitResponse.getAsJsonArray("data") ?: JsonArray()
+                                    showParcelDialog = true
+                                } catch (e: Exception) { message = friendlyError(e) }
+                            }
+                        }
                         "action_create_visitor_pass" -> {
                             val unitId = response?.getAsJsonObject("data")?.get("unit_id")?.asString.orEmpty()
                             if (unitId.isBlank()) {
