@@ -90,7 +90,7 @@ private fun nativeNavigationFor(role:String):List<NativeNavItem> = when(role) {
         NativeNavItem("profile","Profile","Account settings",Icons.Outlined.AccountCircle))
     "GUARD"->listOf(
         NativeNavItem("dashboard","Dashboard","Gate operations",Icons.Outlined.Dashboard),
-        NativeNavItem("units","Residential Units","Find the destination unit ID",Icons.Outlined.HomeWork),
+        NativeNavItem("units","Residential Units","Browse Block, Floor and Unit",Icons.Outlined.HomeWork),
         NativeNavItem("visitors","Visitor Record Management","Walk-in and visitor history",Icons.Outlined.Badge),
         NativeNavItem("qrvalidate","Visitor QR Validation","Scan one-time pass",Icons.Outlined.QrCodeScanner),
         NativeNavItem("parcels","Parcel Receiving Management","Receive parcel",Icons.Outlined.Inventory2),
