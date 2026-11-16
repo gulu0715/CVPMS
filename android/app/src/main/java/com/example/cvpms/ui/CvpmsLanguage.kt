@@ -327,7 +327,21 @@ private val chineseUiText = mapOf(
     "No parcels are currently awaiting collection." to "目前没有等待领取的包裹。",
     "Your account has no active Unit membership. Contact the administrator." to "你的账号目前没有有效住宅单位关联，请联系管理员。",
     "Validation response received." to "已收到验证响应。",
-    "Camera unavailable? Enter the one-time pass token above. Entry is never approved without a successful server response." to "无法使用相机？请在上方手动输入一次性通行代码。未获得服务器成功验证时，系统不会批准入场。"
+    "Camera unavailable? Enter the one-time pass token above. Entry is never approved without a successful server response." to "无法使用相机？请在上方手动输入一次性通行代码。未获得服务器成功验证时，系统不会批准入场。",
+    "Manage account roles and access status. New Resident accounts become active automatically after a valid Unit Access Key is accepted." to "管理账号角色与访问状态。住户使用有效的住宅访问密钥完成注册后，账号会自动启用。",
+    "Parcel Receiving records the selected Owner and creates an in-app notification. The Owner generates their personal collection code inside CVPMS; Guard never receives the Owner's OTP." to "接收包裹时会指定实际收件住户并建立应用内通知。包裹所有人可在 CVPMS 内生成个人领取代码；保安不会取得所有人的 OTP。",
+    "SECURE CREDENTIAL" to "安全凭证",
+    "Choose the parcel presented at the guardhouse. The next screen verifies the OTP against the actual Owner or active Delegate." to "选择住户带到保安岗亭的包裹。下一步会核对真正的包裹所有人或有效代领人的 OTP。",
+    "Received: " to "接收时间：",
+    "Only assign this parcel after confirming the actual recipient. The selected Resident will be the only household user notified." to "确认实际收件人后才分配此包裹。系统只会通知所选住户，不会通知同一单位的其他家庭成员。",
+    "Revoking access immediately blocks parcel viewing and collection, and cancels any unused OTP for that Resident." to "撤销共享后会立即停止该住户查看及领取包裹，并取消该住户尚未使用的 OTP。",
+    "Visitor" to "访客",
+    "Parcel" to "包裹",
+    "Collection" to "领取记录",
+    "Parcel notification" to "包裹通知",
+    "Record" to "记录",
+    "Scan the resident's one-time QR pass. The server checks its approval status, expiry and usage before recording entry." to "扫描住户的一次性 QR 通行证。服务器会在登记入场前检查批准状态、有效期限及是否已使用。",
+    "Only a successful server validation can approve entry. Expired or previously used passes are rejected." to "只有服务器验证成功才可批准入场。已过期或已使用过的通行证会被拒绝。"
 )
 
 @Composable
