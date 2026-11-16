@@ -2,7 +2,7 @@
 -- Run against an isolated local database after all migrations have been applied.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(42);
+select extensions.plan(45);
 
 select extensions.ok(to_regclass('public.parcels') is not null, 'parcels table exists');
 select extensions.ok(to_regclass('public.parcel_collections') is not null, 'parcel_collections table exists');
@@ -218,6 +218,19 @@ select extensions.ok(
   and position('registration_access_keys' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) > 0
   and position('resident_removed_from_unit' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) > 0,
   'Resident removal rotates or revokes the Unit Key and records an audit event'
+);
+
+select extensions.ok(
+  to_regprocedure('public.admin_list_unit_access_key_status()') is not null,
+  'Admin Unit Access Key status RPC is present with the no-argument signature expected by PostgREST'
+);
+select extensions.ok(
+  has_function_privilege('authenticated', 'public.admin_list_unit_access_key_status()', 'EXECUTE'),
+  'authenticated role can invoke the Admin-gated Unit Access Key status RPC'
+);
+select extensions.ok(
+  not has_function_privilege('anon', 'public.admin_list_unit_access_key_status()', 'EXECUTE'),
+  'anonymous role cannot invoke the Unit Access Key status RPC'
 );
 
 select * from extensions.finish();
