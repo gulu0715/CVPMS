@@ -453,7 +453,8 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             val parcelId = string(source, "id")
             val owned = source.get("recipient_user_id")?.takeUnless { it.isJsonNull }?.asString
             val parcelShares = shares.filter { it.isJsonObject && string(it.asJsonObject, "parcel_id") == parcelId }
-            val shared = parcelShares.firstOrNull()
+            val shared = parcelShares.firstOrNull { it.isJsonObject && string(it.asJsonObject, "shared_with_user_id") == currentUserId }
+                ?: parcelShares.firstOrNull { it.isJsonObject && string(it.asJsonObject, "owner_user_id") == currentUserId }
             data.add(JsonObject().apply {
                 add("id", source.get("id") ?: JsonNull.INSTANCE)
                 add("unit_id", source.get("unit_id") ?: JsonNull.INSTANCE)
