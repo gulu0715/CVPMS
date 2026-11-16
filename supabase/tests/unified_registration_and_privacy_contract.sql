@@ -91,6 +91,11 @@ begin
   if has_function_privilege('authenticated','public.admin_approve_resident_to_unit(uuid,uuid)','EXECUTE') then
     raise exception 'legacy Resident Admin approval RPC must be retired';
   end if;
+
+  if has_function_privilege('authenticated','public.admin_assign_primary_resident(uuid,uuid)','EXECUTE')
+     or has_function_privilege('authenticated','public.admin_change_primary_resident(uuid,uuid)','EXECUTE') then
+    raise exception 'legacy Primary Resident hierarchy RPCs must be retired';
+  end if;
   if has_function_privilege('authenticated','public.resident_invite_household_member(uuid,text,integer)','EXECUTE') then
     raise exception 'legacy household invitation RPC must be retired';
   end if;
