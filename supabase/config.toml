@@ -5,3 +5,9 @@ project_id = "kungburtizbyaxiifkck"
 # caller's bearer JWT explicitly inside the Edge Function.
 [functions.resident-registration]
 verify_jwt = false
+
+# CVPMS uses email as a login identifier only. The registration Edge Function
+# creates already-confirmed identities; no confirmation email / magic link flow.
+[auth.email]
+enable_signup = true
+enable_confirmations = false
