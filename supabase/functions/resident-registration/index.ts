@@ -138,14 +138,22 @@ async function registerResident(req: Request, input: Record<string, unknown>) {
 
   const email = String(input.email ?? "").trim().toLowerCase();
   const password = String(input.password ?? "");
+  const confirmation = String(input.confirm_password ?? "");
   const fullName = String(input.full_name ?? "").trim();
   const phone = String(input.phone ?? "").trim();
   const accessKey = String(input.unit_access_key ?? "");
 
-  if (!email || !password || !fullName || !phone || !accessKey) {
+  if (!email || !password || !confirmation || !fullName || !phone || !accessKey) {
     return json(400, {
       success: false,
-      message: "Name, Email, Phone, Password and Unit Access Key are required.",
+      message: "Name, Email, Phone, Password, Confirm Password and Unit Access Key are required.",
+    });
+  }
+  if (password !== confirmation) {
+    return json(422, {
+      success: false,
+      code: "password_confirmation_mismatch",
+      message: "Password and Confirm Password do not match.",
     });
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
