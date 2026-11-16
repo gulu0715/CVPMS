@@ -868,3 +868,7 @@ on public.parcel_notifications
 for select
 to authenticated
 using (recipient_user_id = (select auth.uid()));
+
+-- Authenticated users may only mark their own notification as read.
+revoke update on public.parcel_notifications from anon, authenticated;
+grant update (read_at) on public.parcel_notifications to authenticated;
