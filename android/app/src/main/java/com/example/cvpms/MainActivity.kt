@@ -319,6 +319,8 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     var actionItem by remember { mutableStateOf<JsonObject?>(null) }
     var actionMode by remember { mutableStateOf("") }
     var availableUnits by remember { mutableStateOf(JsonArray()) }
+    var showParcelDialog by remember { mutableStateOf(false) }
+    var parcelUnits by remember { mutableStateOf(JsonArray()) }
     val scope = rememberCoroutineScope()
 
     val endpoint = when (route) {
@@ -402,7 +404,15 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             formTitle = "Create visitor pass"; formEndpoint = "visitor-pre-approvals/";
             formSpec = listOf(FieldSpec("unit_id", "Your unit ID"), FieldSpec("visitor_name", "Visitor name"), FieldSpec("visitor_phone", "Phone (optional)"), FieldSpec("vehicle_plate", "Vehicle plate (optional)"), FieldSpec("purpose", "Purpose"), FieldSpec("expected_at", "Expected time (ISO 8601)", expected), FieldSpec("expires_at", "Pass expiry (ISO 8601)", expiry)); showForm = true
         }) else null
-        "parcels" -> if (role == "GUARD") ({ formTitle = "Receive new parcel"; formEndpoint = "parcels/"; formSpec = listOf(FieldSpec("unit_id", "Target unit ID"), FieldSpec("recipient_name", "Resident / recipient name"), FieldSpec("courier_company", "Courier company"), FieldSpec("tracking_number", "Tracking number (optional)"), FieldSpec("description", "Description (optional)"), FieldSpec("condition_notes", "Condition / notes (optional)")); showForm = true }) else null
+        "parcels" -> if (role == "GUARD") ({
+            scope.launch {
+                try {
+                    val unitResponse = api.get("units/")
+                    parcelUnits = unitResponse.getAsJsonArray("data") ?: JsonArray()
+                    showParcelDialog = true
+                } catch (e: Exception) { message = friendlyError(e) }
+            }
+        }) else null
         else -> null
     }
 
@@ -535,6 +545,27 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                 }
             }
         }
+    }
+
+    if (showParcelDialog) {
+        ParcelReceiveDialog(
+            units = parcelUnits,
+            busy = busy,
+            loadResidents = { unitId -> api.unitResidents(unitId) },
+            onDismiss = { showParcelDialog = false },
+            onSubmit = { payload ->
+                scope.launch {
+                    submit("parcels/", payload) { data ->
+                        if (data.has("collection_otp")) {
+                            secretTitle = "Parcel collection OTP"
+                            secretDescription = "This code belongs only to the selected Resident. Give it securely to that Resident. Only its hash is stored in the database."
+                            secretValue = data.get("collection_otp").asString
+                        }
+                    }
+                    showParcelDialog = false
+                }
+            },
+        )
     }
 
     if (showForm) {
@@ -1090,6 +1121,138 @@ private fun EditProfileDialog(
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = CvpmsTokens.SecondaryText) } }
+    )
+}
+
+@Composable
+private fun ParcelReceiveDialog(
+    units: JsonArray,
+    busy: Boolean,
+    loadResidents: suspend (String) -> JsonArray,
+    onDismiss: () -> Unit,
+    onSubmit: (JsonObject) -> Unit,
+) {
+    var selectedUnitId by remember { mutableStateOf("") }
+    var selectedUnitLabel by remember { mutableStateOf("") }
+    var selectedResidentId by remember { mutableStateOf("") }
+    var selectedResidentLabel by remember { mutableStateOf("") }
+    var residents by remember { mutableStateOf(JsonArray()) }
+    var unitExpanded by remember { mutableStateOf(false) }
+    var residentExpanded by remember { mutableStateOf(false) }
+    var courier by remember { mutableStateOf("") }
+    var tracking by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var loadingResidents by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = CvpmsTokens.Surface,
+        titleContentColor = CvpmsTokens.Navy,
+        textContentColor = CvpmsTokens.SecondaryText,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("PARCEL RECEIVING", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
+                Text(tx("Receive a parcel","登记收到包裹"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Text(tx("Choose the exact Unit and the individual Resident. A parcel without a selected owner must not be visible to household members.",
+                    "选择正确的住宅单位及个人收件住户。包裹必须指定 Owner，不能自动对整个家庭开放。"), style = MaterialTheme.typography.bodySmall)
+                Box {
+                    OutlinedButton(onClick = { unitExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
+                        Text(selectedUnitLabel.ifBlank { tx("Select residential unit","选择住宅单位") }, modifier = Modifier.weight(1f))
+                        Text("⌄")
+                    }
+                    DropdownMenu(expanded = unitExpanded, onDismissRequest = { unitExpanded = false }) {
+                        units.forEach { element ->
+                            if (element.isJsonObject) {
+                                val unit = element.asJsonObject
+                                DropdownMenuItem(
+                                    text = { Text(unit.get("unit_code")?.asString ?: "Unit") },
+                                    onClick = {
+                                        selectedUnitId = unit.get("id")?.asString.orEmpty()
+                                        selectedUnitLabel = unit.get("unit_code")?.asString.orEmpty()
+                                        selectedResidentId = ""
+                                        selectedResidentLabel = ""
+                                        residents = JsonArray()
+                                        unitExpanded = false
+                                        loadingResidents = true
+                                        scope.launch {
+                                            residents = try { loadResidents(selectedUnitId) } catch (_: Exception) { JsonArray() }
+                                            loadingResidents = false
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                Box {
+                    OutlinedButton(
+                        onClick = { residentExpanded = true },
+                        enabled = selectedUnitId.isNotBlank() && !loadingResidents,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(13.dp),
+                    ) {
+                        Text(
+                            when {
+                                loadingResidents -> tx("Loading Residents…","正在加载住户…")
+                                selectedResidentLabel.isNotBlank() -> selectedResidentLabel
+                                else -> tx("Select parcel Owner","选择包裹 Owner")
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text("⌄")
+                    }
+                    DropdownMenu(expanded = residentExpanded, onDismissRequest = { residentExpanded = false }) {
+                        residents.forEach { element ->
+                            if (element.isJsonObject) {
+                                val resident = element.asJsonObject
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(resident.get("full_name")?.asString ?: "Resident")
+                                            Text(resident.get("membership_role")?.asString?.uppercase() ?: "MEMBER", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                                        }
+                                    },
+                                    onClick = {
+                                        selectedResidentId = resident.get("user_id")?.asString.orEmpty()
+                                        selectedResidentLabel = resident.get("full_name")?.asString ?: "Resident"
+                                        residentExpanded = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(courier, { courier = it }, label = { Text(tx("Courier company","快递公司")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(tracking, { tracking = it }, label = { Text(tx("Tracking number (optional)","物流单号（选填）")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(description, { description = it }, label = { Text(tx("Description / condition notes (optional)","包裹描述 / 状况（选填）")) }, modifier = Modifier.fillMaxWidth(), minLines = 2, shape = RoundedCornerShape(13.dp))
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !busy && !loadingResidents && selectedUnitId.isNotBlank() && selectedResidentId.isNotBlank(),
+                onClick = {
+                    onSubmit(JsonObject().apply {
+                        addProperty("unit_id", selectedUnitId)
+                        addProperty("recipient_user_id", selectedResidentId)
+                        if (courier.isNotBlank()) addProperty("courier_company", courier.trim())
+                        if (tracking.isNotBlank()) addProperty("tracking_number", tracking.trim())
+                        if (description.isNotBlank()) addProperty("description", description.trim())
+                    })
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                else Text(tx("Register parcel","登记包裹"))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel","取消")) } },
     )
 }
 
