@@ -1482,6 +1482,7 @@ private fun ParcelReceiveDialog(
     var selectedUnitLabel by remember { mutableStateOf("") }
     var selectedResidentId by remember { mutableStateOf("") }
     var selectedResidentLabel by remember { mutableStateOf("") }
+    var unassignedRecipient by remember { mutableStateOf(false) }
     var residents by remember { mutableStateOf(JsonArray()) }
     var unitExpanded by remember { mutableStateOf(false) }
     var residentExpanded by remember { mutableStateOf(false) }
@@ -1505,8 +1506,8 @@ private fun ParcelReceiveDialog(
         },
         text = {
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                Text(tx("Choose the exact Unit and the individual Resident. A parcel without a selected owner must not be visible to household members.",
-                    "选择正确的住宅单位及个人收件住户。包裹必须指定 Owner，不能自动对整个家庭开放。"), style = MaterialTheme.typography.bodySmall)
+                Text(tx("Choose the exact Unit and actual Resident. When the recipient is unknown or not registered, choose Unassigned; only staff can see it until an Owner is assigned.",
+                    "选择正确的住宅单位及实际收件住户。如果收件人未知或尚未注册，可选择暂未分配；在指定 Owner 前只有工作人员能查看。"), style = MaterialTheme.typography.bodySmall)
                 Box {
                     OutlinedButton(onClick = { unitExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
                         Text(selectedUnitLabel.ifBlank { tx("Select residential unit","选择住宅单位") }, modifier = Modifier.weight(1f))
@@ -1523,6 +1524,7 @@ private fun ParcelReceiveDialog(
                                         selectedUnitLabel = unit.get("unit_code")?.asString.orEmpty()
                                         selectedResidentId = ""
                                         selectedResidentLabel = ""
+                                        unassignedRecipient = false
                                         residents = JsonArray()
                                         unitExpanded = false
                                         loadingResidents = true
@@ -1551,6 +1553,7 @@ private fun ParcelReceiveDialog(
                             when {
                                 loadingResidents -> tx("Loading Residents…","正在加载住户…")
                                 selectedResidentLabel.isNotBlank() -> selectedResidentLabel
+                                unassignedRecipient -> tx("Unassigned (staff only)","暂未分配（仅工作人员可见）")
                                 else -> tx("Select parcel Owner","选择包裹 Owner")
                             },
                             modifier = Modifier.weight(1f),
@@ -1558,6 +1561,15 @@ private fun ParcelReceiveDialog(
                         Text("⌄")
                     }
                     DropdownMenu(expanded = residentExpanded, onDismissRequest = { residentExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Column { Text(tx("Unassigned — staff only","暂未分配 — 仅工作人员可见")); Text(tx("No Resident notification until an Owner is assigned","分配 Owner 前不会通知住户"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText) } },
+                            onClick = {
+                                selectedResidentId = ""
+                                selectedResidentLabel = tx("Unassigned (staff only)","暂未分配（仅工作人员可见）")
+                                unassignedRecipient = true
+                                residentExpanded = false
+                            },
+                        )
                         residents.forEach { element ->
                             if (element.isJsonObject) {
                                 val resident = element.asJsonObject
@@ -1571,6 +1583,7 @@ private fun ParcelReceiveDialog(
                                     onClick = {
                                         selectedResidentId = resident.get("user_id")?.asString.orEmpty()
                                         selectedResidentLabel = resident.get("full_name")?.asString ?: "Resident"
+                                        unassignedRecipient = false
                                         residentExpanded = false
                                     },
                                 )
@@ -1585,11 +1598,13 @@ private fun ParcelReceiveDialog(
         },
         confirmButton = {
             Button(
-                enabled = !busy && !loadingResidents && selectedUnitId.isNotBlank() && selectedResidentId.isNotBlank(),
+                enabled = !busy && !loadingResidents && selectedUnitId.isNotBlank() &&
+                    (selectedResidentId.isNotBlank() || unassignedRecipient),
                 onClick = {
                     onSubmit(JsonObject().apply {
                         addProperty("unit_id", selectedUnitId)
-                        addProperty("recipient_user_id", selectedResidentId)
+                        if (unassignedRecipient) add("recipient_user_id", JsonNull.INSTANCE)
+                        else addProperty("recipient_user_id", selectedResidentId)
                         if (courier.isNotBlank()) addProperty("courier_company", courier.trim())
                         if (tracking.isNotBlank()) addProperty("tracking_number", tracking.trim())
                         if (description.isNotBlank()) addProperty("description", description.trim())
