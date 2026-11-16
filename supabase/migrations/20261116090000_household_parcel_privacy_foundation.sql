@@ -852,6 +852,7 @@ revoke all on function public.guard_register_parcel_for_resident(uuid, uuid, tex
 revoke all on function public.guard_register_parcel(uuid, text, text, text, text) from public, anon, authenticated;
 revoke all on function public.guard_verify_parcel_otp(uuid, text) from public, anon, authenticated;
 revoke all on function public.resident_share_parcel(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.resident_revoke_parcel_share(uuid) from public, anon, authenticated;
 revoke all on function public.resident_get_household_overview() from public, anon, authenticated;
 revoke all on function public.admin_approve_resident_to_unit(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.admin_approve_existing_household_member(uuid) from public, anon, authenticated;
