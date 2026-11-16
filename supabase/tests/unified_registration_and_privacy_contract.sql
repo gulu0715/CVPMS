@@ -42,6 +42,22 @@ begin
   from pg_class c where c.oid='public.parcel_collection_credentials'::regclass;
   if not coalesce(v_rls,false) then raise exception 'RLS must be enabled on parcel_collection_credentials'; end if;
 
+  select c.relrowsecurity into v_rls
+  from pg_class c where c.oid='public.parcel_notifications'::regclass;
+  if not coalesce(v_rls,false) then raise exception 'RLS must be enabled on parcel_notifications'; end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname='public'
+      and tablename='parcel_notifications'
+      and policyname='notifications_read_own'
+      and cmd='SELECT'
+      and qual ilike '%auth.uid%'
+      and qual not ilike '%is_admin%'
+  ) then
+    raise exception 'Parcel notifications must be recipient-only';
+  end if;
+
   if has_table_privilege('authenticated','public.parcel_collection_credentials','SELECT') then
     raise exception 'Android authenticated clients must not SELECT collection credentials';
   end if;
