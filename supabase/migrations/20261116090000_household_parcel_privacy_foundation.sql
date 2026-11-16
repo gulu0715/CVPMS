@@ -517,6 +517,11 @@ begin
   for update;
   if not found then raise exception 'parcel_owner_required_or_already_collected'; end if;
 
+  if not exists (
+    select 1 from public.unit_memberships m
+    where m.unit_id=v_unit_id and m.user_id=v_uid and m.is_active
+  ) then raise exception 'parcel_owner_not_active_member_of_unit'; end if;
+
   if not exists(
     select 1 from public.unit_memberships m
     join public.profiles p on p.id=m.user_id
