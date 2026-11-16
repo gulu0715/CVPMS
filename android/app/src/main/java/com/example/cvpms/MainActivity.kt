@@ -429,7 +429,38 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
 
     Column(modifier.background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 14.dp)) {
         when (route) {
-            "dashboard" -> DashboardScreen(response, role, displayName, loading, message, onRetry = { reload() }, onNavigate = onNavigate)
+            "dashboard" -> DashboardScreen(
+                response, role, displayName, loading, message,
+                onRetry = { reload() },
+                onNavigate = { target ->
+                    when (target) {
+                        "action_receive_parcel" -> createAction?.invoke()
+                        "action_create_visitor_pass" -> {
+                            val unitId = response?.getAsJsonObject("data")?.get("unit_id")?.asString.orEmpty()
+                            if (unitId.isBlank()) {
+                                message = tx("Your account has no active Unit membership. Contact the administrator.",
+                                    "你的账号尚未关联有效住宅单位，请联系管理员。")
+                            } else {
+                                val expected = OffsetDateTime.now().plusMinutes(30).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                                val expiry = OffsetDateTime.now().plusHours(4).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                                formTitle = "Create visitor pass"
+                                formEndpoint = "visitor-pre-approvals/"
+                                formSpec = listOf(
+                                    FieldSpec("unit_id", "Your residential unit", unitId),
+                                    FieldSpec("visitor_name", "Visitor name"),
+                                    FieldSpec("visitor_phone", "Phone (optional)"),
+                                    FieldSpec("vehicle_plate", "Vehicle plate (optional)"),
+                                    FieldSpec("purpose", "Purpose"),
+                                    FieldSpec("expected_at", "Expected time (ISO 8601)", expected),
+                                    FieldSpec("expires_at", "Pass expiry (ISO 8601)", expiry),
+                                )
+                                showForm = true
+                            }
+                        }
+                        else -> onNavigate(target)
+                    }
+                },
+            )
             "qrvalidate" -> PremiumQrValidationScreen(api, message = message, onMessage = { message = it }, onRefresh = { reload() })
             "profile" -> ProfileContent(response, loading, message, onEditProfile = { actionMode = "edit_profile"; actionItem = JsonObject() }, onChangePassword = { actionMode = "change_password"; actionItem = JsonObject() }, onChangeUnit = { actionMode = "change_unit"; actionItem = JsonObject() })
             "household" -> HouseholdContent(
