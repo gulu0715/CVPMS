@@ -123,37 +123,17 @@ fun DashboardScreen(
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tx("Community overview","社区概览"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
-                Spacer(Modifier.weight(1f))
-                Text(tx("LIVE DATA","实时数据"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
-            }
-            if (values == null || values.entrySet().isEmpty()) {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(tx("No overview data available","目前没有概览数据"), fontWeight = FontWeight.SemiBold, color = CvpmsTokens.PrimaryText)
-                        Text(tx("Check your account access and network connection, then try again.","请检查账号权限与网络连接，然后重试。"), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
-                        OutlinedButton(onClick = onRetry) { Text(tx("Refresh data","刷新数据")) }
-                    }
-                }
-            } else {
-                metrics.chunked(2).forEach { pair ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                        pair.forEach { metric ->
-                            val value = values.get(metric.key)?.let { element ->
-                                if (element.isJsonNull) "—" else runCatching { element.asString }.getOrDefault(element.toString())
-                            } ?: "—"
-                            MetricCard(metric, value, Modifier.weight(1f))
-                        }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(tx("Quick access","快捷入口"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tx("Your next actions","快速操作"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
+                Spacer(Modifier.weight(1f))
+                Text(roleTitle(role), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
+            }
+            Text(
+                tx("Choose a task to continue. These shortcuts open the relevant workspace.","选择要处理的事项，快捷入口会带你进入对应工作页面。"),
+                style = MaterialTheme.typography.bodySmall,
+                color = CvpmsTokens.SecondaryText,
+            )
             quickLinks(role).chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(11.dp), modifier = Modifier.fillMaxWidth()) {
                     pair.forEach { link ->
@@ -183,14 +163,9 @@ fun DashboardScreen(
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(tx("Quick guide","使用指南"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            ) {
-                Text(roleGuide(role), modifier = Modifier.fillMaxWidth().padding(16.dp), color = CvpmsTokens.SecondaryText, style = MaterialTheme.typography.bodyMedium, lineHeight = 22.sp)
+        if (values == null || values.entrySet().isEmpty()) {
+            OutlinedButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
+                Text(tx("Refresh action status","刷新待处理状态"))
             }
         }
     }
@@ -223,20 +198,20 @@ private fun quickLinks(role: String): List<DashboardQuickLink> = when (role) {
     "ADMIN" -> listOf(
         DashboardQuickLink("accounts", "Approvals", "Review account requests", Icons.Outlined.Verified),
         DashboardQuickLink("units", "Residential units", "Manage unit records", Icons.Outlined.HomeWork),
-        DashboardQuickLink("visitors", "Visitor records", "Review gate activity", Icons.Outlined.Badge),
-        DashboardQuickLink("parcels", "Parcel receiving", "Review parcel records", Icons.Outlined.Inventory2),
+        DashboardQuickLink("residents", "Resident management", "Review resident and unit access", Icons.Outlined.PeopleAlt),
+        DashboardQuickLink("visitors", "Visitor operations", "Review gate activity", Icons.Outlined.Badge),
     )
     "GUARD" -> listOf(
         DashboardQuickLink("qrvalidate", "QR validation", "Scan a visitor pass", Icons.Outlined.QrCode2),
-        DashboardQuickLink("visitors", "Visitors", "Register a walk-in", Icons.Outlined.Badge),
-        DashboardQuickLink("parcels", "Receive parcel", "Register a delivery", Icons.Outlined.Inventory2),
+        DashboardQuickLink("parcels", "Receive parcel", "Open parcel receiving", Icons.Outlined.Inventory2),
+        DashboardQuickLink("collections", "Verify collection", "Verify a resident's OTP", Icons.Outlined.Verified),
         DashboardQuickLink("collections", "Collections", "Verify collection OTP", Icons.Outlined.Verified),
     )
     else -> listOf(
         DashboardQuickLink("preapprovals", "Visitor pass", "Pre-approve a guest", Icons.Outlined.QrCode2),
-        DashboardQuickLink("units", "My unit", "View shared unit access", Icons.Outlined.HomeWork),
-        DashboardQuickLink("household", "Household", "Manage invitations", Icons.Outlined.PeopleAlt),
-        DashboardQuickLink("parcels", "My parcels", "Review parcel status", Icons.Outlined.Inventory2),
+        DashboardQuickLink("parcels", "My parcels", "View your parcel workspace", Icons.Outlined.Inventory2),
+        DashboardQuickLink("household", "Household members", "View residents in your unit", Icons.Outlined.PeopleAlt),
+        DashboardQuickLink("notifications", "Notifications", "Review personal updates", Icons.Outlined.Notifications),
     )
 }
 
