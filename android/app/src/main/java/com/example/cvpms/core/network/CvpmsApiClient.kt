@@ -807,25 +807,22 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 setUserAccess(userId, role, status)
                 success(message = if (status == "active") "Account reactivated." else "Account suspended.")
             }
-            clean == "auth/change-password" -> changePassword(required(payload, "old_password"), required(payload, "new_password"))
+            clean == "auth/change-password" -> {
+                val request = payload.deepCopy().apply { addProperty("action", "change_password") }
+                val response = authenticated { auth -> api.residentRegistration(apiKey, auth, request) }
+                val result = body(response)
+                val session = result.getAsJsonObject("data")
+                val access = string(session, "access")
+                val refresh = string(session, "refresh")
+                if (result.get("success")?.asBoolean == true && access.isNotBlank() && refresh.isNotBlank()) {
+                    sessions.save(access, refresh)
+                }
+                result
+            }
             else -> throw IllegalArgumentException("This action is not available in the Supabase backend: POST $path")
         }
     }
 
-    private suspend fun changePassword(oldPassword: String, newPassword: String): JsonObject {
-        require(newPassword.length >= 8) { "New password must contain at least 8 characters." }
-        val user = currentAuthUser()
-        val email = required(user, "email")
-        val reauthenticated = body(api.token(apiKey, "password", rpcArgs(
-            "email" to email,
-            "password" to oldPassword,
-        )))
-        val access = required(reauthenticated, "access_token")
-        val refresh = string(reauthenticated, "refresh_token", sessions.refreshToken().orEmpty())
-        body(api.updateAuthUser(apiKey, bearer(access), jsonObject("password" to newPassword)))
-        sessions.save(access, refresh)
-        return success(message = "Password updated.")
-    }
 
     suspend fun patch(path: String, payload: JsonObject): JsonObject {
         ensureConfigured()
