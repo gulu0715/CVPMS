@@ -969,10 +969,6 @@ private fun HouseholdContent(
                             Text(members.size().toString(), style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
                             Text(tx("Household members","家庭成员"), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.82f))
                         }
-                        Column(Modifier.weight(1f)) {
-                            Text(invitations.count { it.isJsonObject && it.asJsonObject.get("status")?.asString == "PENDING" }.toString(), style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
-                            Text(tx("Pending invites","待处理邀请"), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.82f))
-                        }
                     }
                 }
             }
