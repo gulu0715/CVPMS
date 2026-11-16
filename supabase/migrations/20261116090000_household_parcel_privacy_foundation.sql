@@ -592,6 +592,10 @@ begin
   end if;
 
   update public.parcel_collection_credentials set used_at=now() where id=v_cred.id;
+  update public.parcel_collection_credentials
+     set revoked_at=now()
+   where parcel_id=p_parcel_id and id<>v_cred.id
+     and used_at is null and revoked_at is null;
   update public.parcels
      set status='collected',collected_at=now(),collected_by=p_collector_user_id,updated_at=now()
    where id=p_parcel_id;
