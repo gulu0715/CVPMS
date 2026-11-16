@@ -440,6 +440,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     }
 
     private suspend fun parcels(): JsonObject {
+        val currentUserId = string(currentAuthUser(), "id")
         val rows = asArray(select("parcels", mapOf("select" to "*,residential_units(block_name,unit_number)", "order" to "received_at.desc")))
         val shares = asArray(select("parcel_shares", mapOf("select" to "id,parcel_id,owner_user_id,shared_with_user_id,status", "status" to "eq.active")))
         val data = JsonArray()
@@ -456,8 +457,8 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 addProperty("unit_code", unitCode(source.getAsJsonObject("residential_units")))
                 addProperty("recipient_name", string(source, "recipient_name"))
                 addProperty("recipient_user_id", owned ?: "")
-                addProperty("is_owner", owned != null)
-                addProperty("is_shared_with_me", shared != null && string(shared.asJsonObject, "shared_with_user_id") != owned)
+                addProperty("is_owner", owned == currentUserId)
+                addProperty("is_shared_with_me", shared != null && string(shared.asJsonObject, "shared_with_user_id") == currentUserId)
                 addProperty("share_id", shared?.asJsonObject?.let { string(it, "id") } ?: "")
                 addProperty("shared_with_user_id", shared?.asJsonObject?.let { string(it, "shared_with_user_id") } ?: "")
                 addProperty("courier_company", string(source, "courier_name"))
