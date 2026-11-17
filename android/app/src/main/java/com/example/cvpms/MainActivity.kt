@@ -338,18 +338,26 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     }
 
     fun reload() { refreshKey += 1 }
-    suspend fun submit(path: String, payload: JsonObject, onDone: (JsonObject) -> Unit = {}) {
+    suspend fun submit(path: String, payload: JsonObject, onDone: (JsonObject) -> Unit = {}): Boolean {
         busy = true
         message = ""
-        try {
+        return try {
             val res = api.post(path, payload)
             if (isSuccess(res)) {
                 message = responseMessage(res)
                 onDone(res.getAsJsonObject("data") ?: JsonObject())
                 reload()
-            } else message = responseMessage(res)
-        } catch (e: Exception) { message = friendlyError(e) }
-        busy = false
+                true
+            } else {
+                message = responseMessage(res)
+                false
+            }
+        } catch (e: Exception) {
+            message = friendlyError(e)
+            false
+        } finally {
+            busy = false
+        }
     }
     suspend fun submitPatch(path: String, payload: JsonObject) {
         busy = true
@@ -606,8 +614,14 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             "cancel_pass" -> ConfirmActionDialog("Cancel visitor pass?", "A cancelled QR pass can no longer be used.", { actionItem = null; actionMode = "" }) {
                 scope.launch { submit("visitor-pre-approvals/${actionItem!!.get("id").asString}/cancel/", JsonObject()); actionItem = null; actionMode = "" }
             }
-            "verify_collection" -> VerifyCollectionDialog(busy = busy, onDismiss = { actionItem = null; actionMode = "" }) { code ->
-                scope.launch { submit("parcels/${actionItem!!.get("id").asString}/verify-collection/", jsonObject("code" to code)); actionItem = null; actionMode = "" }
+            "verify_collection" -> VerifyCollectionDialog(busy = busy, message = message, onDismiss = { actionItem = null; actionMode = "" }) { code ->
+                scope.launch {
+                    val completed = submit("parcels/${actionItem!!.get("id").asString}/verify-collection/", jsonObject("code" to code))
+                    if (completed) {
+                        actionItem = null
+                        actionMode = ""
+                    }
+                }
             }
             "change_password" -> ChangePasswordDialog(busy = busy, onDismiss = { actionItem = null; actionMode = "" }) { old, new ->
                 scope.launch { submit("auth/change-password/", jsonObject("old_password" to old, "new_password" to new)); actionItem = null; actionMode = "" }
@@ -1235,8 +1249,14 @@ private fun ConfirmActionDialog(title: String, description: String, onDismiss: (
     )
 }
 
+private fun normalizeOtpInput(value: String): String =
+    value.filter { it in '0'..'9' }.take(6)
+
+private fun isCompleteOtp(value: String): Boolean =
+    value.length == 6 && value.all { it in '0'..'9' }
+
 @Composable
-private fun VerifyCollectionDialog(busy: Boolean, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+private fun VerifyCollectionDialog(busy: Boolean, message: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var code by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1252,21 +1272,35 @@ private fun VerifyCollectionDialog(busy: Boolean, onDismiss: () -> Unit, onConfi
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                Text("Enter the six-digit OTP provided by the resident. The server verifies the code, expiry and attempt limit, then records the signed-in Guard.", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    tx(
+                        "Enter the six-digit OTP provided by the resident. The server verifies the code, expiry and attempt limit, then records the signed-in Guard.",
+                        "输入住户提供的六位 OTP。服务器会验证代码、有效期及尝试次数，并记录当前登录的保安账号。"
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (message.isNotBlank()) PremiumMessageStrip(message)
                 OutlinedTextField(
                     value = code,
-                    onValueChange = { input -> if (input.length <= 6 && input.all(Char::isDigit)) code = input },
+                    onValueChange = { code = normalizeOtpInput(it) },
                     label = { Text(tx("6-digit OTP","六位 OTP")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(13.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 )
-                Text("The parcel is not marked collected unless the backend confirms the OTP.", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                Text(
+                    tx(
+                        "The parcel is not marked collected unless the backend confirms the OTP.",
+                        "只有后端确认 OTP 正确后，包裹才会标记为已领取。"
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = CvpmsTokens.SecondaryText,
+                )
             }
         },
         confirmButton = {
-            Button(enabled = !busy && code.length == 6, onClick = { onConfirm(code) }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) {
+            Button(enabled = !busy && isCompleteOtp(code), onClick = { onConfirm(code) }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text(tx("Verify and collect","验证并完成领取"))
             }
         },
