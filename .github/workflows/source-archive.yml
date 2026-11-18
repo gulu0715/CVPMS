@@ -1,0 +1,43 @@
+name: CVPMS Source Archive
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main source
+        uses: actions/checkout@v4
+
+      - name: Create clean source ZIP and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="CVPMS-source-${GITHUB_SHA}.zip"
+          zip -r "$archive" README.md README_CN.md SECURITY_NOTE_CN.txt .gitignore .github android docs supabase \
+            -x 'android/.gradle/*' \
+               'android/**/.gradle/*' \
+               'android/**/build/*' \
+               'android/local.properties' \
+               'android/**/local.properties' \
+               'supabase/.temp/*' \
+               'supabase/.branches/*' \
+               '*.jks' '*.keystore' '*.p12' '*.env' '*.env.*'
+          unzip -t "$archive"
+          sha256sum "$archive" > "$archive.sha256"
+
+      - name: Upload source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: CVPMS-source-main-${{ github.run_number }}
+          path: |
+            CVPMS-source-${{ github.sha }}.zip
+            CVPMS-source-${{ github.sha }}.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
