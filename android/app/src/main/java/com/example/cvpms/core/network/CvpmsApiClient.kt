@@ -14,6 +14,8 @@ import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.io.IOException
+import java.util.Base64
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 /**
@@ -61,9 +63,26 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         return response.body()
     }
 
+    private fun tokenExpiryEpochSeconds(token: String): Long? = try {
+        val payload = token.split('.').getOrNull(1) ?: return null
+        val decoded = Base64.getUrlDecoder().decode(payload)
+        val claims = com.google.gson.JsonParser.parseString(String(decoded, Charsets.UTF_8)).asJsonObject
+        claims.get("exp")?.takeUnless { it.isJsonNull }?.asLong
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun tokenNeedsRefresh(token: String): Boolean {
+        val expiresAt = tokenExpiryEpochSeconds(token) ?: return false
+        // Refresh slightly early to handle device clock skew and slow mobile networks.
+        return expiresAt <= Instant.now().epochSecond + 90
+    }
+
     private suspend fun refreshAfterUnauthorized(previousToken: String): String = refreshMutex.withLock {
         val latest = sessions.accessToken()
-        if (!latest.isNullOrBlank() && latest != previousToken) return@withLock latest
+        if (!latest.isNullOrBlank() && latest != previousToken && !tokenNeedsRefresh(latest)) {
+            return@withLock latest
+        }
 
         val refresh = sessions.refreshToken()
         if (refresh.isNullOrBlank()) {
@@ -71,28 +90,40 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             throw IOException("Your session has expired. Please sign in again.")
         }
 
-        try {
-            val response = api.token(apiKey, "refresh_token", jsonObject("refresh_token" to refresh))
-            val data = body(response)
-            val access = data.get("access_token")?.asString.orEmpty()
-            val nextRefresh = data.get("refresh_token")?.asString ?: refresh
-            if (access.isBlank()) throw IOException("Supabase did not return a refreshed access token.")
-            sessions.save(access, nextRefresh)
-            access
+        val response = try {
+            api.token(apiKey, "refresh_token", jsonObject("refresh_token" to refresh))
         } catch (e: Exception) {
-            sessions.clear()
+            // A temporary network failure must not destroy a valid refresh token.
             throw e
         }
+        if (!response.isSuccessful) {
+            if (response.code() in setOf(400, 401, 403)) {
+                // These statuses from the refresh endpoint mean the stored refresh token
+                // has been rejected or revoked. Preserve it for all other server failures.
+                sessions.clear()
+            }
+            throw HttpException(response)
+        }
+
+        val data = response.body() ?: throw IOException("Supabase returned an empty refresh response.")
+        val access = data.get("access_token")?.asString.orEmpty()
+        val nextRefresh = data.get("refresh_token")?.asString ?: refresh
+        if (access.isBlank()) throw IOException("Supabase did not return a refreshed access token.")
+        sessions.save(access, nextRefresh)
+        access
     }
 
     private suspend fun <T> authenticated(call: suspend (String) -> Response<T>): Response<T> {
         ensureConfigured()
         val initial = sessions.accessToken()
         if (initial.isNullOrBlank()) throw IOException("Please sign in to continue.")
-        var response = call(bearer(initial))
+
+        // Proactively rotate the access token before it reaches expiry.
+        var activeToken = if (tokenNeedsRefresh(initial)) refreshAfterUnauthorized(initial) else initial
+        var response = call(bearer(activeToken))
         if (response.code() == 401) {
-            val refreshed = refreshAfterUnauthorized(initial)
-            response = call(bearer(refreshed))
+            activeToken = refreshAfterUnauthorized(activeToken)
+            response = call(bearer(activeToken))
         }
         if (!response.isSuccessful) throw HttpException(response)
         return response
@@ -150,8 +181,9 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     private fun unitCode(unit: JsonObject?): String {
         if (unit == null) return ""
         val block = string(unit, "block_name")
+        val floor = string(unit, "floor_label")
         val number = string(unit, "unit_number")
-        return listOf(block, number).filter { it.isNotBlank() }.joinToString(" / ")
+        return listOf(block, floor, number).filter { it.isNotBlank() }.joinToString(" / ")
     }
 
     private fun normalizeUnit(unit: JsonObject): JsonObject = JsonObject().apply {
@@ -173,22 +205,37 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         val profile = profileRows.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
             ?: throw IOException("Your CVPMS profile has not been created. Please contact the administrator.")
         val memberships = asArray(
-            select("unit_memberships", mapOf("select" to "membership_role,unit_id", "user_id" to "eq.$userId", "is_active" to "eq.true"))
+            select("unit_memberships", mapOf("select" to "unit_id", "user_id" to "eq.$userId", "is_active" to "eq.true"))
         )
         val role = string(profile, "app_role", "resident").uppercase()
         val status = profileStatus(string(profile, "account_status", "pending"))
+        if (status != "ACTIVE") {
+            throw IOException("This CVPMS account is not active. Contact the management office for assistance.")
+        }
         val data = profile.deepCopy().apply {
             addProperty("display_name", string(profile, "full_name", "CVPMS User"))
             addProperty("email", string(authUser, "email"))
             addProperty("role", role)
             addProperty("status", status)
-            addProperty("can_manage_members", memberships.any { it.isJsonObject && string(it.asJsonObject, "membership_role") == "primary" })
-            addProperty("can_accept_household_invitation", role == "RESIDENT" && status in setOf("ACTIVE", "PENDING_APPROVAL"))
+            addProperty("can_manage_members", false)
+            addProperty("can_accept_household_invitation", false)
         }
         if (role == "RESIDENT") {
+            val activeMembership = memberships.firstOrNull { it.isJsonObject }
+            val unitId = activeMembership?.asJsonObject?.let { string(it, "unit_id") }.orEmpty()
+            if (unitId.isNotBlank()) {
+                val unit = firstObject(select("residential_units", mapOf(
+                    "select" to "id,block_name,unit_number,floor_label",
+                    "id" to "eq.$unitId",
+                )))
+                if (unit != null) {
+                    data.addProperty("unit_id", unitId)
+                    data.addProperty("unit_code", unitCode(unit))
+                }
+            }
             val household = try { rpc("resident_get_household_overview") } catch (_: Exception) { JsonNull.INSTANCE }
             if (household.isJsonObject) {
-                data.addProperty("can_manage_members", household.asJsonObject.get("can_manage_members")?.asBoolean == true)
+                data.addProperty("can_manage_members", false)
                 data.addProperty("can_accept_household_invitation", household.asJsonObject.get("can_accept_household_invitation")?.asBoolean == true)
             }
         }
@@ -206,7 +253,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val visitors = asArray(select("visitor_records", mapOf("select" to "id", "status" to "eq.checked_in")))
                 val parcels = asArray(select("parcels", mapOf("select" to "id", "status" to "in.(received,notified)")))
                 data.addProperty("Accounts", accounts.size())
-                data.addProperty("Pending approvals", accounts.count { it.isJsonObject && string(it.asJsonObject, "account_status") == "pending" })
+                data.addProperty("Residents", accounts.count { it.isJsonObject && string(it.asJsonObject, "app_role") == "resident" && string(it.asJsonObject, "account_status") == "active" })
                 data.addProperty("Residential units", units.size())
                 data.addProperty("Visitors on site", visitors.size())
                 data.addProperty("Parcels awaiting collection", parcels.size())
@@ -231,6 +278,8 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 data.addProperty("Visitor records", visitors.size())
                 data.addProperty("Parcels awaiting collection", parcels.size())
                 data.addProperty("Unread parcel notifications", notifications.size())
+                if (me.has("unit_id")) data.add("unit_id", me.get("unit_id"))
+                if (me.has("unit_code")) data.add("unit_code", me.get("unit_code"))
             }
         }
         return success(data, "Dashboard updated.")
@@ -239,12 +288,35 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     private suspend fun units(): JsonObject {
         val rows = asArray(select("residential_units", mapOf("select" to "*", "order" to "block_name.asc,unit_number.asc")))
         val memberships = asArray(select("unit_memberships", mapOf("select" to "unit_id", "is_active" to "eq.true")))
+        val currentRole = string(profileMe(), "role", "")
+        // Older hosted schemas may not yet expose this Admin-only RPC. A missing
+        // RPC/schema-cache entry must not block the Units page or be treated as
+        // "no key": key actions remain disabled until the status is known.
+        val keyStatuses: JsonArray? = if (currentRole == "ADMIN") {
+            try {
+                asArray(rpc("admin_list_unit_access_key_status"))
+            } catch (_: Exception) {
+                null
+            }
+        } else {
+            JsonArray()
+        }
         val data = JsonArray()
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
             val item = normalizeUnit(row.asJsonObject)
             val id = string(item, "id")
             item.addProperty("member_count", memberships.count { it.isJsonObject && string(it.asJsonObject, "unit_id") == id })
+            if (keyStatuses == null) {
+                item.add("has_active_access_key", JsonNull.INSTANCE)
+                item.addProperty("key_status_unavailable", true)
+            } else {
+                val keyStatusRow = keyStatuses.firstOrNull {
+                    it.isJsonObject && string(it.asJsonObject, "unit_id") == id
+                }?.asJsonObject
+                item.addProperty("has_active_access_key", keyStatusRow?.get("has_active_access_key")?.takeUnless { it.isJsonNull }?.asBoolean ?: false)
+                item.addProperty("key_status_unavailable", false)
+            }
             data.add(item)
         }
         return success(data, "Residential units loaded.")
@@ -257,7 +329,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             "is_active" to "eq.true",
         ))) else JsonArray()
         val unitRows = if (residentsOnly) asArray(select("residential_units", mapOf(
-            "select" to "id,block_name,unit_number",
+            "select" to "id,block_name,floor_label,unit_number",
         ))) else JsonArray()
         val unitCodes = unitRows.filter { it.isJsonObject }.associate { unit ->
             string(unit.asJsonObject, "id") to unitCode(unit.asJsonObject)
@@ -277,14 +349,17 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 addProperty("status", profileStatus(string(source, "account_status")))
                 addProperty("created_at", string(source, "created_at"))
                 if (residentsOnly) {
-                    val linkedUnits = membershipRows.filter { membership ->
+                    val residentMemberships = membershipRows.filter { membership ->
                         membership.isJsonObject && string(membership.asJsonObject, "user_id") == string(source, "user_id")
-                    }.mapNotNull { membership ->
+                    }
+                    val linkedUnits = residentMemberships.mapNotNull { membership ->
                         val m = membership.asJsonObject
                         val code = unitCodes[string(m, "unit_id")].orEmpty()
-                        if (code.isBlank()) null else "$code (${upper(string(m, "membership_role"))})"
+                        if (code.isBlank()) null else code
                     }
                     addProperty("units", linkedUnits.joinToString(", ").ifBlank { "Not assigned" })
+                    addProperty("unit_id", residentMemberships.firstOrNull()?.asJsonObject?.let { string(it, "unit_id") }.orEmpty())
+                    addProperty("active_unit_count", residentMemberships.size)
                 }
             })
         }
@@ -292,13 +367,34 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     }
 
     private suspend fun household(): JsonObject {
-        val result = rpc("resident_get_household_overview")
-        if (!result.isJsonObject) throw IOException("Household information is unavailable for this account.")
-        return success(result, "Household information loaded.")
+        val source = rpc("resident_get_household_overview")
+        if (!source.isJsonObject) throw IOException("Household information is unavailable for this account.")
+        val original = source.asJsonObject
+        val members = JsonArray()
+        asArray(original.get("members") ?: JsonNull.INSTANCE).forEach { row ->
+            if (!row.isJsonObject) return@forEach
+            val member = row.asJsonObject
+            members.add(JsonObject().apply {
+                add("user_id", member.get("id") ?: JsonNull.INSTANCE)
+                add("unit_id", member.get("unit_id") ?: JsonNull.INSTANCE)
+                addProperty("display_name", string(member, "display_name", "Resident"))
+                addProperty("role", "Resident")
+                addProperty("membership_role", "member")
+                addProperty("unit_code", string(member, "unit_code"))
+            })
+        }
+        val data = JsonObject().apply {
+            add("units", original.get("units") ?: JsonArray())
+            add("members", members)
+            add("invitations", JsonArray())
+            addProperty("can_manage_members", false)
+            addProperty("can_accept_household_invitation", false)
+        }
+        return success(data, "Independent household accounts loaded.")
     }
 
     private suspend fun visitors(): JsonObject {
-        val rows = asArray(select("visitor_records", mapOf("select" to "*,residential_units(block_name,unit_number)", "order" to "checked_in_at.desc")))
+        val rows = asArray(select("visitor_records", mapOf("select" to "*,residential_units(block_name,floor_label,unit_number)", "order" to "checked_in_at.desc")))
         val data = JsonArray()
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
@@ -322,7 +418,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     }
 
     private suspend fun preApprovals(): JsonObject {
-        val rows = asArray(select("visitor_pre_approvals", mapOf("select" to "*,residential_units(block_name,unit_number)", "order" to "created_at.desc")))
+        val rows = asArray(select("visitor_pre_approvals", mapOf("select" to "*,residential_units(block_name,floor_label,unit_number)", "order" to "created_at.desc")))
         val data = JsonArray()
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
@@ -350,16 +446,29 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     }
 
     private suspend fun parcels(): JsonObject {
+        val currentUserId = string(currentAuthUser(), "id")
         val rows = asArray(select("parcels", mapOf("select" to "*,residential_units(block_name,unit_number)", "order" to "received_at.desc")))
+        val shares = asArray(select("parcel_shares", mapOf("select" to "id,parcel_id,owner_user_id,shared_with_user_id,status", "status" to "eq.active")))
         val data = JsonArray()
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
             val source = row.asJsonObject
+            val parcelId = string(source, "id")
+            val owned = source.get("recipient_user_id")?.takeUnless { it.isJsonNull }?.asString
+            val parcelShares = shares.filter { it.isJsonObject && string(it.asJsonObject, "parcel_id") == parcelId }
+            val shared = parcelShares.firstOrNull { it.isJsonObject && string(it.asJsonObject, "shared_with_user_id") == currentUserId }
+                ?: parcelShares.firstOrNull { it.isJsonObject && string(it.asJsonObject, "owner_user_id") == currentUserId }
             data.add(JsonObject().apply {
                 add("id", source.get("id") ?: JsonNull.INSTANCE)
                 add("unit_id", source.get("unit_id") ?: JsonNull.INSTANCE)
                 addProperty("unit_code", unitCode(source.getAsJsonObject("residential_units")))
                 addProperty("recipient_name", string(source, "recipient_name"))
+                addProperty("recipient_user_id", owned ?: "")
+                addProperty("is_owner", owned == currentUserId)
+                addProperty("is_shared_with_me", shared != null && string(shared.asJsonObject, "shared_with_user_id") == currentUserId)
+                addProperty("share_id", shared?.asJsonObject?.let { string(it, "id") } ?: "")
+                addProperty("shared_with_user_id", shared?.asJsonObject?.let { string(it, "shared_with_user_id") } ?: "")
+                addProperty("active_share_count", parcelShares.size)
                 addProperty("courier_company", string(source, "courier_name"))
                 addProperty("tracking_number", string(source, "tracking_reference"))
                 addProperty("description", string(source, "description"))
@@ -376,8 +485,33 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     }
 
     private suspend fun collections(): JsonObject {
-        val rows = asArray(select("parcel_collections", mapOf("select" to "*,parcels(id,unit_id,recipient_name,residential_units(block_name,unit_number))", "order" to "verified_at.desc")))
+        val role = string(profileMe(), "role", "RESIDENT")
         val data = JsonArray()
+        if (role == "GUARD") {
+            val rows = asArray(select("parcels", mapOf(
+                "select" to "id,unit_id,recipient_user_id,recipient_name,status,received_at,residential_units(block_name,floor_label,unit_number)",
+                "status" to "in.(received,notified)",
+                "recipient_user_id" to "not.is.null",
+                "order" to "received_at.asc",
+            )))
+            rows.forEach { row ->
+                if (!row.isJsonObject) return@forEach
+                val source = row.asJsonObject
+                val unit = source.getAsJsonObject("residential_units")
+                data.add(JsonObject().apply {
+                    add("id", source.get("id") ?: JsonNull.INSTANCE)
+                    add("parcel_id", source.get("id") ?: JsonNull.INSTANCE)
+                    add("recipient_user_id", source.get("recipient_user_id") ?: JsonNull.INSTANCE)
+                    addProperty("unit_code", unitCode(unit))
+                    addProperty("recipient_name", string(source, "recipient_name"))
+                    addProperty("collected_at", "")
+                    addProperty("received_at", string(source, "received_at"))
+                    addProperty("status", "AWAITING_COLLECTION")
+                })
+            }
+            return success(data, "Parcels awaiting secure handover loaded.")
+        }
+        val rows = asArray(select("parcel_collections", mapOf("select" to "*,parcels(id,unit_id,recipient_name,residential_units(block_name,floor_label,unit_number))", "order" to "verified_at.desc")))
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
             val source = row.asJsonObject
@@ -412,6 +546,27 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         return success(data, "In-app notifications loaded.")
     }
 
+    suspend fun parcelShares(parcelId: String): JsonArray {
+        val result = rpc("resident_list_parcel_shares", rpcArgs("p_parcel_id" to parcelId))
+        return asArray(result)
+    }
+
+    suspend fun parcelCollectors(parcelId: String): JsonArray {
+        return asArray(rpc("guard_list_parcel_collectors", rpcArgs("p_parcel_id" to parcelId)))
+    }
+
+    suspend fun unitResidents(unitId: String): JsonArray {
+        val result = rpc("guard_list_unit_residents", rpcArgs("p_unit_id" to unitId))
+        return JsonArray().apply {
+            asArray(result).forEach { row ->
+                if (row.isJsonObject) add(row.asJsonObject.deepCopy().apply {
+                    addProperty("membership_role", "Resident")
+                })
+            }
+        }
+    }
+
+
     suspend fun get(path: String, query: Map<String, String> = emptyMap()): JsonObject {
         ensureConfigured()
         return when (path.trim('/')) {
@@ -424,9 +579,12 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             "visitors" -> visitors()
             "visitor-pre-approvals" -> preApprovals()
             "parcels" -> parcels()
-            "parcel-collections" -> collections()
-            "admin/notifications" -> notifications()
-            else -> throw IllegalArgumentException("Unsupported CVPMS request: GET $path")
+            "parcel-collections", "collections" -> collections()
+            "admin/notifications", "notifications" -> notifications()
+            else -> if (path.trim('/').matches(Regex("parcels/[^/]+/shares"))) {
+                val parcelId = path.trim('/').split('/')[1]
+                success(parcelShares(parcelId), "Parcel shares loaded.")
+            } else throw IllegalArgumentException("Unsupported CVPMS request: GET $path")
         }
     }
 
@@ -466,23 +624,17 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         val clean = path.trim('/')
         return when {
             clean == "auth/register" -> {
-                val metadata = JsonObject().apply {
-                    addProperty("full_name", required(payload, "display_name"))
-                    val phone = string(payload, "phone").trim()
-                    if (phone.isNotBlank()) addProperty("phone", phone)
-                }
-                val request = JsonObject().apply {
-                    addProperty("email", required(payload, "email").lowercase())
-                    addProperty("password", required(payload, "password"))
-                    add("data", metadata)
-                }
-                val response = body(api.signUp(apiKey, request))
-                val createdUser = response.get("user")?.takeIf { it.isJsonObject }?.asJsonObject
-                success(JsonObject().apply {
-                    addProperty("user_id", createdUser?.get("id")?.takeUnless { it.isJsonNull }?.asString
-                        ?: response.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty())
-                    addProperty("confirmation_required", response.get("access_token")?.takeUnless { it.isJsonNull }?.asString.isNullOrBlank())
-                }, "Registration submitted. Wait for email confirmation if enabled, then sign in. Your account is pending administrator approval.")
+                val request = payload.deepCopy().apply { addProperty("action", "register") }
+                body(api.residentRegistration(apiKey, null, request))
+            }
+            clean == "auth/resolve-unit" -> {
+                val request = payload.deepCopy().apply { addProperty("action", "resolve_unit") }
+                body(api.residentRegistration(apiKey, null, request))
+            }
+            clean == "resident/change-unit" -> {
+                val request = payload.deepCopy().apply { addProperty("action", "change_unit") }
+                val response = authenticated { auth -> api.residentRegistration(apiKey, auth, request) }
+                body(response)
             }
             clean == "auth/login" -> {
                 val response = body(api.token(apiKey, "password", rpcArgs(
@@ -507,43 +659,33 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 success(message = "Signed out.")
             }
             clean == "units" -> {
-                val result = rpc("admin_create_unit", rpcArgs(
+                val result = rpc("admin_create_unit_with_generated_key", rpcArgs(
                     "p_block_name" to required(payload, "block"),
                     "p_unit_number" to required(payload, "unit_number"),
-                    "p_floor_label" to string(payload, "floor_label").ifBlank { null },
+                    "p_floor_label" to required(payload, "floor_label"),
                 ))
-                success(JsonObject().apply { add("id", result) }, "Residential unit created.")
-            }
-            clean == "household-invitations" -> {
-                val invitationArgs = rpcArgs(
-                    "p_unit_id" to required(payload, "unit_id"),
-                    "p_invitee_email" to required(payload, "invitee_email").lowercase(),
-                ).apply { addProperty("p_valid_days", 7) }
-                val result = rpc("resident_invite_household_member", invitationArgs)
-                val row = firstObject(result) ?: throw IOException("Invitation was not created.")
+                val row = firstObject(result) ?: throw IOException("The Unit was not created.")
                 success(JsonObject().apply {
-                    add("id", row.get("invitation_id") ?: JsonNull.INSTANCE)
-                    add("invitation_token", row.get("invitation_token") ?: JsonNull.INSTANCE)
-                    add("expires_at", row.get("expires_at") ?: JsonNull.INSTANCE)
-                }, "Invitation created. Share the one-time token with the invitee.")
+                    add("id", row.get("unit_id") ?: JsonNull.INSTANCE)
+                    add("unit_access_key", row.get("unit_access_key") ?: JsonNull.INSTANCE)
+                }, "Residential unit created. Copy the generated Unit Access Key now; it will not be shown again.")
             }
-            clean == "household-invitations/accept" -> {
-                val result = rpc("resident_accept_household_invitation", rpcArgs("p_token" to required(payload, "token")))
-                success(JsonObject().apply { add("unit_id", result) }, "Household invitation accepted.")
+            clean.matches(Regex("units/[^/]+/rotate-key")) -> {
+                val unitId = clean.split('/')[1]
+                val key = rpc("admin_rotate_unit_access_key", rpcArgs("p_unit_id" to unitId))
+                success(JsonObject().apply { addProperty("unit_access_key", key.asString) },
+                    "Unit Access Key rotated. Copy the new key now; the previous key is invalid.")
             }
-            clean.matches(Regex("household-invitations/[^/]+/revoke")) -> {
-                val invitationId = clean.split('/')[1]
-                rpc("resident_revoke_household_invitation", rpcArgs("p_invitation_id" to invitationId))
-                success(message = "Invitation revoked.")
+            clean.matches(Regex("units/[^/]+/revoke-key")) -> {
+                val unitId = clean.split('/')[1]
+                rpc("admin_revoke_unit_access_key", rpcArgs("p_unit_id" to unitId))
+                success(message = "Unit Access Key revoked. Existing Unit memberships remain active.")
             }
-            clean.matches(Regex("units/[^/]+/members/[^/]+/revoke")) -> {
-                val parts = clean.split('/')
-                rpc("resident_revoke_household_member", rpcArgs(
-                    "p_unit_id" to parts[1],
-                    "p_member_user_id" to parts[3],
-                ))
-                success(message = "Household member access revoked.")
-            }
+            clean == "household-invitations" ||
+                clean == "household-invitations/accept" ||
+                clean.matches(Regex("household-invitations/[^/]+/revoke")) ||
+                clean.matches(Regex("units/[^/]+/members/[^/]+/revoke")) ->
+                throw IllegalArgumentException("Household invitations and member-to-member management are disabled. Residents join using a Unit Access Key and all Unit members have equal privileges.")
             clean == "visitors" -> {
                 val result = rpc("guard_register_walk_in", rpcArgs(
                     "p_unit_id" to required(payload, "unit_id"),
@@ -559,8 +701,21 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 success(JsonObject().apply { add("visitor_record_id", result) }, "QR pass accepted. Visitor checked in.")
             }
             clean == "visitor-pre-approvals" -> {
+                // Resolve the current Resident's own active Unit; never ask users to enter UUIDs.
+                val me = currentAuthUser()
+                val userId = required(me, "id")
+                val activeUnits = asArray(select("unit_memberships", mapOf(
+                    "select" to "unit_id",
+                    "user_id" to "eq.$userId",
+                    "is_active" to "eq.true",
+                ))).mapNotNull { row ->
+                    if (row.isJsonObject) string(row.asJsonObject, "unit_id").takeIf { it.isNotBlank() } else null
+                }.distinct()
+                if (activeUnits.size != 1) {
+                    throw IOException("Your account must have exactly one active Unit to create a visitor pass.")
+                }
                 val result = rpc("resident_create_visitor_preapproval", rpcArgs(
-                    "p_unit_id" to required(payload, "unit_id"),
+                    "p_unit_id" to activeUnits.single(),
                     "p_visitor_name" to required(payload, "visitor_name"),
                     "p_visitor_phone" to string(payload, "visitor_phone").ifBlank { null },
                     "p_vehicle_no" to string(payload, "vehicle_plate").ifBlank { null },
@@ -587,9 +742,9 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             }
             clean == "parcels" -> {
                 val notes = listOf(string(payload, "description"), string(payload, "condition_notes")).filter { it.isNotBlank() }.joinToString(" | ").ifBlank { null }
-                val result = rpc("guard_register_parcel", rpcArgs(
+                val result = rpc("guard_register_parcel_for_resident", rpcArgs(
                     "p_unit_id" to required(payload, "unit_id"),
-                    "p_recipient_name" to required(payload, "recipient_name"),
+                    "p_recipient_user_id" to string(payload, "recipient_user_id").ifBlank { null },
                     "p_courier_name" to string(payload, "courier_company").ifBlank { null },
                     "p_tracking_reference" to string(payload, "tracking_number").ifBlank { null },
                     "p_description" to notes,
@@ -599,12 +754,13 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     add("parcel_id", row.get("parcel_id") ?: JsonNull.INSTANCE)
                     add("collection_otp", row.get("collection_otp") ?: JsonNull.INSTANCE)
                     add("otp_expires_at", row.get("otp_expires_at") ?: JsonNull.INSTANCE)
-                }, "Parcel registered. Give the one-time collection OTP to the resident securely.")
+                }, "Parcel registered. The Owner can open CVPMS and generate their own collection code.")
             }
             clean.matches(Regex("parcels/[^/]+/verify-collection")) -> {
                 val parcelId = clean.split('/')[1]
-                val result = rpc("guard_verify_parcel_otp", rpcArgs(
+                val result = rpc("guard_verify_parcel_collection_otp", rpcArgs(
                     "p_parcel_id" to parcelId,
+                    "p_collector_user_id" to required(payload, "collector_user_id"),
                     "p_otp" to required(payload, "code"),
                 ))
                 if (result.isJsonNull) failure("Incorrect OTP. The failed attempt has been recorded; repeated failures will temporarily lock verification.")
@@ -612,24 +768,69 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     add("collection_id", result)
                 }, "OTP verified. Parcel collection completed.")
             }
+            clean.matches(Regex("parcels/[^/]+/assign-owner")) -> {
+                val parcelId = clean.split('/')[1]
+                rpc("guard_assign_parcel_owner", rpcArgs(
+                    "p_parcel_id" to parcelId,
+                    "p_recipient_user_id" to required(payload, "recipient_user_id"),
+                ))
+                success(message = "Parcel assigned. Only the selected Resident has been notified.")
+            }
+            clean.matches(Regex("parcels/[^/]+/generate-otp")) -> {
+                val parcelId = clean.split('/')[1]
+                val result = rpc("resident_generate_parcel_collection_otp", rpcArgs("p_parcel_id" to parcelId))
+                val row = firstObject(result) ?: throw IOException("Your personal collection code could not be generated.")
+                success(JsonObject().apply {
+                    add("collection_otp", row.get("collection_otp") ?: JsonNull.INSTANCE)
+                    add("otp_expires_at", row.get("otp_expires_at") ?: JsonNull.INSTANCE)
+                }, "Your personal collection code is ready. Show it only to the Guard when collecting this parcel.")
+            }
+            clean == "parcel-shares" -> {
+                val result = rpc("resident_share_parcel", rpcArgs(
+                    "p_parcel_id" to required(payload, "parcel_id"),
+                    "p_shared_with_user_id" to required(payload, "shared_with_user_id"),
+                ))
+                val row = firstObject(result) ?: throw IOException("Parcel sharing was not completed.")
+                success(JsonObject().apply {
+                    add("share_id", row.get("share_id") ?: JsonNull.INSTANCE)
+                }, "Parcel shared. The selected Resident can generate their own collection code inside CVPMS.")
+            }
+            clean.matches(Regex("parcel-shares/[^/]+/revoke")) -> {
+                rpc("resident_revoke_parcel_share", rpcArgs("p_share_id" to clean.split('/')[1]))
+                success(message = "Parcel sharing and its unused delegate OTP have been revoked.")
+            }
+            clean == "notifications/read-all" -> {
+                val me = currentAuthUser()
+                val userId = required(me, "id")
+                val update = JsonObject().apply { addProperty("read_at", java.time.Instant.now().toString()) }
+                val response = authenticated { auth ->
+                    api.patch("parcel_notifications", mapOf("recipient_user_id" to "eq.$userId", "read_at" to "is.null"), apiKey, auth, "return=minimal", update)
+                }
+                if (!response.isSuccessful) throw HttpException(response)
+                success(message = "Notifications marked as read.")
+            }
+            clean.matches(Regex("residents/[^/]+/remove-from-unit")) -> {
+                val parts = clean.split('/')
+                val userId = parts[1]
+                val unitId = required(payload, "unit_id")
+                val result = rpc("admin_remove_resident_from_unit", rpcArgs(
+                    "p_user_id" to userId,
+                    "p_unit_id" to unitId,
+                ))
+                if (!result.isJsonObject) throw IOException("Resident Unit removal returned an invalid response.")
+                success(
+                    result.asJsonObject,
+                    "Resident removed from the Unit. Pending parcels returned to staff; shares and unused OTPs revoked.",
+                )
+            }
             clean.matches(Regex("admin/accounts/[^/]+/approval")) -> {
-                val userId = clean.split('/')[2]
                 val action = string(payload, "action")
-                if (action == "reject") {
-                    setUserAccess(userId, "resident", "rejected")
-                    success(message = "Resident application rejected.")
-                } else if (action == "approve_guard") {
+                if (action == "approve_guard") {
+                    val userId = clean.split('/')[2]
                     setUserAccess(userId, "guard", "active")
-                    success(message = "Account approved with Guard access.")
-                } else if (action == "approve_member") {
-                    rpc("admin_approve_existing_household_member", rpcArgs("p_user_id" to userId))
-                    success(message = "Existing household member account approved.")
+                    success(message = "Guard account activated.")
                 } else {
-                    rpc("admin_approve_resident_to_unit", rpcArgs(
-                        "p_user_id" to userId,
-                        "p_unit_id" to required(payload, "unit_id"),
-                    ))
-                    success(message = "Resident approved and assigned to the unit.")
+                    throw IllegalArgumentException("Resident registration is automatic after a valid Unit Access Key. No Resident approval is required.")
                 }
             }
             clean.matches(Regex("admin/accounts/[^/]+/status")) -> {
@@ -640,25 +841,22 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 setUserAccess(userId, role, status)
                 success(message = if (status == "active") "Account reactivated." else "Account suspended.")
             }
-            clean == "auth/change-password" -> changePassword(required(payload, "old_password"), required(payload, "new_password"))
+            clean == "auth/change-password" -> {
+                val request = payload.deepCopy().apply { addProperty("action", "change_password") }
+                val response = authenticated { auth -> api.residentRegistration(apiKey, auth, request) }
+                val result = body(response)
+                val session = result.getAsJsonObject("data")
+                val access = string(session, "access")
+                val refresh = string(session, "refresh")
+                if (result.get("success")?.asBoolean == true && access.isNotBlank() && refresh.isNotBlank()) {
+                    sessions.save(access, refresh)
+                }
+                result
+            }
             else -> throw IllegalArgumentException("This action is not available in the Supabase backend: POST $path")
         }
     }
 
-    private suspend fun changePassword(oldPassword: String, newPassword: String): JsonObject {
-        require(newPassword.length >= 8) { "New password must contain at least 8 characters." }
-        val user = currentAuthUser()
-        val email = required(user, "email")
-        val reauthenticated = body(api.token(apiKey, "password", rpcArgs(
-            "email" to email,
-            "password" to oldPassword,
-        )))
-        val access = required(reauthenticated, "access_token")
-        val refresh = string(reauthenticated, "refresh_token", sessions.refreshToken().orEmpty())
-        body(api.updateAuthUser(apiKey, bearer(access), jsonObject("password" to newPassword)))
-        sessions.save(access, refresh)
-        return success(message = "Password updated.")
-    }
 
     suspend fun patch(path: String, payload: JsonObject): JsonObject {
         ensureConfigured()
