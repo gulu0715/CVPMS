@@ -350,18 +350,26 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     }
 
     fun reload() { refreshKey += 1 }
-    suspend fun submit(path: String, payload: JsonObject, onDone: (JsonObject) -> Unit = {}) {
+    suspend fun submit(path: String, payload: JsonObject, onDone: (JsonObject) -> Unit = {}): Boolean {
         busy = true
         message = ""
-        try {
+        return try {
             val res = api.post(path, payload)
             if (isSuccess(res)) {
                 message = responseMessage(res)
                 onDone(res.getAsJsonObject("data") ?: JsonObject())
                 reload()
-            } else message = responseMessage(res)
-        } catch (e: Exception) { message = friendlyError(e) }
-        busy = false
+                true
+            } else {
+                message = responseMessage(res)
+                false
+            }
+        } catch (e: Exception) {
+            message = friendlyError(e)
+            false
+        } finally {
+            busy = false
+        }
     }
     suspend fun submitPatch(path: String, payload: JsonObject) {
         busy = true
@@ -900,12 +908,15 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             "verify_collection" -> VerifyCollectionDialog(
                 collectors = availableCollectors,
                 busy = busy,
+                message = message,
                 onDismiss = { actionItem = null; actionMode = "" },
             ) { collectorId, code ->
                 scope.launch {
-                    submit("parcels/${actionItem!!.get("id").asString}/verify-collection/", jsonObject("collector_user_id" to collectorId, "code" to code))
-                    actionItem = null
-                    actionMode = ""
+                    val completed = submit("parcels/${actionItem!!.get("id").asString}/verify-collection/", jsonObject("collector_user_id" to collectorId, "code" to code))
+                    if (completed) {
+                        actionItem = null
+                        actionMode = ""
+                    }
                 }
             }
             "change_password" -> ChangePasswordDialog(busy = busy, onDismiss = { actionItem = null; actionMode = "" }) { old, new ->
@@ -1730,10 +1741,17 @@ private fun ConfirmActionDialog(title: String, description: String, onDismiss: (
     )
 }
 
+private fun normalizeOtpInput(value: String): String =
+    value.filter { it in '0'..'9' }.take(6)
+
+private fun isCompleteOtp(value: String): Boolean =
+    value.length == 6 && value.all { it in '0'..'9' }
+
 @Composable
 private fun VerifyCollectionDialog(
     collectors: JsonArray,
     busy: Boolean,
+    message: String,
     onDismiss: () -> Unit,
     onConfirm: (String, String) -> Unit,
 ) {
@@ -1777,9 +1795,10 @@ private fun VerifyCollectionDialog(
                         }
                     }
                 }
+                if (message.isNotBlank()) PremiumMessageStrip(message)
                 OutlinedTextField(
                     value = code,
-                    onValueChange = { input -> if (input.length <= 6 && input.all(Char::isDigit)) code = input },
+                    onValueChange = { code = normalizeOtpInput(it) },
                     label = { Text(tx("6-digit OTP","六位 OTP")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -1791,7 +1810,7 @@ private fun VerifyCollectionDialog(
             }
         },
         confirmButton = {
-            Button(enabled = !busy && selectedCollectorId.isNotBlank() && code.length == 6, onClick = { onConfirm(selectedCollectorId, code) }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) {
+            Button(enabled = !busy && selectedCollectorId.isNotBlank() && isCompleteOtp(code), onClick = { onConfirm(selectedCollectorId, code) }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text(tx("Verify and collect","验证并完成领取"))
             }
         },
