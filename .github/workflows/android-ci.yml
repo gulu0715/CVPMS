@@ -124,7 +124,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          archive="CVPMS-source-${GITHUB_SHA::12}.zip"
+          archive="CVPMS-source-${GITHUB_SHA}.zip"
           zip -r "$archive" README.md README_CN.md SECURITY_NOTE_CN.txt .gitignore .github android docs supabase \
             -x 'android/.gradle/*' \
                'android/**/.gradle/*' \
