@@ -32,7 +32,10 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
     val pinned=when(role){"ADMIN"->listOf("dashboard","accounts","units");"GUARD"->listOf("dashboard","visitors","qrvalidate");else->listOf("dashboard","units","preapprovals")}
     val pinnedItems=pinned.mapNotNull{r->items.firstOrNull{it.route==r}}
     val overflow=items.filter{it.route !in pinned}
-    Scaffold(
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val useNavigationRail = shouldUseNavigationRail(maxWidth.value.toInt())
+        Scaffold(
+
         topBar={
             Surface(color=CvpmsTokens.Surface,shadowElevation=0.dp) {
                 Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)) {
@@ -51,14 +54,90 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
             }
         },
         bottomBar={
-            NavigationBar(containerColor=CvpmsTokens.Surface,tonalElevation=0.dp) {
-                pinnedItems.forEach{item->NavigationBarItem(selected=selected==item.route,onClick={selected=item.route},icon={Icon(item.icon,item.title)},label={Text(localizedBottomLabel(item.route),maxLines=1)},colors=NavigationBarItemDefaults.colors(selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,indicatorColor=CvpmsTokens.SoftBlue,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.SecondaryText))}
-                NavigationBarItem(selected=selected !in pinned,onClick={showMore=true},icon={Icon(Icons.Outlined.MoreHoriz,"More options")},label={Text(tx("More","更多"))},colors=NavigationBarItemDefaults.colors(selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,indicatorColor=CvpmsTokens.SoftBlue,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.SecondaryText))
+            if (!useNavigationRail) {
+                NavigationBar(containerColor=CvpmsTokens.Surface,tonalElevation=0.dp) {
+                    pinnedItems.forEach { item ->
+                        NavigationBarItem(
+                            selected=selected==item.route,
+                            onClick={selected=item.route},
+                            icon={Icon(item.icon,item.title)},
+                            label={Text(localizedBottomLabel(item.route),maxLines=1)},
+                            colors=NavigationBarItemDefaults.colors(
+                                selectedIconColor=CvpmsTokens.Navy,
+                                selectedTextColor=CvpmsTokens.Navy,
+                                indicatorColor=CvpmsTokens.SoftBlue,
+                                unselectedIconColor=CvpmsTokens.SecondaryText,
+                                unselectedTextColor=CvpmsTokens.SecondaryText,
+                            ),
+                        )
+                    }
+                    NavigationBarItem(
+                        selected=selected !in pinned,
+                        onClick={showMore=true},
+                        icon={Icon(Icons.Outlined.MoreHoriz,tx("More options","更多选项"))},
+                        label={Text(tx("More","更多"))},
+                        colors=NavigationBarItemDefaults.colors(
+                            selectedIconColor=CvpmsTokens.Navy,
+                            selectedTextColor=CvpmsTokens.Navy,
+                            indicatorColor=CvpmsTokens.SoftBlue,
+                            unselectedIconColor=CvpmsTokens.SecondaryText,
+                            unselectedTextColor=CvpmsTokens.SecondaryText,
+                        ),
+                    )
+                }
             }
         },
         containerColor=CvpmsTokens.Background,
-    ){padding->
-        FeatureScreen(api,selected,role,displayName,Modifier.padding(padding).fillMaxSize(),onNavigate={target->if(items.any{it.route==target})selected=target})
+        ) { padding ->
+            Row(Modifier.fillMaxSize().padding(padding)) {
+                if (useNavigationRail) {
+                    NavigationRail(
+                        containerColor=CvpmsTokens.Surface,
+                        contentColor=CvpmsTokens.PrimaryText,
+                    ) {
+                        pinnedItems.forEach { item ->
+                            NavigationRailItem(
+                                selected=selected==item.route,
+                                onClick={selected=item.route},
+                                icon={Icon(item.icon,item.title)},
+                                label={Text(localizedBottomLabel(item.route))},
+                                alwaysShowLabel=true,
+                                colors=NavigationRailItemDefaults.colors(
+                                    selectedIconColor=CvpmsTokens.Navy,
+                                    selectedTextColor=CvpmsTokens.Navy,
+                                    indicatorColor=CvpmsTokens.SoftBlue,
+                                    unselectedIconColor=CvpmsTokens.SecondaryText,
+                                    unselectedTextColor=CvpmsTokens.SecondaryText,
+                                ),
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        NavigationRailItem(
+                            selected=selected !in pinned,
+                            onClick={showMore=true},
+                            icon={Icon(Icons.Outlined.MoreHoriz,tx("More options","更多选项"))},
+                            label={Text(tx("More","更多"))},
+                            alwaysShowLabel=true,
+                            colors=NavigationRailItemDefaults.colors(
+                                selectedIconColor=CvpmsTokens.Navy,
+                                selectedTextColor=CvpmsTokens.Navy,
+                                indicatorColor=CvpmsTokens.SoftBlue,
+                                unselectedIconColor=CvpmsTokens.SecondaryText,
+                                unselectedTextColor=CvpmsTokens.SecondaryText,
+                            ),
+                        )
+                    }
+                }
+                FeatureScreen(
+                    api,
+                    selected,
+                    role,
+                    displayName,
+                    Modifier.weight(1f).fillMaxHeight(),
+                    onNavigate={target->if(items.any{it.route==target})selected=target},
+                )
+            }
+        }
     }
     if(showMore) ModalBottomSheet(onDismissRequest={showMore=false},containerColor=CvpmsTokens.Surface,dragHandle={BottomSheetDefaults.DragHandle(color=CvpmsTokens.Border)}) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=18.dp).padding(bottom=18.dp)) {
