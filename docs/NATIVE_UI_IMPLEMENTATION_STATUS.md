@@ -48,3 +48,10 @@
 - A first CI pass exposed a missing Dashboard callback parameter; this was corrected and the build/test workflow has been rerun on the updated head.
 - No APK is considered deliverable until the latest head completes CI, produces the checksum and uploads the artifact.
 - Real-device validation remains outstanding.
+
+## 2026-11-18 responsive navigation slice
+- The shared Compose shell now measures available window width and switches to a Material 3 NavigationRail at 600dp and above; compact phone widths retain the bottom NavigationBar.
+- Both navigation modes preserve the existing role-specific pinned routes and More sheet. All destinations still enter the same FeatureScreen and existing CvpmsApiClient-backed workflows.
+- Added a pure navigation-width policy and JUnit tests for compact phone widths, the 600dp breakpoint, and expanded tablet/window widths.
+- This is a UI navigation change only. It does not change role authorization, Supabase endpoints, RLS, RPC contracts, or hosted records.
+- CI for the new head must run the Android compile and execute the new unit tests before this slice is considered verified.
