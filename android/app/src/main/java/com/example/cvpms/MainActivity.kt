@@ -568,6 +568,15 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                     }
                 }
                 Spacer(Modifier.height(12.dp))
+                if (route == "units" && role == "ADMIN") {
+                    OutlinedButton(
+                        onClick = { actionItem = JsonObject(); actionMode = "seed_demo" },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text(tx("Initialize Demo Accounts & Data", "初始化演示帐号与全部数据"))
+                    }
+                }
                 if (message.isNotBlank()) PremiumMessageStrip(message)
                 when {
                     loading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = CvpmsTokens.Teal) }
@@ -765,12 +774,27 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
 
     if (actionItem != null && actionMode.isNotBlank()) {
         when (actionMode) {
+            "seed_demo" -> ConfirmActionDialog(
+                "Initialize CVPMS Demo Environment?",
+                "This creates or refreshes nine dedicated @cvpms.test login accounts (1 Admin, 1 Guard, 7 Residents) and fills the linked Units, visitors, QR passes, parcels, shares, OTPs, collection history and notifications. Only these dedicated demo identities have their password reset. Existing non-demo accounts and historical records are kept.",
+                { actionItem = null; actionMode = "" },
+            ) {
+                scope.launch {
+                    submit("admin/demo-seed/", JsonObject()) { data ->
+                        secretTitle = "CVPMS Demo Accounts Ready"
+                        secretDescription = "Nine confirmed demo accounts are ready online: one Admin, one Guard and seven active Residents. All nine use the same demo password. Their login emails and role list are in docs/TEST_DATA_GUIDE.md."
+                        secretValue = data.get("demo_password")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                    }
+                    actionItem = null
+                    actionMode = ""
+                }
+            }
             "approve_guard" -> ConfirmActionDialog("Approve as Guard?", "This account will receive active Guard permissions and will not be assigned to a residential unit.", { actionItem = null; actionMode = "" }) {
                 scope.launch { submit("admin/accounts/${actionItem!!.get("id").asString}/approval/", jsonObject("action" to "approve_guard")); actionItem = null; actionMode = "" }
             }
             "remove_resident_from_unit" -> ConfirmActionDialog(
                 "Remove Resident from this Unit?",
-                "This will end the selected Resident's Unit membership without deleting their account or completed history. Their pending parcels return to the staff-only unassigned queue, active parcel shares and unused OTPs are revoked, and the Unit Access Key is rotated so the old key cannot be reused. A new key will be shown once; securely provide it to the remaining Residents.",
+                "This will end the selected Resident's Unit membership without deleting their account or completed history. Their pending parcels return to the staff-only unassigned queue, active parcel shares and unused OTPs are revoked, and the Unit Access Key is rotated so the old key cannot be reused. The new key remains available through the masked reveal control in Unit Management.",
                 { actionItem = null; actionMode = "" },
             ) {
                 scope.launch {
@@ -782,7 +806,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                             val unassigned = data.get("unassigned_parcels")?.takeUnless { it.isJsonNull }?.asInt ?: 0
                             if (newKey.isNotBlank()) {
                                 secretTitle = "New Unit Access Key"
-                                secretDescription = "The former shared key has been invalidated. This new 32-character key is shown once and stored only as a bcrypt hash. Copy it now and securely provide it only to the remaining Residents of this Unit. Pending parcels returned to staff: $unassigned."
+                                secretDescription = "The former shared key has been invalidated. This new 32-character key can be revealed in Unit Management. Provide it only to the remaining Residents of this Unit. Pending parcels returned to staff: $unassigned."
                                 secretValue = newKey
                             } else {
                                 message = "Resident removed. The Unit is inactive, so its existing key was revoked; no new key was generated."
