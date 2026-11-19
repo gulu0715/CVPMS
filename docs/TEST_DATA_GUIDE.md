@@ -16,6 +16,12 @@ Set `SUPABASE_URL=https://kungburtizbyaxiifkck.supabase.co`, `SUPABASE_SERVICE_R
 
 The script accepts only localhost or this exact CVPMS project URL. It requires `curl`, `jq` and `psql`. Newly created demo users use the shared demo password below; existing demo-user passwords are preserved by the Auth bootstrap.
 
+**In-App hosted setup / App 内一键初始化（推荐）**
+
+Sign in using the existing active Admin account, open **Resident & Unit Management**, then tap **Initialize Demo Accounts & Data / 初始化演示帐号与全部数据** and confirm. The Edge Function verifies the active Admin session, uses the server-side Supabase Auth Admin API to create/update only the dedicated `@cvpms.test` identities, then calls the service-role-only database seed RPC. This does not delete other users or existing history. The Android screen displays the shared demo password when initialization completes.
+
+The shell method remains available for local CI and developer machines. Hosted writes from the shell still require both explicit confirmation variables shown above.
+
 ## 2. Demo login accounts / 演示登录账号
 
 All emails end in `@cvpms.test`. All seeded Demo accounts use this password:
