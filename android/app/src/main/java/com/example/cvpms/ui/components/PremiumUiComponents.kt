@@ -93,9 +93,10 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
             val display=keys.filter{it!="status"&&item.get(it)!=null&&!item.get(it).isJsonNull}
             val accessKeyStatus = item.get("has_active_access_key")?.takeUnless { it.isJsonNull }
             val unitId = item.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-            val revealedUnitKey = remember(unitId) { mutableStateOf("") }
-            val unitKeyVisible = remember(unitId) { mutableStateOf(false) }
-            val unitKeyLoading = remember(unitId) { mutableStateOf(false) }
+            val unitKeyVersion = item.get("unit_key_version")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+            val revealedUnitKey = remember(unitId, unitKeyVersion) { mutableStateOf("") }
+            val unitKeyVisible = remember(unitId, unitKeyVersion) { mutableStateOf(false) }
+            val unitKeyLoading = remember(unitId, unitKeyVersion) { mutableStateOf(false) }
             if(display.isNotEmpty()) {
                 HorizontalDivider(color=CvpmsTokens.Border.copy(alpha=0.75f))
                 display.forEach{key->
