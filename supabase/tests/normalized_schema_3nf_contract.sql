@@ -2,7 +2,7 @@
 -- Run only against an isolated local Supabase database after all migrations.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(37);
+select extensions.plan(38);
 
 select extensions.has_column('public','parcels','recipient_name_snapshot',
   'parcel recipient display name is explicitly a historical snapshot');
@@ -179,6 +179,15 @@ select extensions.ok(
   and not has_function_privilege('authenticated','public.resident_revoke_household_member(uuid,uuid)','EXECUTE')
   and not has_function_privilege('anon','public.guard_verify_parcel_otp(uuid,text)','EXECUTE'),
   'retired Primary, invitation and unit-wide parcel OTP RPCs are not callable by app users'
+);
+
+
+select extensions.ok(
+  exists (select 1 from pg_indexes where schemaname='public' and indexname='parcel_shares_parcel_history_idx')
+  and exists (select 1 from pg_indexes where schemaname='public' and indexname='parcel_shares_shared_with_history_idx')
+  and exists (select 1 from pg_indexes where schemaname='public' and indexname='parcel_collection_credentials_authorized_user_idx')
+  and exists (select 1 from pg_indexes where schemaname='app_private' and indexname='registration_access_keys_unit_id_idx'),
+  'full foreign-key indexes cover historical parcel/share/credential and Unit-key rows'
 );
 
 select * from extensions.finish();
