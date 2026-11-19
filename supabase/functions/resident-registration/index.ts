@@ -160,7 +160,7 @@ async function seedDemo(req: Request) {
     { email: "grace.chan@cvpms.test", fullName: "Grace Chan", phone: "012-555-0117", role: "resident" },
   ];
 
-  // Only missing dedicated @cvpms.test demo identities are created; existing account credentials are never changed.
+  // Only missing dedicated @cvpms.test demo identities are created; existing account credentials are never changed. Roles are assigned by the fixed SQL fixture RPC.
   const { data: listedUsers, error: listError } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
   if (listError) throw listError;
 
@@ -183,7 +183,6 @@ async function seedDemo(req: Request) {
       id: userId,
       full_name: account.fullName,
       phone: account.phone,
-      app_role: account.role,
       account_status: "active",
     }, { onConflict: "id" });
     if (profileError) throw profileError;
