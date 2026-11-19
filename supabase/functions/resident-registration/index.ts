@@ -124,6 +124,95 @@ async function createPasswordSession(email: string, password: string) {
   return data;
 }
 
+async function seedDemo(req: Request) {
+  const authorization = req.headers.get("Authorization") ?? "";
+  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  if (!match) return json(401, { success: false, code: "authentication_required", message: "Sign in with an Admin account to initialize demo data." });
+
+  const userClient = createClient(supabaseUrl, publishableKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const { data: userData, error: userError } = await userClient.auth.getUser(match[1]);
+  if (userError || !userData.user) {
+    return json(401, { success: false, code: "invalid_session", message: "Your session is invalid. Sign in again." });
+  }
+
+  const { data: callerProfile, error: callerProfileError } = await admin
+    .from("profiles")
+    .select("app_role,account_status")
+    .eq("id", userData.user.id)
+    .maybeSingle();
+  if (callerProfileError) throw callerProfileError;
+  if (callerProfile?.app_role !== "admin" || callerProfile?.account_status !== "active") {
+    return json(403, { success: false, code: "admin_required", message: "Only an active Admin can initialize CVPMS demo data." });
+  }
+
+  const demoPassword = "CVPMS-Demo-Only-2026!";
+  const demoAccounts = [
+    { email: "admin@cvpms.test", fullName: "Carmen Lee", phone: "012-555-0100", role: "admin" },
+    { email: "guard@cvpms.test", fullName: "Daniel Rahman", phone: "012-555-0101", role: "guard" },
+    { email: "alicia.tan@cvpms.test", fullName: "Alicia Tan", phone: "012-555-0111", role: "resident" },
+    { email: "brandon.lim@cvpms.test", fullName: "Brandon Lim", phone: "012-555-0112", role: "resident" },
+    { email: "chloe.ng@cvpms.test", fullName: "Chloe Ng", phone: "012-555-0113", role: "resident" },
+    { email: "darren.wong@cvpms.test", fullName: "Darren Wong", phone: "012-555-0114", role: "resident" },
+    { email: "evelyn.goh@cvpms.test", fullName: "Evelyn Goh", phone: "012-555-0115", role: "resident" },
+    { email: "farid.aziz@cvpms.test", fullName: "Farid Aziz", phone: "012-555-0116", role: "resident" },
+    { email: "grace.chan@cvpms.test", fullName: "Grace Chan", phone: "012-555-0117", role: "resident" },
+  ];
+
+  // Only the dedicated @cvpms.test demo identities are created/reset by this action.
+  const { data: listedUsers, error: listError } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+  if (listError) throw listError;
+
+  for (const account of demoAccounts) {
+    const existing = listedUsers.users.find((user) => (user.email ?? "").toLowerCase() === account.email);
+    let userId = existing?.id;
+
+    if (userId) {
+      const { data: updated, error: updateError } = await admin.auth.admin.updateUserById(userId, {
+        password: demoPassword,
+        email_confirm: true,
+        user_metadata: { full_name: account.fullName, phone: account.phone },
+      });
+      if (updateError || !updated.user?.id) throw updateError ?? new Error("Could not update demo Auth identity.");
+      userId = updated.user.id;
+    } else {
+      const { data: created, error: createError } = await admin.auth.admin.createUser({
+        email: account.email,
+        password: demoPassword,
+        email_confirm: true,
+        user_metadata: { full_name: account.fullName, phone: account.phone },
+      });
+      if (createError || !created.user?.id) throw createError ?? new Error("Could not create demo Auth identity.");
+      userId = created.user.id;
+    }
+
+    const { error: profileError } = await admin.from("profiles").upsert({
+      id: userId,
+      full_name: account.fullName,
+      phone: account.phone,
+      app_role: account.role,
+      account_status: "active",
+    }, { onConflict: "id" });
+    if (profileError) throw profileError;
+  }
+
+  const { data: seeded, error: seedError } = await admin.rpc("admin_seed_demo_fixture_data", {
+    p_actor_id: userData.user.id,
+  });
+  if (seedError) throw seedError;
+
+  return json(200, {
+    success: true,
+    data: {
+      ...seeded,
+      demo_password: demoPassword,
+      accounts: demoAccounts.map(({ email, fullName, role }) => ({ email, full_name: fullName, role })),
+    },
+    message: "Nine confirmed demo accounts and linked CVPMS demo records are ready.",
+  });
+}
+
 async function registerResident(req: Request, input: Record<string, unknown>) {
   if (!(await enforceKeyAttemptLimit(req))) {
     return json(429, {
@@ -418,6 +507,7 @@ Deno.serve(async (req: Request) => {
     if (action === "register") return await registerResident(req, input);
     if (action === "change_unit") return await changeResidentUnit(req, input);
     if (action === "change_password") return await changePassword(req, input);
+    if (action === "seed_demo") return await seedDemo(req);
     return json(400, { success: false, message: "Unknown registration action." });
   } catch (error) {
     console.error("Resident registration request failed:", error);
