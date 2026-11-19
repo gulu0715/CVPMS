@@ -19,7 +19,7 @@ case "$SUPABASE_URL" in
     ;;
   *)
     echo "Refusing an unknown Supabase URL: $SUPABASE_URL" >&2
-    echo "Only localhost or https://kungburtizbyaxiifkck.supabase.co is accepted." >&2
+    echo "Only localhost is accepted." >&2
     exit 2
     ;;
 esac
