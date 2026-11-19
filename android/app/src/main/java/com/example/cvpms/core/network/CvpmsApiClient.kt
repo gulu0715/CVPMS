@@ -588,7 +588,11 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             "parcels" -> parcels()
             "parcel-collections", "collections" -> collections()
             "admin/notifications", "notifications" -> notifications()
-            else -> if (path.trim('/').matches(Regex("parcels/[^/]+/shares"))) {
+            else -> if (path.trim('/').matches(Regex("units/[^/]+/access-key"))) {
+                val unitId = path.trim('/').split('/')[1]
+                val key = rpc("admin_get_unit_access_key", rpcArgs("p_unit_id" to unitId))
+                success(JsonObject().apply { addProperty("unit_access_key", key.asString) }, "Unit Access Key loaded.")
+            } else if (path.trim('/').matches(Regex("parcels/[^/]+/shares"))) {
                 val parcelId = path.trim('/').split('/')[1]
                 success(parcelShares(parcelId), "Parcel shares loaded.")
             } else throw IllegalArgumentException("Unsupported CVPMS request: GET $path")
