@@ -15,8 +15,22 @@ begin
   select count(*) into v_active_keys
   from app_private.registration_access_keys k
   join public.residential_units u on u.id=k.unit_id
-  where u.block_name like 'MAPLE RESIDENCES - BLOCK %' and k.is_active;
-  if v_active_keys < 24 then raise exception 'Expected an active demo Unit Key for each Unit; found %', v_active_keys; end if;
+  where u.block_name like 'MAPLE RESIDENCES - BLOCK %' and k.is_active and k.key_value is not null;
+  if v_active_keys <> 24 then raise exception 'Expected exactly 24 revealable active demo Unit Keys; found %', v_active_keys; end if;
+
+  if (select count(*) from public.profiles p join auth.users u on u.id=p.id
+      where u.email like '%@cvpms.test' and p.app_role='resident' and p.account_status='active') <> 7 then
+    raise exception 'Expected seven active demo Resident accounts';
+  end if;
+  if not exists(select 1 from public.profiles p join auth.users u on u.id=p.id where u.email='admin@cvpms.test' and p.app_role='admin' and p.account_status='active') then
+    raise exception 'Active demo Admin is missing';
+  end if;
+  if not exists(select 1 from public.profiles p join auth.users u on u.id=p.id where u.email='guard@cvpms.test' and p.app_role='guard' and p.account_status='active') then
+    raise exception 'Active demo Guard is missing';
+  end if;
+  if (select count(*) from public.unit_memberships m join public.profiles p on p.id=m.user_id where m.is_active and p.app_role='resident' and p.account_status='active') < 7 then
+    raise exception 'Expected active memberships for every demo Resident';
+  end if;
 
   select id into v_demo_owner_parcel from public.parcels
   where description='[CVPMS_DEMO_SEED_V2] Alicia owner parcel with Brandon delegate';
