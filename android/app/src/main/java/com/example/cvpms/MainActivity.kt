@@ -568,15 +568,6 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                if (route == "units" && role == "ADMIN") {
-                    OutlinedButton(
-                        onClick = { actionItem = JsonObject(); actionMode = "seed_demo" },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text(tx("Initialize Demo Accounts & Data", "初始化演示帐号与全部数据"))
-                    }
-                }
                 if (message.isNotBlank()) PremiumMessageStrip(message)
                 when {
                     loading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = CvpmsTokens.Teal) }
@@ -774,21 +765,6 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
 
     if (actionItem != null && actionMode.isNotBlank()) {
         when (actionMode) {
-            "seed_demo" -> ConfirmActionDialog(
-                "Initialize CVPMS Demo Environment?",
-                "This creates or refreshes nine dedicated @cvpms.test login accounts (1 Admin, 1 Guard, 7 Residents) and fills the linked Units, visitors, QR passes, parcels, shares, OTPs, collection history and notifications. Only these dedicated demo identities have their password reset. Existing non-demo accounts and historical records are kept.",
-                { actionItem = null; actionMode = "" },
-            ) {
-                scope.launch {
-                    submit("admin/demo-seed/", JsonObject()) { data ->
-                        secretTitle = "CVPMS Demo Accounts Ready"
-                        secretDescription = "Nine confirmed demo accounts are ready online: one Admin, one Guard and seven active Residents. All nine use the same demo password. Their login emails and role list are in docs/TEST_DATA_GUIDE.md."
-                        secretValue = data.get("demo_password")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                    }
-                    actionItem = null
-                    actionMode = ""
-                }
-            }
             "approve_guard" -> ConfirmActionDialog("Approve as Guard?", "This account will receive active Guard permissions and will not be assigned to a residential unit.", { actionItem = null; actionMode = "" }) {
                 scope.launch { submit("admin/accounts/${actionItem!!.get("id").asString}/approval/", jsonObject("action" to "approve_guard")); actionItem = null; actionMode = "" }
             }
