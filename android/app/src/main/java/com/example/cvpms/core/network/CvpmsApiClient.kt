@@ -315,6 +315,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     it.isJsonObject && string(it.asJsonObject, "unit_id") == id
                 }?.asJsonObject
                 item.addProperty("has_active_access_key", keyStatusRow?.get("has_active_access_key")?.takeUnless { it.isJsonNull }?.asBoolean ?: false)
+                item.add("unit_key_version", keyStatusRow?.get("key_created_at")?.takeUnless { it.isJsonNull } ?: JsonNull.INSTANCE)
                 item.addProperty("key_status_unavailable", false)
             }
             data.add(item)
