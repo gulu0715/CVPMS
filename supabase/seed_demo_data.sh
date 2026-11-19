@@ -21,6 +21,14 @@ case "$SUPABASE_URL" in
     ;;
 esac
 
+# Independently validate the database endpoint as well as the API URL.
+# A local API URL must never be paired with a remote hosted database connection string.
+if [[ ! "$DATABASE_URL" =~ ^postgres(ql)?://[^@]+@(127\.0\.0\.1|localhost)(:[0-9]+)?/ ]]; then
+  echo "Refusing to seed a non-local PostgreSQL database URL." >&2
+  echo "This fixture is only for the disposable local Supabase stack." >&2
+  exit 2
+fi
+
 if [[ -z "$SUPABASE_SERVICE_ROLE_KEY" || -z "$DATABASE_URL" ]]; then
   echo "Missing local Supabase credentials." >&2
   echo "Set SUPABASE_SERVICE_ROLE_KEY (or SERVICE_ROLE_KEY) and DATABASE_URL (or DB_URL)." >&2

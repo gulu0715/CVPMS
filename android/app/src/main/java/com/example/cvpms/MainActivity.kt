@@ -1,10 +1,13 @@
 package com.example.cvpms
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,12 +27,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.window.DialogProperties
 import com.example.cvpms.core.auth.SecureSessionStore
 import com.example.cvpms.core.auth.ResidentRegistrationValidator
@@ -234,7 +240,7 @@ private fun CvpmsShell(api: CvpmsApiClient, store: SecureSessionStore, user: Jso
                 Spacer(Modifier.weight(1f))
                 NavigationDrawerItem(
                     label = { Text(tx("Sign out")) }, selected = false, onClick = onLogout,
-                    icon = { Icon(Icons.Outlined.Logout, contentDescription = null) },
+                    icon = { Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null) },
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
             }
@@ -332,6 +338,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     var showCollectionPicker by remember { mutableStateOf(false) }
     var pendingCollectionParcels by remember { mutableStateOf(JsonArray()) }
     val scope = rememberCoroutineScope()
+    val language = LocalCvpmsLanguage.current
 
     val endpoint = when (route) {
         "dashboard" -> "dashboard/summary/"
@@ -353,19 +360,22 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     suspend fun submit(path: String, payload: JsonObject, onDone: (JsonObject) -> Unit = {}): Boolean {
         busy = true
         message = ""
+        val parcelWorkflow = path.contains("parcels/") || path == "parcel-shares" || path.startsWith("parcel-shares/")
+        fun localized(value: String): String =
+            if (parcelWorkflow) localizeParcelOtpMessage(value, language) else value
         return try {
             val res = api.post(path, payload)
             if (isSuccess(res)) {
-                message = responseMessage(res)
+                message = localized(responseMessage(res))
                 onDone(res.getAsJsonObject("data") ?: JsonObject())
                 reload()
                 true
             } else {
-                message = responseMessage(res)
+                message = localized(responseMessage(res))
                 false
             }
         } catch (e: Exception) {
-            message = friendlyError(e)
+            message = localized(friendlyError(e))
             false
         } finally {
             busy = false
@@ -1056,9 +1066,35 @@ private fun QrValidationContent(api: CvpmsApiClient, message: String, onMessage:
     var token by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val language = LocalCvpmsLanguage.current
     val launcher = rememberLauncherForActivityResult(ScanContract()) { result ->
         if (result.contents != null) token = result.contents
-        else onMessage("QR scan cancelled.")
+        else onMessage(
+            if (language == "zh") "已取消 QR 扫描。你仍可手动输入一次性通行令牌。"
+            else "QR scan cancelled. You can enter the one-time pass token manually."
+        )
+    }
+    val launchScanner = {
+        val options = ScanOptions().apply {
+            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            setPrompt(if (language == "zh") "扫描 CVPMS 访客通行证" else "Scan CVPMS visitor pass")
+            setBeepEnabled(false)
+            setOrientationLocked(false)
+        }
+        launcher.launch(options)
+    }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchScanner()
+        } else {
+            onMessage(
+                if (language == "zh") "相机权限被拒绝。你仍可手动输入一次性通行令牌；如需扫描，请到 Android 应用设置启用相机权限。"
+                else "Camera permission was denied. You can still enter the one-time pass token manually; enable Camera permission in Android app settings to scan."
+            )
+        }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(tx("Validate visitor pass","验证访客通行证"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -1066,17 +1102,18 @@ private fun QrValidationContent(api: CvpmsApiClient, message: String, onMessage:
         if (message.isNotBlank()) PremiumMessageStrip(message)
         OutlinedTextField(token, { token = it }, label = { Text(tx("QR token / manual code","QR 令牌 / 手动输入代码")) }, modifier = Modifier.fillMaxWidth(), minLines = 2)
         OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
-            val options = ScanOptions().apply { setDesiredBarcodeFormats(ScanOptions.QR_CODE); setPrompt("Scan CVPMS visitor pass"); setBeepEnabled(false); setOrientationLocked(false) }
-            launcher.launch(options)
+            val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            if (granted) launchScanner()
+            else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
         }) { Icon(Icons.Outlined.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text(tx("Scan QR with camera","使用相机扫描 QR")) }
         Button(enabled = token.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth().height(50.dp), onClick = {
             scope.launch {
                 busy = true
                 try {
                     val response = api.post("visitor-passes/validate/", jsonObject("token" to token.trim()))
-                    onMessage(responseMessage(response))
+                    onMessage(localizeQrValidationMessage(responseMessage(response), language))
                     if (isSuccess(response)) { token = ""; onRefresh() }
-                } catch (e: Exception) { onMessage(friendlyError(e)) }
+                } catch (e: Exception) { onMessage(localizeQrValidationMessage(friendlyError(e), language)) }
                 busy = false
             }
         }) {
@@ -1740,12 +1777,6 @@ private fun ConfirmActionDialog(title: String, description: String, onDismiss: (
         dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel")) } }
     )
 }
-
-private fun normalizeOtpInput(value: String): String =
-    value.filter { it in '0'..'9' }.take(6)
-
-private fun isCompleteOtp(value: String): Boolean =
-    value.length == 6 && value.all { it in '0'..'9' }
 
 @Composable
 private fun VerifyCollectionDialog(

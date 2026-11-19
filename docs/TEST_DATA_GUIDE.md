@@ -13,7 +13,7 @@ The seed now creates real Supabase Auth users through the local Auth Admin API, 
 3. Export the local `API_URL` as `SUPABASE_URL`, `SERVICE_ROLE_KEY` as `SUPABASE_SERVICE_ROLE_KEY`, and `DB_URL` as `DATABASE_URL`.
 4. Run: `bash supabase/seed_demo_data.sh`.
 
-The script refuses any URL except `http://127.0.0.1:...` or `http://localhost:...`. It requires `curl`, `jq` and `psql`. Newly created accounts use the local-only password below. Existing Auth accounts are not silently reset; they keep their current passwords. / 脚本只接受本机 localhost 地址，并会拒绝其他 Supabase URL；需要 `curl`、`jq` 与 `psql`。新建账号使用下方本地密码，已经存在的账号不会被自动改密。
+The script refuses any Supabase API URL except `http://127.0.0.1:...` or `http://localhost:...`, and independently rejects any PostgreSQL connection string whose host is not `127.0.0.1` or `localhost`. It requires `curl`, `jq` and `psql`. Newly created accounts use the local-only password below. Existing Auth accounts are not silently reset; they keep their current passwords. / 脚本只接受本机 localhost 地址，并会拒绝其他 Supabase URL；需要 `curl`、`jq` 与 `psql`。新建账号使用下方本地密码，已经存在的账号不会被自动改密。
 
 ## 2. Demo login accounts / 演示登录账号
 
