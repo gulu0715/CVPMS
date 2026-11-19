@@ -184,7 +184,7 @@ begin
   insert into public.parcel_collection_credentials(parcel_id,authorized_user_id,otp_hash,expires_at)
   values(v_parcel_evelyn,v_evelyn,extensions.crypt('654321',extensions.gen_salt('bf')),now()+interval '1 day')
   on conflict(parcel_id,authorized_user_id) do update
-    set otp_hash=excluded.otp_hash,expires_at=excluded.expires_at,failed_attempts=0,locked_until=null,used_at=null,revoked_at=null,/* creator is auth.uid() and is not duplicated */;
+    set otp_hash=excluded.otp_hash,expires_at=excluded.expires_at,failed_attempts=0,locked_until=null,used_at=null,revoked_at=null;
 
   -- Unassigned parcel stays visible to staff only; deliberately no Resident notification or OTP.
   select id into v_parcel_unassigned from public.parcels where description='[CVPMS_DEMO_SEED_V2] Staff-only unassigned parcel' limit 1;
