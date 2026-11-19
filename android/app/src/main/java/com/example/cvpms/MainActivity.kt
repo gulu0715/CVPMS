@@ -890,7 +890,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             }
             "rotate_unit_key" -> ConfirmActionDialog(
                 "Generate a new Unit Access Key?",
-                "The old key will stop working immediately. Existing Residents remain active and are not removed. Copy the new key when it appears; it is shown only once.",
+                "The old key will stop working immediately. Existing Residents remain active and are not removed. The new key can be shown again from Unit Management using the masked key row.",
                 { actionItem = null; actionMode = "" },
             ) {
                 scope.launch {
