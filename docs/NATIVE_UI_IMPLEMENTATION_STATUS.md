@@ -55,3 +55,10 @@
 - Added a pure navigation-width policy and JUnit tests for compact phone widths, the 600dp breakpoint, and expanded tablet/window widths.
 - This is a UI navigation change only. It does not change role authorization, Supabase endpoints, RLS, RPC contracts, or hosted records.
 - CI for the new head must run the Android compile and execute the new unit tests before this slice is considered verified.
+
+## 2026-11-19 QR permission and OTP input regression slice
+- Guard QR scanning now checks the Android CAMERA runtime permission before launching the existing ZXing scanner. A denied permission produces bilingual guidance and preserves manual one-time-token entry; scan cancellation is also bilingual.
+- Parcel OTP input normalization remains client-side formatting only: ASCII digits are retained and capped at six characters. Server-side verification, expiry, failed-attempt counting and lockout remain authoritative through the existing `guard_verify_parcel_otp` RPC adapter.
+- Extracted OTP input normalization/completeness into a pure Kotlin helper and added JUnit coverage for separators, non-digits, six-digit length, ASCII-only input and empty input.
+- No endpoint, RPC argument, database schema, RLS, role rule, hosted record, or Auth setting was changed.
+- The new camera-permission and OTP unit-test slice requires a fresh Android CI run on this exact head; earlier CI results do not verify it.
