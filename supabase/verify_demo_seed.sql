@@ -10,7 +10,7 @@ declare
 begin
   select count(*) into v_units from public.residential_units
   where block_name like 'MAPLE RESIDENCES - BLOCK %';
-  if v_units < 24 then raise exception 'Expected at least 24 demo Units; found %', v_units; end if;
+  if v_units <> 24 then raise exception 'Expected exactly 24 demo Units (no duplicates); found %', v_units; end if;
 
   select count(*) into v_active_keys
   from app_private.registration_access_keys k
@@ -28,8 +28,17 @@ begin
   if not exists(select 1 from public.profiles p join auth.users u on u.id=p.id where u.email='guard@cvpms.test' and p.app_role='guard' and p.account_status='active') then
     raise exception 'Active demo Guard is missing';
   end if;
-  if (select count(*) from public.unit_memberships m join public.profiles p on p.id=m.user_id where m.is_active and p.app_role='resident' and p.account_status='active') < 7 then
-    raise exception 'Expected active memberships for every demo Resident';
+  if (select count(distinct u.id)
+      from auth.users u
+      join public.profiles p on p.id=u.id
+      join public.unit_memberships m on m.user_id=u.id and m.is_active
+      where u.email in (
+        'alicia.tan@cvpms.test','brandon.lim@cvpms.test','chloe.ng@cvpms.test',
+        'darren.wong@cvpms.test','evelyn.goh@cvpms.test','farid.aziz@cvpms.test',
+        'grace.chan@cvpms.test'
+      )
+        and p.app_role='resident' and p.account_status='active') <> 7 then
+    raise exception 'Expected exactly one active Unit membership for each demo Resident';
   end if;
 
   select id into v_demo_owner_parcel from public.parcels
