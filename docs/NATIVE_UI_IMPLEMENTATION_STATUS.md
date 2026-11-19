@@ -55,6 +55,8 @@
 - The shared Compose shell switches from bottom navigation to Material 3 NavigationRail at 600dp and above. Role-specific destinations and More remain unchanged.
 - Guard QR scanning requests Android CAMERA runtime permission before launching the existing ZXing scanner. Denial and cancellation are bilingual; manual one-time-token entry remains available. Server-side QR validation remains authoritative.
 - Parcel OTP input normalization is extracted into a pure Kotlin helper and covered by JUnit tests for separators, non-digits, six-digit limit, ASCII-only input and completeness. The existing owner/delegate/collector/Guard RPC contract is unchanged.
-- Removed the unused legacy `supabase/test_seed.sql` from this continuation. CI's guarded `supabase/seed_demo_data.sh` runs only against the isolated local Supabase stack; no hosted business records are seeded.
+- Retained `supabase/test_seed.sql` as a disposable local CI fixture dependency. `supabase/seed_demo_data.sh` now independently rejects non-local Supabase API URLs and non-local PostgreSQL connection strings before creating demo Auth users or business records; no hosted business records are seeded.
 - No hosted migrations, RPC definitions, RLS policies, Auth settings, user accounts, Unit Access Keys, OTPs or business records were changed by this Android continuation.
 - CI must compile and run both navigation and OTP tests on this exact head before the slice is considered verified.
+
+- CI run #278 exposed the fixture dependency after the legacy SQL file was removed. The SQL fixture is restored only for the guarded local Supabase test stack; the seed script now validates both API and database hosts before any fixture creation.
