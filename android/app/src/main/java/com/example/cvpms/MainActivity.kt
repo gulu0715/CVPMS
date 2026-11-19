@@ -664,6 +664,21 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                                             route = route,
                                             role = role,
                                             onAction = { mode -> actionItem = item; actionMode = mode },
+                                            onRevealUnitKey = { unitId, onKeyLoaded ->
+                                                scope.launch {
+                                                    val keyValue = try {
+                                                        val keyResponse = api.get("units/$unitId/access-key/")
+                                                        keyResponse.getAsJsonObject("data")
+                                                            ?.get("unit_access_key")
+                                                            ?.takeUnless { it.isJsonNull }
+                                                            ?.asString.orEmpty()
+                                                    } catch (error: Exception) {
+                                                        message = friendlyError(error)
+                                                        ""
+                                                    }
+                                                    onKeyLoaded(keyValue)
+                                                }
+                                            },
                                         )
                                     }
                                 }
@@ -731,7 +746,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                 submit(formEndpoint, payload) { data ->
                     if (formEndpoint == "units/" && data.has("unit_access_key")) {
                         secretTitle = "New Unit Access Key"
-                        secretDescription = "This key is stored only as a bcrypt hash. Share it securely with the residents who belong to this Unit. It will not be retrievable from the database later."
+                        secretDescription = "The key is verified by its bcrypt hash and can be shown again from Unit Management. Share it only with the Residents who belong to this Unit."
                         secretValue = data.get("unit_access_key").asString
                     }
                     if (formEndpoint == "visitor-pre-approvals/" && data.has("pass_payload")) {
@@ -859,7 +874,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                         val key = data.get("unit_access_key")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                         if (key.isNotBlank()) {
                             secretTitle = "New Unit Access Key"
-                            secretDescription = "This 32-character random key is stored only as a bcrypt hash. Copy it now and give it securely to the Residents of this Unit. The previous key is no longer valid."
+                            secretDescription = "This 32-character random key is saved for Admin reveal in Unit Management. Give it only to the Residents of this Unit. The previous key is no longer valid."
                             secretValue = key
                         }
                     }
