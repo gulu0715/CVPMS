@@ -23,9 +23,9 @@ begin
   if v_demo_owner_parcel is null then raise exception 'Alicia parcel fixture is missing'; end if;
 
   select count(*) into v_share_count from public.parcel_shares
-  where parcel_id=v_demo_owner_parcel and owner_user_id=(select id from auth.users where email='alicia.tan@cvpms.test')
+  where parcel_id=v_demo_owner_parcel and owner_user_id_snapshot=(select id from auth.users where email='alicia.tan@cvpms.test')
     and shared_with_user_id=(select id from auth.users where email='brandon.lim@cvpms.test')
-    and status='active';
+    and revoked_at is null;
   if v_share_count <> 1 then raise exception 'Alicia-to-Brandon active share fixture is missing'; end if;
 
   if (select count(*) from public.parcel_collection_credentials

@@ -159,47 +159,47 @@ begin
   -- Parcel currently assigned to Alicia. Brandon has a separate active share and OTP.
   select id into v_parcel_owner from public.parcels where description='[CVPMS_DEMO_SEED_V2] Alicia owner parcel with Brandon delegate' limit 1;
   if v_parcel_owner is null then
-    insert into public.parcels(unit_id,received_by,recipient_name,recipient_user_id,courier_name,tracking_reference,description,status,received_at,notified_at)
+    insert into public.parcels(unit_id,received_by,recipient_name_snapshot,recipient_user_id,courier_name,tracking_reference,description,status,received_at,notified_at)
     values(v_unit_a1,v_guard,'Alicia Tan',v_alicia,'J&T Express','JTDEMO260001','[CVPMS_DEMO_SEED_V2] Alicia owner parcel with Brandon delegate',
       'notified',now()-interval '45 minutes',now()-interval '40 minutes') returning id into v_parcel_owner;
   end if;
-  insert into public.parcel_shares(parcel_id,owner_user_id,shared_with_user_id,status,revoked_at)
-  values(v_parcel_owner,v_alicia,v_brandon,'active',null)
-  on conflict(parcel_id,shared_with_user_id) do update set status='active',revoked_at=null;
-  insert into public.parcel_collection_credentials(parcel_id,authorized_user_id,credential_type,otp_hash,expires_at,created_by)
+  insert into public.parcel_shares(parcel_id,owner_user_id_snapshot,shared_with_user_id,revoked_at)
+  values(v_parcel_owner,v_alicia,v_brandon,null)
+  on conflict(parcel_id,shared_with_user_id) where revoked_at is null do nothing;
+  insert into public.parcel_collection_credentials(parcel_id,authorized_user_id,otp_hash,expires_at)
   values
-    (v_parcel_owner,v_alicia,'owner',extensions.crypt('246810',extensions.gen_salt('bf')),now()+interval '1 day',v_alicia),
-    (v_parcel_owner,v_brandon,'delegate',extensions.crypt('135790',extensions.gen_salt('bf')),now()+interval '1 day',v_brandon)
+    (v_parcel_owner,v_alicia,extensions.crypt('246810',extensions.gen_salt('bf')),now()+interval '1 day'),
+    (v_parcel_owner,v_brandon,extensions.crypt('135790',extensions.gen_salt('bf')),now()+interval '1 day')
   on conflict(parcel_id,authorized_user_id) do update
-    set credential_type=excluded.credential_type,otp_hash=excluded.otp_hash,expires_at=excluded.expires_at,
-        failed_attempts=0,locked_until=null,used_at=null,revoked_at=null,created_by=excluded.created_by;
+    set otp_hash=excluded.otp_hash,expires_at=excluded.expires_at,
+        failed_attempts=0,locked_until=null,used_at=null,revoked_at=null;
 
   -- A second private parcel belonging only to Evelyn.
   select id into v_parcel_evelyn from public.parcels where description='[CVPMS_DEMO_SEED_V2] Evelyn private parcel' limit 1;
   if v_parcel_evelyn is null then
-    insert into public.parcels(unit_id,received_by,recipient_name,recipient_user_id,courier_name,tracking_reference,description,status,received_at,notified_at)
+    insert into public.parcels(unit_id,received_by,recipient_name_snapshot,recipient_user_id,courier_name,tracking_reference,description,status,received_at,notified_at)
     values(v_unit_b1,v_guard,'Evelyn Goh',v_evelyn,'Pos Laju','PLDEMO260002','[CVPMS_DEMO_SEED_V2] Evelyn private parcel',
       'notified',now()-interval '2 hours',now()-interval '110 minutes') returning id into v_parcel_evelyn;
   end if;
-  insert into public.parcel_collection_credentials(parcel_id,authorized_user_id,credential_type,otp_hash,expires_at,created_by)
-  values(v_parcel_evelyn,v_evelyn,'owner',extensions.crypt('654321',extensions.gen_salt('bf')),now()+interval '1 day',v_evelyn)
+  insert into public.parcel_collection_credentials(parcel_id,authorized_user_id,otp_hash,expires_at)
+  values(v_parcel_evelyn,v_evelyn,extensions.crypt('654321',extensions.gen_salt('bf')),now()+interval '1 day')
   on conflict(parcel_id,authorized_user_id) do update
-    set otp_hash=excluded.otp_hash,expires_at=excluded.expires_at,failed_attempts=0,locked_until=null,used_at=null,revoked_at=null,created_by=excluded.created_by;
+    set otp_hash=excluded.otp_hash,expires_at=excluded.expires_at,failed_attempts=0,locked_until=null,used_at=null,revoked_at=null;
 
   -- Unassigned parcel stays visible to staff only; deliberately no Resident notification or OTP.
   select id into v_parcel_unassigned from public.parcels where description='[CVPMS_DEMO_SEED_V2] Staff-only unassigned parcel' limit 1;
   if v_parcel_unassigned is null then
-    insert into public.parcels(unit_id,received_by,recipient_name,recipient_user_id,courier_name,tracking_reference,description,status,received_at)
-    values(v_unit_a2,v_guard,'Unassigned',null,'DHL eCommerce','DHDEMO260003','[CVPMS_DEMO_SEED_V2] Staff-only unassigned parcel',
+    insert into public.parcels(unit_id,received_by,recipient_name_snapshot,recipient_user_id,courier_name,tracking_reference,description,status,received_at)
+    values(v_unit_a2,v_guard,null,null,'DHL eCommerce','DHDEMO260003','[CVPMS_DEMO_SEED_V2] Staff-only unassigned parcel',
       'received',now()-interval '12 minutes') returning id into v_parcel_unassigned;
   end if;
 
   -- Completed history records the actual Resident collector and Guard verifier separately.
   select id into v_parcel_collected from public.parcels where description='[CVPMS_DEMO_SEED_V2] Completed collection by Chloe Ng' limit 1;
   if v_parcel_collected is null then
-    insert into public.parcels(unit_id,received_by,recipient_name,recipient_user_id,courier_name,tracking_reference,description,status,received_at,notified_at,collected_at,collected_by)
+    insert into public.parcels(unit_id,received_by,recipient_name_snapshot,recipient_user_id,courier_name,tracking_reference,description,status,received_at,notified_at)
     values(v_unit_a1,v_guard,'Chloe Ng',v_chloe,'Ninja Van','NVDEMO260004','[CVPMS_DEMO_SEED_V2] Completed collection by Chloe Ng',
-      'collected',now()-interval '3 days',now()-interval '3 days',now()-interval '2 days',v_chloe) returning id into v_parcel_collected;
+      'collected',now()-interval '3 days',now()-interval '3 days') returning id into v_parcel_collected;
   end if;
   insert into public.parcel_collections(parcel_id,collected_by,verified_by,verified_at)
   values(v_parcel_collected,v_chloe,v_guard,now()-interval '2 days')
@@ -208,7 +208,7 @@ begin
   -- Returned parcel provides a terminal status example without an active OTP.
   select id into v_parcel_returned from public.parcels where description='[CVPMS_DEMO_SEED_V2] Returned parcel history' limit 1;
   if v_parcel_returned is null then
-    insert into public.parcels(unit_id,received_by,recipient_name,recipient_user_id,courier_name,tracking_reference,description,status,received_at)
+    insert into public.parcels(unit_id,received_by,recipient_name_snapshot,recipient_user_id,courier_name,tracking_reference,description,status,received_at)
     values(v_unit_b1,v_guard,'Farid Aziz',v_farid,'Flash Express','FXDEMO260005','[CVPMS_DEMO_SEED_V2] Returned parcel history',
       'returned',now()-interval '5 days') returning id into v_parcel_returned;
   end if;
