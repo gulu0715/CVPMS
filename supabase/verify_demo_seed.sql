@@ -1,3 +1,19 @@
+-- Exercise the same server-side idempotent fixture RPC used by the hosted Admin button.
+do $$
+declare
+  v_demo_admin uuid;
+begin
+  select id into v_demo_admin
+  from auth.users
+  where lower(email)='admin@cvpms.test'
+  limit 1;
+  if v_demo_admin is null then
+    raise exception 'Demo Admin Auth identity is missing';
+  end if;
+  perform public.admin_seed_demo_fixture_data(v_demo_admin);
+end
+$$;
+
 -- Local demo fixture assertions. Run only after supabase/test_seed.sql.
 do $$
 declare
