@@ -315,6 +315,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     it.isJsonObject && string(it.asJsonObject, "unit_id") == id
                 }?.asJsonObject
                 item.addProperty("has_active_access_key", keyStatusRow?.get("has_active_access_key")?.takeUnless { it.isJsonNull }?.asBoolean ?: false)
+                item.add("unit_key_version", keyStatusRow?.get("key_created_at")?.takeUnless { it.isJsonNull } ?: JsonNull.INSTANCE)
                 item.addProperty("key_status_unavailable", false)
             }
             data.add(item)
@@ -588,7 +589,11 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             "parcels" -> parcels()
             "parcel-collections", "collections" -> collections()
             "admin/notifications", "notifications" -> notifications()
-            else -> if (path.trim('/').matches(Regex("parcels/[^/]+/shares"))) {
+            else -> if (path.trim('/').matches(Regex("units/[^/]+/access-key"))) {
+                val unitId = path.trim('/').split('/')[1]
+                val key = rpc("admin_get_unit_access_key", rpcArgs("p_unit_id" to unitId))
+                success(JsonObject().apply { addProperty("unit_access_key", key.asString) }, "Unit Access Key loaded.")
+            } else if (path.trim('/').matches(Regex("parcels/[^/]+/shares"))) {
                 val parcelId = path.trim('/').split('/')[1]
                 success(parcelShares(parcelId), "Parcel shares loaded.")
             } else throw IllegalArgumentException("Unsupported CVPMS request: GET $path")
@@ -638,6 +643,10 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val request = payload.deepCopy().apply { addProperty("action", "resolve_unit") }
                 body(api.residentRegistration(apiKey, null, request))
             }
+            clean == "admin/demo-seed" -> {
+                val request = payload.deepCopy().apply { addProperty("action", "seed_demo") }
+                body(authenticated { auth -> api.residentRegistration(apiKey, auth, request) })
+            }
             clean == "resident/change-unit" -> {
                 val request = payload.deepCopy().apply { addProperty("action", "change_unit") }
                 val response = authenticated { auth -> api.residentRegistration(apiKey, auth, request) }
@@ -675,13 +684,13 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 success(JsonObject().apply {
                     add("id", row.get("unit_id") ?: JsonNull.INSTANCE)
                     add("unit_access_key", row.get("unit_access_key") ?: JsonNull.INSTANCE)
-                }, "Residential unit created. Copy the generated Unit Access Key now; it will not be shown again.")
+                }, "Residential unit created. The current Unit Access Key can be shown again from Unit Management.")
             }
             clean.matches(Regex("units/[^/]+/rotate-key")) -> {
                 val unitId = clean.split('/')[1]
                 val key = rpc("admin_rotate_unit_access_key", rpcArgs("p_unit_id" to unitId))
                 success(JsonObject().apply { addProperty("unit_access_key", key.asString) },
-                    "Unit Access Key rotated. Copy the new key now; the previous key is invalid.")
+                    "Unit Access Key rotated. The previous key is invalid; reveal the new key from Unit Management whenever needed.")
             }
             clean.matches(Regex("units/[^/]+/revoke-key")) -> {
                 val unitId = clean.split('/')[1]

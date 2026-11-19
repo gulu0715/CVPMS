@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# CVPMS local demo fixture bootstrap.
-# Creates real Supabase Auth identities through the local Auth Admin API,
-# then seeds linked relational data. This script intentionally refuses hosted URLs.
+# CVPMS demo fixture bootstrap (local or explicitly confirmed hosted Demo project).
+# Creates real Supabase Auth identities through the Supabase Auth Admin API,
+# then seeds linked relational data. Remote writes are limited to the CVPMS student project ref.
 
 SUPABASE_URL="${SUPABASE_URL:-http://127.0.0.1:54321}"
 SUPABASE_URL="${SUPABASE_URL%/}"
@@ -14,9 +14,16 @@ CVPMS_DEMO_PASSWORD="${CVPMS_DEMO_PASSWORD:-CVPMS-Demo-Only-2026!}"
 case "$SUPABASE_URL" in
   http://127.0.0.1:*|http://localhost:*)
     ;;
+  https://kungburtizbyaxiifkck.supabase.co)
+    if [[ "${CVPMS_ALLOW_REMOTE_SEED:-}" != "YES" || "${CVPMS_DEMO_SEED_CONFIRM:-}" != "WRITE-CVPMS-DEMO-DATA" ]]; then
+      echo "Hosted CVPMS demo seeding requires both explicit confirmation variables." >&2
+      echo "Set CVPMS_ALLOW_REMOTE_SEED=YES and CVPMS_DEMO_SEED_CONFIRM=WRITE-CVPMS-DEMO-DATA." >&2
+      exit 2
+    fi
+    ;;
   *)
-    echo "Refusing to seed a non-local Supabase URL: $SUPABASE_URL" >&2
-    echo "This fixture contains artificial accounts, demo keys and sample parcels." >&2
+    echo "Refusing an unknown Supabase URL: $SUPABASE_URL" >&2
+    echo "Only localhost or https://kungburtizbyaxiifkck.supabase.co is accepted." >&2
     exit 2
     ;;
 esac
@@ -92,7 +99,7 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$script_dir/test_seed.sql"
 
 echo
-echo "CVPMS local demo fixtures are ready."
-echo "Login password for newly created local demo users: $CVPMS_DEMO_PASSWORD"
+echo "CVPMS demo fixtures are ready in: $SUPABASE_URL"
+echo "Demo login password for all seeded test accounts: $CVPMS_DEMO_PASSWORD"
 echo "Existing Auth users keep their existing passwords."
-echo "Unit keys are documented in docs/TEST_DATA_GUIDE.md; they are local-only."
+echo "Admin can reveal each current Unit Access Key from Unit Management; see docs/TEST_DATA_GUIDE.md."

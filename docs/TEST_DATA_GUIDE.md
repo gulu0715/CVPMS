@@ -2,22 +2,29 @@
 
 # CVPMS 开发演示数据指南
 
-> **Local development only / 仅供本地开发测试。** These are artificial demonstration identities and records. Never run the seed script against hosted, staging-with-real-users, or production Supabase. / 以下均为模拟账号与资料，严禁在托管正式数据库或含真实用户的环境运行。
+> **CVPMS student-project demo environment / 学生项目演示环境。** All records below are fictional test data. The seed can run locally or on the dedicated hosted CVPMS Supabase project (`kungburtizbyaxiifkck`). Do not point it at any other Supabase project.
 
 ## 1. Bootstrap / 初始化
 
-The seed now creates real Supabase Auth users through the local Auth Admin API, then inserts linked profile, Unit, membership, visitor, parcel, share, credential, notification and audit rows. The SQL never writes directly to `auth.users`. / 新版种子会先通过本地 Auth Admin API 建立真正可登录的 Auth 账号，再写入互相关联的账号资料、住宅单位、住户关系、访客、包裹、共享、凭证、通知及审计记录。SQL 不会直接写入 `auth.users`。
+The seed creates real, password-login Supabase Auth users through the Auth Admin API, then inserts their profiles, Unit memberships, visitors, passes, parcels, shares, collection credentials, notifications and audit history. The same fixtures are used by Android and the hosted database.
 
-1. Start a fresh local stack: `supabase start`.
-2. Read local environment variables: `supabase status -o env`.
-3. Export the local `API_URL` as `SUPABASE_URL`, `SERVICE_ROLE_KEY` as `SUPABASE_SERVICE_ROLE_KEY`, and `DB_URL` as `DATABASE_URL`.
-4. Run: `bash supabase/seed_demo_data.sh`.
+**Hosted CVPMS Demo / 线上演示数据库**
 
-The script refuses any URL except `http://127.0.0.1:...` or `http://localhost:...`. It requires `curl`, `jq` and `psql`. Newly created accounts use the local-only password below. Existing Auth accounts are not silently reset; they keep their current passwords. / 脚本只接受本机 localhost 地址，并会拒绝其他 Supabase URL；需要 `curl`、`jq` 与 `psql`。新建账号使用下方本地密码，已经存在的账号不会被自动改密。
+Set `SUPABASE_URL=https://kungburtizbyaxiifkck.supabase.co`, `SUPABASE_SERVICE_ROLE_KEY`, and `DATABASE_URL` (the project's direct Postgres connection string), then run with both explicit confirmations:
+
+`CVPMS_ALLOW_REMOTE_SEED=YES CVPMS_DEMO_SEED_CONFIRM=WRITE-CVPMS-DEMO-DATA bash supabase/seed_demo_data.sh`
+
+The script accepts only localhost or this exact CVPMS project URL. It requires `curl`, `jq` and `psql`. Newly created demo users use the shared demo password below; existing demo-user passwords are preserved by the Auth bootstrap.
+
+**In-App hosted setup / App 内一键初始化（推荐）**
+
+Sign in using the existing active Admin account, open **Resident & Unit Management**, then tap **Initialize Demo Accounts & Data / 初始化演示帐号与全部数据** and confirm. The Edge Function verifies the active Admin session, uses the server-side Supabase Auth Admin API to create/update only the dedicated `@cvpms.test` identities, then calls the service-role-only database seed RPC. This does not delete other users or existing history. The Android screen displays the shared demo password when initialization completes.
+
+The shell method remains available for local CI and developer machines. Hosted writes from the shell still require both explicit confirmation variables shown above.
 
 ## 2. Demo login accounts / 演示登录账号
 
-All emails end in `@cvpms.test`. Newly created users share this local-only password:
+All emails end in `@cvpms.test`. All seeded Demo accounts use this password:
 
 `CVPMS-Demo-Only-2026!`
 
@@ -33,7 +40,7 @@ All emails end in `@cvpms.test`. Newly created users share this local-only passw
 | Resident / 住户 | `farid.aziz@cvpms.test` | Farid Aziz |
 | Suspended Resident / 已暂停住户 | `grace.chan@cvpms.test` | Grace Chan |
 
-These are independent Auth identities, not one shared family login. Admin and Guard have no Unit membership. All Resident memberships use the same `member` value; there is no Primary / Member privilege hierarchy. Grace has a suspended account and an active membership row to test account-status handling and Admin removal. / 每位住户都是独立 Auth 账号，不共用家庭登录；Admin 与 Guard 不关联住宅单位。住户关系统一为 `member`，不再存在 Primary / Member 权限等级。Grace 的账号处于暂停状态，用于测试管理操作。
+These are independent, fully confirmed Auth identities, not one shared family login. Admin and Guard have no Unit membership. All seven Resident accounts are active and approved; all Resident memberships use the same `member` value, with no Primary / Member hierarchy. Existing non-demo pending accounts are kept unchanged so the Admin can also demonstrate pending approval records.
 
 ## 3. Residential directory and Unit Access Keys / 住宅单位与访问密钥
 
@@ -52,16 +59,12 @@ Demo Resident membership / 住户所属单位：
 | Block B / Floor 1 / F1-U1 | Evelyn Goh, Farid Aziz |
 | Block B / Floor 1 / F1-U2 | Grace Chan (suspended / 已暂停) |
 
-Every Unit has a deterministic 32-character local test key. Pattern: `CVPMS` + block letter + floor number + unit letter + 24 zeroes. For example:
+Every Unit has a deterministic 32-character lowercase hexadecimal demo key derived from its Block/Floor/Unit identity. The seed stores both a bcrypt verifier and the current key value in the non-exposed `app_private` schema so the Admin can show it again from Unit Management.
 
-- Block A / Floor 1 / F1-U1: `CVPMSA1A000000000000000000000000`
-- Block A / Floor 1 / F1-U2: `CVPMSA1B000000000000000000000000`
-- Block B / Floor 1 / F1-U1: `CVPMSB1A000000000000000000000000`
-- Block C / Floor 4 / F4-U2: `CVPMSC4B000000000000000000000000`
 
-The exact full pattern for every home is generated from the same formula. Keys are stored as bcrypt hashes only. The SQL seed creates a missing active key once; rerunning the same seed does not rotate an existing key. Use `bash supabase/dev_unit_access_keys.sql` only when you intentionally want to rotate all demo Unit keys. / 每个单位都有符合当前 App 16/32 字符校验的本地测试密钥；数据库只保存 bcrypt hash。重复运行主种子不会反复轮换密钥。只有明确要重置演示密钥时才运行独立脚本。
+Keys are generated by the SHA-256-derived demo formula in `supabase/test_seed.sql`; rerunning the seed does not rotate keys that already have a revealable value. In Android Admin → Resident & Unit Management, the current key appears as `********` below the resident count. Tap **Show / 显示** to reveal it and provide it to the Residents assigned to that Unit. Tap again to hide it. The Admin can also rotate or revoke the key. New Units and rotations persist the value privately and keep the bcrypt hash used for registration verification.
 
-**Do not reuse any demo key in a real environment. Production keys must remain cryptographically random, Unit-bound and disclosed only once by the Admin workflow.**
+**Demo credentials and keys are artificial. They are not intended for a public production deployment.**
 
 ## 4. Visitor scenarios / 访客流程资料
 
@@ -71,7 +74,7 @@ The exact full pattern for every home is generated from the same formula. Keys a
 - A checked-in walk-in visitor is assigned to Darren's Unit.
 - A completed QR visit is linked to Alicia's approved pass.
 
-Local QR test token for the approved pass:
+Demo QR token for the approved pass:
 
 `CVPMS-DEMO-QR-ALICIA-2026`
 
@@ -95,7 +98,7 @@ Fixed local OTP test codes (the database stores only bcrypt hashes):
 - Brandon (Delegate): `135790`
 - Evelyn (Owner): `654321`
 
-These demo credentials have a longer local fixture expiry for repeatable testing. In normal use, Residents generate their own personal OTP in the app; OTP expiry and one-time use are enforced by server-side RPCs. Never put OTP plaintext into notifications or use these codes outside local test data.
+These demo credential hashes have a longer fixture expiry for repeatable testing. Residents can still generate a fresh personal OTP in the app; the server-side RPCs enforce expiry and one-time use. Notifications never contain the OTP.
 
 Expected privacy checks / 预期隐私结果:
 
@@ -125,4 +128,4 @@ This provides demo content for list and detail cards. It does not replace a full
 
 ## 7. Cleanup / 清理
 
-No automatic cleanup is performed. Review dependencies first. For a fully clean test state, use a disposable local Supabase database and run `supabase db reset`, then run the bootstrap script again. Never use a broad delete against a shared database. / 不会自动执行删除；需要干净环境时，请在可抛弃的本地数据库运行 `supabase db reset` 后再重新初始化。不要对共享数据库执行无范围限制的删除。
+No automatic cleanup is performed. The hosted demo seed is idempotent and adds/updates only rows marked `[CVPMS_DEMO_SEED_V2]`; it does not delete existing user accounts or historical business data. To reset the whole database, use a disposable local project only.

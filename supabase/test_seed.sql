@@ -1,9 +1,19 @@
--- CVPMS realistic development fixtures (V2).
--- Artificial data only. Run ONLY against a disposable local Supabase stack.
--- Auth identities are created by seed_demo_data.sh; this SQL never inserts auth.users.
--- Every seeded business row carries a private [CVPMS_DEMO_SEED_V2] marker.
+-- CVPMS realistic hosted/local demo fixtures (V3).
+-- Auth identities are created through the Supabase Auth Admin API by seed_demo_data.sh.
+-- This SQL seeds only linked CVPMS business records and is safe to re-run (marker-based upserts).
+-- It intentionally does not delete existing user or historical application data.
 
 begin;
+
+-- Rename the earlier empty placeholder directory in place instead of creating a second set of Units.
+update public.residential_units
+set block_name = case block_name
+  when 'TEST-BLOCK-A' then 'MAPLE RESIDENCES - BLOCK A'
+  when 'TEST-BLOCK-B' then 'MAPLE RESIDENCES - BLOCK B'
+  when 'TEST-BLOCK-C' then 'MAPLE RESIDENCES - BLOCK C'
+  else block_name
+end
+where block_name in ('TEST-BLOCK-A','TEST-BLOCK-B','TEST-BLOCK-C');
 
 do $seed$
 declare
@@ -62,7 +72,7 @@ begin
   update public.profiles set full_name='Darren Wong', phone='012-555-0114', app_role='resident', account_status='active' where id=v_darren;
   update public.profiles set full_name='Evelyn Goh', phone='012-555-0115', app_role='resident', account_status='active' where id=v_evelyn;
   update public.profiles set full_name='Farid Aziz', phone='012-555-0116', app_role='resident', account_status='active' where id=v_farid;
-  update public.profiles set full_name='Grace Chan', phone='012-555-0117', app_role='resident', account_status='suspended' where id=v_grace;
+  update public.profiles set full_name='Grace Chan', phone='012-555-0117', app_role='resident', account_status='active' where id=v_grace;
 
   -- Seed a complete 3-block x 4-floor x 2-unit residential directory.
   for v_floor in 1..4 loop
@@ -96,21 +106,25 @@ begin
   on conflict(unit_id,user_id) do update
     set membership_role='member',is_active=excluded.is_active;
 
-  -- Generate deterministic, validator-compatible 32-character keys for local testing.
-  -- The plaintext exists only in this development script, never in the database hash table.
+  -- Generate deterministic, validator-compatible 32-character lowercase hexadecimal keys for repeatable demo logins.
+  -- Revoke legacy active keys that have no revealable value, then create a displayable private value + bcrypt verifier.
+  update app_private.registration_access_keys
+     set is_active = false
+   where is_active and key_value is null;
+
   for v_floor in 1..4 loop
     for v_unit_no in 1..2 loop
       foreach v_block in array array['A','B','C'] loop
-        v_key := 'CVPMS' || v_block || v_floor::text || case when v_unit_no=1 then 'A' else 'B' end || repeat('0',24);
-        insert into app_private.registration_access_keys(unit_id,key_hash,label,is_active)
-        select u.id,extensions.crypt(lower(v_key),extensions.gen_salt('bf')),
-               'LOCAL DEMO ONLY - '||u.block_name||' / '||u.floor_label||' / '||u.unit_number,true
+        v_key := left(encode(extensions.digest('CVPMS-DEMO-UNIT:' || v_block || ':' || v_floor::text || ':' || v_unit_no::text, 'sha256'), 'hex'), 32);
+        insert into app_private.registration_access_keys(unit_id,key_hash,key_value,label,is_active)
+        select u.id,extensions.crypt(v_key,extensions.gen_salt('bf')),v_key,
+               'CVPMS DEMO - '||u.block_name||' / '||u.floor_label||' / '||u.unit_number,true
         from public.residential_units u
         where u.block_name='MAPLE RESIDENCES - BLOCK '||v_block
           and u.unit_number=format('F%s-U%s',v_floor,v_unit_no)
           and not exists (
             select 1 from app_private.registration_access_keys active_key
-            where active_key.unit_id=u.id and active_key.is_active
+            where active_key.unit_id=u.id and active_key.is_active and active_key.key_value is not null
           );
       end loop;
     end loop;
