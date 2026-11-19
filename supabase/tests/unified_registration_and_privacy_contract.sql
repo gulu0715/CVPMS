@@ -203,7 +203,7 @@ select extensions.ok(
   'Resident removal disables membership and returns pending parcels to the staff-only unassigned queue'
 );
 select extensions.ok(
-  position('status = ''revoked''' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) > 0
+  position('revoked_at = now()' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) > 0
   and position('parcel_share_revoked' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) > 0
   and position('parcel_notifications' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) > 0,
   'Resident removal revokes active shares and notifies the other participant'
