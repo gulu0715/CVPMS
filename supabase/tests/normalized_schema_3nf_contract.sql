@@ -2,7 +2,7 @@
 -- Run only against an isolated local Supabase database after all migrations.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(36);
+select extensions.plan(37);
 
 select extensions.has_column('public','parcels','recipient_name_snapshot',
   'parcel recipient display name is explicitly a historical snapshot');
@@ -163,6 +163,23 @@ select extensions.ok(
 select extensions.ok(
   position('case when s.revoked_at is null then ''active'' else ''revoked'' end' in lower(pg_get_functiondef('public.resident_list_parcel_shares(uuid)'::regprocedure))) > 0,
   'share management API derives its display status from revoked_at');
+
+
+select extensions.ok(
+  not has_function_privilege('authenticated','public.admin_approve_existing_household_member(uuid)','EXECUTE')
+  and not has_function_privilege('authenticated','public.admin_approve_resident_to_unit(uuid,uuid)','EXECUTE')
+  and not has_function_privilege('authenticated','public.admin_assign_primary_resident(uuid,uuid)','EXECUTE')
+  and not has_function_privilege('authenticated','public.admin_change_primary_resident(uuid,uuid)','EXECUTE')
+  and not has_function_privilege('authenticated','public.admin_create_unit(text,text,text)','EXECUTE')
+  and not has_function_privilege('authenticated','public.guard_register_parcel(uuid,text,text,text,text)','EXECUTE')
+  and not has_function_privilege('authenticated','public.guard_verify_parcel_otp(uuid,text)','EXECUTE')
+  and not has_function_privilege('authenticated','public.resident_accept_household_invitation(text)','EXECUTE')
+  and not has_function_privilege('authenticated','public.resident_invite_household_member(uuid,text,integer)','EXECUTE')
+  and not has_function_privilege('authenticated','public.resident_revoke_household_invitation(uuid)','EXECUTE')
+  and not has_function_privilege('authenticated','public.resident_revoke_household_member(uuid,uuid)','EXECUTE')
+  and not has_function_privilege('anon','public.guard_verify_parcel_otp(uuid,text)','EXECUTE'),
+  'retired Primary, invitation and unit-wide parcel OTP RPCs are not callable by app users'
+);
 
 select * from extensions.finish();
 rollback;
