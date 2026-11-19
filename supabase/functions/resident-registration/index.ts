@@ -160,7 +160,7 @@ async function seedDemo(req: Request) {
     { email: "grace.chan@cvpms.test", fullName: "Grace Chan", phone: "012-555-0117", role: "resident" },
   ];
 
-  // Only the dedicated @cvpms.test demo identities are created/reset by this action.
+  // Only missing dedicated @cvpms.test demo identities are created; existing account credentials are never changed.
   const { data: listedUsers, error: listError } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
   if (listError) throw listError;
 
@@ -168,15 +168,7 @@ async function seedDemo(req: Request) {
     const existing = listedUsers.users.find((user) => (user.email ?? "").toLowerCase() === account.email);
     let userId = existing?.id;
 
-    if (userId) {
-      const { data: updated, error: updateError } = await admin.auth.admin.updateUserById(userId, {
-        password: demoPassword,
-        email_confirm: true,
-        user_metadata: { full_name: account.fullName, phone: account.phone },
-      });
-      if (updateError || !updated.user?.id) throw updateError ?? new Error("Could not update demo Auth identity.");
-      userId = updated.user.id;
-    } else {
+    if (!userId) {
       const { data: created, error: createError } = await admin.auth.admin.createUser({
         email: account.email,
         password: demoPassword,
