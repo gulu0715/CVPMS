@@ -10,7 +10,7 @@
 ## Preserve the existing backend
 - Repository: `gulu0715/CVPMS`; package: `com.example.cvpms`.
 - Keep `CvpmsApiClient`, `SupabaseApi`, `SecureSessionStore`, Supabase Auth, authenticated PostgREST reads, RLS and existing role-checked RPC contracts.
-- No business data is fabricated or seeded. Dashboard metrics and list records continue to come from authenticated Supabase responses.
+- No fake business records are written to the hosted Supabase project. Dashboard metrics and list records come from authenticated Supabase responses. CI uses a guarded disposable local Supabase stack for integration fixtures only.
 - No service-role key is included in Android or Git.
 - The six functional module names and three unique feature workflows remain unchanged.
 
@@ -20,7 +20,7 @@
 3. Admin, Guard and Resident dashboards with API-backed metric cards and role-specific quick access.
 4. Shared premium record cards, status badges, feedback and empty states for the six modules and related routes.
 5. Visitor QR validation screen with ZXing camera scan and manual token fallback; acceptance still depends on the existing backend validation response.
-6. Household and Profile screens now use the shared status/feedback components while retaining their existing invitation/member/profile actions.
+6. Household and Profile screens support equal Unit membership and privacy-first parcel sharing. Residents join with the server-issued Unit Access Key; legacy invitation and member-to-member management RPC paths are disabled under the approved full-system specification.
 
 ## Route and API mapping
 - Admin: dashboard, accounts/approvals, residents, units, visitors, pre-approvals, parcels, collections, notifications and profile.
@@ -48,3 +48,13 @@
 - A first CI pass exposed a missing Dashboard callback parameter; this was corrected and the build/test workflow has been rerun on the updated head.
 - No APK is considered deliverable until the latest head completes CI, produces the checksum and uploads the artifact.
 - Real-device validation remains outstanding.
+
+
+## 2026-11-19 responsive navigation and permission regression
+- This continuation is aligned with the approved unified full-system baseline merged to `main` through PR #3 on 2026-11-18. The three approved unique features are Independent Household Accounts & Privacy-First Parcel Sharing, QR-Based Visitor Pass with Expiry & One-Time Validation, and OTP-Based Parcel Collection Verification with Delegated Pickup.
+- The shared Compose shell switches from bottom navigation to Material 3 NavigationRail at 600dp and above. Role-specific destinations and More remain unchanged.
+- Guard QR scanning requests Android CAMERA runtime permission before launching the existing ZXing scanner. Denial and cancellation are bilingual; manual one-time-token entry remains available. Server-side QR validation remains authoritative.
+- Parcel OTP input normalization is extracted into a pure Kotlin helper and covered by JUnit tests for separators, non-digits, six-digit limit, ASCII-only input and completeness. The existing owner/delegate/collector/Guard RPC contract is unchanged.
+- Removed the unused legacy `supabase/test_seed.sql` from this continuation. CI's guarded `supabase/seed_demo_data.sh` runs only against the isolated local Supabase stack; no hosted business records are seeded.
+- No hosted migrations, RPC definitions, RLS policies, Auth settings, user accounts, Unit Access Keys, OTPs or business records were changed by this Android continuation.
+- CI must compile and run both navigation and OTP tests on this exact head before the slice is considered verified.
