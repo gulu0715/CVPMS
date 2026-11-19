@@ -2,7 +2,7 @@
 -- Run only against an isolated local Supabase database after all migrations.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(37);
+select extensions.plan(36);
 
 select extensions.has_column('public','parcels','recipient_name_snapshot',
   'parcel recipient display name is explicitly a historical snapshot');
