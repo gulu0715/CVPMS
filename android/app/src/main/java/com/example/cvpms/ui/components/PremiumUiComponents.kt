@@ -9,6 +9,8 @@ import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -51,7 +53,7 @@ fun PremiumStatusBadge(value:String) {
 }
 
 @Composable
-fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(String)->Unit) {
+fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(String)->Unit,onRevealUnitKey:(String,(String)->Unit)->Unit) {
     val title=when(route) {
         "accounts"->item.get("display_name")?.asString?:item.get("email")?.asString?:tx("Account")
         "units"->item.get("unit_code")?.asString?:tx("Residential unit")
@@ -90,25 +92,10 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
             }
             val display=keys.filter{it!="status"&&item.get(it)!=null&&!item.get(it).isJsonNull}
             val accessKeyStatus = item.get("has_active_access_key")?.takeUnless { it.isJsonNull }
-            if(route=="units" && role=="ADMIN") {
-                HorizontalDivider(color=CvpmsTokens.Border.copy(alpha=0.75f))
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top) {
-                    Text(tx("Unit Access Key status"),Modifier.weight(0.42f),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.SecondaryText)
-                    Text(
-                        when {
-                            accessKeyStatus == null -> tx("Key status unavailable")
-                            accessKeyStatus.asBoolean -> tx("Available")
-                            else -> tx("Not generated")
-                        },
-                        Modifier.weight(0.58f),style=MaterialTheme.typography.bodySmall,
-                        color=if(accessKeyStatus==null) CvpmsTokens.Warning else CvpmsTokens.PrimaryText,
-                        fontWeight=FontWeight.Medium
-                    )
-                }
-                if(accessKeyStatus == null) {
-                    Text(tx("Backend migration not synced; key actions are disabled."),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.Warning)
-                }
-            }
+            val unitId = item.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+            val revealedUnitKey = remember(unitId) { mutableStateOf("") }
+            val unitKeyVisible = remember(unitId) { mutableStateOf(false) }
+            val unitKeyLoading = remember(unitId) { mutableStateOf(false) }
             if(display.isNotEmpty()) {
                 HorizontalDivider(color=CvpmsTokens.Border.copy(alpha=0.75f))
                 display.forEach{key->
@@ -143,6 +130,45 @@ fun PremiumDataRecordCard(item:JsonObject,route:String,role:String,onAction:(Str
                             else -> rawValue
                         }
                         Text(localizedValue,Modifier.weight(0.58f),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.PrimaryText,fontWeight=FontWeight.Medium)
+                    }
+                    // Keep the key directly below the resident count, masked until the Admin taps Show.
+                    if(route=="units" && role=="ADMIN" && key=="member_count" && accessKeyStatus?.asBoolean==true && unitId.isNotBlank()) {
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                            Text(tx("Unit Access Key","住宅访问密钥"),Modifier.weight(0.42f),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.SecondaryText)
+                            Row(Modifier.weight(0.58f),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    if(unitKeyVisible.value) revealedUnitKey.value else "********",
+                                    Modifier.weight(1f),
+                                    style=MaterialTheme.typography.bodySmall,
+                                    color=CvpmsTokens.PrimaryText,
+                                    fontWeight=FontWeight.Medium
+                                )
+                                TextButton(
+                                    enabled=!unitKeyLoading.value,
+                                    onClick={
+                                        if(unitKeyVisible.value) {
+                                            unitKeyVisible.value=false
+                                        } else if(revealedUnitKey.value.isNotBlank()) {
+                                            unitKeyVisible.value=true
+                                        } else {
+                                            unitKeyLoading.value=true
+                                            onRevealUnitKey(unitId) { keyValue ->
+                                                revealedUnitKey.value=keyValue
+                                                unitKeyLoading.value=false
+                                                unitKeyVisible.value=keyValue.isNotBlank()
+                                            }
+                                        }
+                                    },
+                                    contentPadding=PaddingValues(horizontal=7.dp,vertical=0.dp)
+                                ) {
+                                    Text(when {
+                                        unitKeyLoading.value -> tx("Loading…","读取中…")
+                                        unitKeyVisible.value -> tx("Hide","隐藏")
+                                        else -> tx("Show","显示")
+                                    },fontWeight=FontWeight.SemiBold)
+                                }
+                            }
+                        }
                     }
                 }
             }
