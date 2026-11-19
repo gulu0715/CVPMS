@@ -155,3 +155,43 @@ $function$;
 
 revoke all on function public.admin_get_unit_access_key(uuid) from public, anon;
 grant execute on function public.admin_get_unit_access_key(uuid) to authenticated;
+
+-- Include the current active-key version so the Android masked reveal state is
+-- automatically discarded after a key rotation or revocation.
+drop function if exists public.admin_list_unit_access_key_status();
+
+create function public.admin_list_unit_access_key_status()
+returns table(unit_id uuid, has_active_access_key boolean, key_created_at timestamptz)
+language plpgsql
+security definer
+set search_path = ''
+stable
+as $function$
+begin
+  if not (select app_private.is_admin()) then
+    raise exception 'admin_required';
+  end if;
+
+  return query
+  select
+    u.id,
+    exists (
+      select 1
+      from app_private.registration_access_keys k
+      where k.unit_id = u.id
+        and k.is_active
+    ),
+    (
+      select max(k.created_at)
+      from app_private.registration_access_keys k
+      where k.unit_id = u.id
+        and k.is_active
+    )
+  from public.residential_units u
+  order by u.block_name, u.floor_label, u.unit_number;
+end;
+$function$;
+
+revoke all on function public.admin_list_unit_access_key_status() from public, anon;
+grant execute on function public.admin_list_unit_access_key_status() to authenticated;
+notify pgrst, 'reload schema';
