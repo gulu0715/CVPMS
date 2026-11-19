@@ -684,13 +684,13 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 success(JsonObject().apply {
                     add("id", row.get("unit_id") ?: JsonNull.INSTANCE)
                     add("unit_access_key", row.get("unit_access_key") ?: JsonNull.INSTANCE)
-                }, "Residential unit created. Copy the generated Unit Access Key now; it will not be shown again.")
+                }, "Residential unit created. The current Unit Access Key can be shown again from Unit Management.")
             }
             clean.matches(Regex("units/[^/]+/rotate-key")) -> {
                 val unitId = clean.split('/')[1]
                 val key = rpc("admin_rotate_unit_access_key", rpcArgs("p_unit_id" to unitId))
                 success(JsonObject().apply { addProperty("unit_access_key", key.asString) },
-                    "Unit Access Key rotated. Copy the new key now; the previous key is invalid.")
+                    "Unit Access Key rotated. The previous key is invalid; reveal the new key from Unit Management whenever needed.")
             }
             clean.matches(Regex("units/[^/]+/revoke-key")) -> {
                 val unitId = clean.split('/')[1]
