@@ -107,6 +107,16 @@ create index if not exists parcel_shares_active_grantee_idx
   on public.parcel_shares(shared_with_user_id, parcel_id)
   where revoked_at is null;
 
+-- Full (non-partial) indexes also support FK checks/deletes for historical rows.
+create index if not exists parcel_shares_parcel_history_idx
+  on public.parcel_shares(parcel_id, created_at desc);
+create index if not exists parcel_shares_shared_with_history_idx
+  on public.parcel_shares(shared_with_user_id, parcel_id);
+create index if not exists parcel_collection_credentials_authorized_user_idx
+  on public.parcel_collection_credentials(authorized_user_id);
+create index if not exists registration_access_keys_unit_id_idx
+  on app_private.registration_access_keys(unit_id);
+
 comment on column public.parcel_shares.owner_user_id_snapshot is
   'Immutable historical Owner identity at the time this access grant was created. Current authorization additionally requires matching parcels.recipient_user_id.';
 comment on column public.parcel_shares.revoked_at is
