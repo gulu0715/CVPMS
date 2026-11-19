@@ -642,6 +642,10 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val request = payload.deepCopy().apply { addProperty("action", "resolve_unit") }
                 body(api.residentRegistration(apiKey, null, request))
             }
+            clean == "admin/demo-seed" -> {
+                val request = payload.deepCopy().apply { addProperty("action", "seed_demo") }
+                body(authenticated { auth -> api.residentRegistration(apiKey, auth, request) })
+            }
             clean == "resident/change-unit" -> {
                 val request = payload.deepCopy().apply { addProperty("action", "change_unit") }
                 val response = authenticated { auth -> api.residentRegistration(apiKey, auth, request) }
