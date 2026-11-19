@@ -197,6 +197,21 @@ async function seedDemo(req: Request) {
     if (profileError) throw profileError;
   }
 
+  // Convert the three empty placeholder blocks already present in the hosted
+  // project into the named demo community before the fixture RPC upserts its 24 units.
+  const demoBlockNames = [
+    ["TEST-BLOCK-A", "MAPLE RESIDENCES - BLOCK A"],
+    ["TEST-BLOCK-B", "MAPLE RESIDENCES - BLOCK B"],
+    ["TEST-BLOCK-C", "MAPLE RESIDENCES - BLOCK C"],
+  ] as const;
+  for (const [oldName, demoName] of demoBlockNames) {
+    const { error: renameError } = await admin
+      .from("residential_units")
+      .update({ block_name: demoName })
+      .eq("block_name", oldName);
+    if (renameError) throw renameError;
+  }
+
   const { data: seeded, error: seedError } = await admin.rpc("admin_seed_demo_fixture_data", {
     p_actor_id: userData.user.id,
   });
