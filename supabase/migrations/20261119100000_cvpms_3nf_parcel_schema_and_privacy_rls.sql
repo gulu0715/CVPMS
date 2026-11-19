@@ -1208,4 +1208,23 @@ grant execute on function public.admin_remove_resident_from_unit(uuid, uuid) to 
 comment on column app_private.registration_access_keys.label is
   'Unit address label snapshot at key creation/rotation. It is deliberately not the current source of Unit identity; residential_units is canonical.';
 
+
+-- Retire legacy Primary/invitation approval and unit-wide parcel OTP RPCs.
+-- Current mobile clients use generated Unit Keys, direct household membership,
+-- and per-Resident parcel OTPs; these old functions must not remain callable.
+revoke all on function public.admin_approve_existing_household_member(uuid) from public, anon, authenticated;
+revoke all on function public.admin_approve_resident_to_unit(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.admin_assign_primary_resident(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.admin_change_primary_resident(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.admin_create_unit(text, text, text) from public, anon, authenticated;
+revoke all on function public.guard_register_parcel(uuid, text, text, text, text) from public, anon, authenticated;
+revoke all on function public.guard_verify_parcel_otp(uuid, text) from public, anon, authenticated;
+revoke all on function public.resident_accept_household_invitation(text) from public, anon, authenticated;
+revoke all on function public.resident_invite_household_member(uuid, text, integer) from public, anon, authenticated;
+revoke all on function public.resident_revoke_household_invitation(uuid) from public, anon, authenticated;
+revoke all on function public.resident_revoke_household_member(uuid, uuid) from public, anon, authenticated;
+
+comment on table public.parcel_credentials is
+  'Legacy unit-wide OTP credentials retained for historical reference only. The current flow uses parcel_collection_credentials with one independent OTP per authorized Resident; direct client access is denied.';
+
 commit;
