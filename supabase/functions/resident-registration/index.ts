@@ -126,7 +126,7 @@ async function createPasswordSession(email: string, password: string) {
 
 async function seedDemo(req: Request) {
   const authorization = req.headers.get("Authorization") ?? "";
-  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match) return json(401, { success: false, code: "authentication_required", message: "Sign in with an Admin account to initialize demo data." });
 
   const userClient = createClient(supabaseUrl, publishableKey, {
