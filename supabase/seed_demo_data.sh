@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# CVPMS demo fixture bootstrap (local or explicitly confirmed hosted Demo project).
-# Creates real Supabase Auth identities through the Supabase Auth Admin API,
-# then seeds linked relational data. Remote writes are limited to the CVPMS student project ref.
+# CVPMS disposable LOCAL fixture bootstrap for CI/developer testing only.
+# This script intentionally refuses every hosted Supabase URL.
 
 SUPABASE_URL="${SUPABASE_URL:-http://127.0.0.1:54321}"
 SUPABASE_URL="${SUPABASE_URL%/}"
@@ -14,16 +13,13 @@ CVPMS_DEMO_PASSWORD="${CVPMS_DEMO_PASSWORD:-CVPMS-Demo-Only-2026!}"
 case "$SUPABASE_URL" in
   http://127.0.0.1:*|http://localhost:*)
     ;;
-  https://kungburtizbyaxiifkck.supabase.co)
-    if [[ "${CVPMS_ALLOW_REMOTE_SEED:-}" != "YES" || "${CVPMS_DEMO_SEED_CONFIRM:-}" != "WRITE-CVPMS-DEMO-DATA" ]]; then
-      echo "Hosted CVPMS demo seeding requires both explicit confirmation variables." >&2
-      echo "Set CVPMS_ALLOW_REMOTE_SEED=YES and CVPMS_DEMO_SEED_CONFIRM=WRITE-CVPMS-DEMO-DATA." >&2
-      exit 2
-    fi
+  https://*)
+    echo "Refusing hosted Supabase URL. This fixture script is local-only." >&2
+    exit 2
     ;;
   *)
     echo "Refusing an unknown Supabase URL: $SUPABASE_URL" >&2
-    echo "Only localhost or https://kungburtizbyaxiifkck.supabase.co is accepted." >&2
+    echo "Only localhost is accepted." >&2
     exit 2
     ;;
 esac
@@ -99,7 +95,5 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$script_dir/test_seed.sql"
 
 echo
-echo "CVPMS demo fixtures are ready in: $SUPABASE_URL"
-echo "Demo login password for all seeded test accounts: $CVPMS_DEMO_PASSWORD"
-echo "Existing Auth users keep their existing passwords."
-echo "Admin can reveal each current Unit Access Key from Unit Management; see docs/TEST_DATA_GUIDE.md."
+echo "CVPMS local test fixtures are ready in: $SUPABASE_URL"
+echo "This script did not contact a hosted Supabase project."

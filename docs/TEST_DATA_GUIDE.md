@@ -1,131 +1,41 @@
-# CVPMS Development Demo Data Guide
+# CVPMS Local Test Fixtures Guide
 
-# CVPMS 开发演示数据指南
+# CVPMS 本地测试资料指南
 
-> **CVPMS student-project demo environment / 学生项目演示环境。** All records below are fictional test data. The seed can run locally or on the dedicated hosted CVPMS Supabase project (`kungburtizbyaxiifkck`). Do not point it at any other Supabase project.
+CVPMS Android 前端不提供任何「初始化演示帐号与数据」按钮，也不会在启动、登录或页面加载时自动创建或修改用户。
 
-## 1. Bootstrap / 初始化
+The hosted CVPMS database is managed through normal application workflows. Resident accounts join a Unit using its Unit Access Key; household members remain independent accounts with equal membership rights. Admin and Guard accounts are not assigned to residential Units.
 
-The seed creates real, password-login Supabase Auth users through the Auth Admin API, then inserts their profiles, Unit memberships, visitors, passes, parcels, shares, collection credentials, notifications and audit history. The same fixtures are used by Android and the hosted database.
+线上 CVPMS 数据只通过正常业务流程维护：住户使用 Unit Access Key 加入单位；同一 Unit 下的独立 Resident 账号构成一个家庭。所有家庭成员权限相同，不存在 Primary / Member 等级；Admin 与 Guard 不属于任何住户家庭。
 
-**Hosted CVPMS Demo / 线上演示数据库**
+## Local CI fixtures / 本地 CI 测试资料
 
-Set `SUPABASE_URL=https://kungburtizbyaxiifkck.supabase.co`, `SUPABASE_SERVICE_ROLE_KEY`, and `DATABASE_URL` (the project's direct Postgres connection string), then run with both explicit confirmations:
+GitHub Actions uses the disposable local Supabase stack to create repeatable test identities and business records. The helper script is restricted to localhost and refuses hosted Supabase URLs.
 
-`CVPMS_ALLOW_REMOTE_SEED=YES CVPMS_DEMO_SEED_CONFIRM=WRITE-CVPMS-DEMO-DATA bash supabase/seed_demo_data.sh`
+GitHub Actions 只在临时本地 Supabase 环境建立测试账号与业务资料。脚本只允许 localhost，拒绝线上 Supabase URL。
 
-The script accepts only localhost or this exact CVPMS project URL. It requires `curl`, `jq` and `psql`. Newly created demo users use the shared demo password below; existing demo-user passwords are preserved by the Auth bootstrap.
+```bash
+supabase start
+eval "$(supabase status -o env)"
+export SUPABASE_URL="$API_URL"
+export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+export DATABASE_URL="$DB_URL"
+bash supabase/seed_demo_data.sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/verify_demo_seed.sql
+```
 
-**In-App hosted setup / App 内一键初始化（推荐）**
+Local fixtures are for automated tests only. They are not an in-app feature and must not be run against the hosted student-project database.
 
-Sign in using the existing active Admin account, open **Resident & Unit Management**, then tap **Initialize Demo Accounts & Data / 初始化演示帐号与全部数据** and confirm. The Edge Function verifies the active Admin session, uses the server-side Supabase Auth Admin API to create/update only the dedicated `@cvpms.test` identities, then calls the service-role-only database seed RPC. This does not delete other users or existing history. The Android screen displays the shared demo password when initialization completes.
+本地 fixture 只供自动化测试使用，不属于 App 功能，也不得用于线上学生项目数据库。
 
-The shell method remains available for local CI and developer machines. Hosted writes from the shell still require both explicit confirmation variables shown above.
+## Household model / 家庭数据模型
 
-## 2. Demo login accounts / 演示登录账号
+- One active Unit membership links one independent Resident account to a residential Unit.
+- Multiple active Resident accounts in the same Unit are household members.
+- Every household member has an equal role; there is no household owner or primary resident.
+- Parcel visibility is private by default. Sharing a Unit does not automatically share parcels; the parcel owner must explicitly share an individual parcel.
 
-All emails end in `@cvpms.test`. All seeded Demo accounts use this password:
-
-`CVPMS-Demo-Only-2026!`
-
-| Role / 角色 | Login email / 登录邮箱 | Display name / 显示名称 |
-|---|---|---|
-| Admin / 管理员 | `admin@cvpms.test` | Carmen Lee |
-| Guard / 保安 | `guard@cvpms.test` | Daniel Rahman |
-| Resident / 住户 | `alicia.tan@cvpms.test` | Alicia Tan |
-| Resident / 住户 | `brandon.lim@cvpms.test` | Brandon Lim |
-| Resident / 住户 | `chloe.ng@cvpms.test` | Chloe Ng |
-| Resident / 住户 | `darren.wong@cvpms.test` | Darren Wong |
-| Resident / 住户 | `evelyn.goh@cvpms.test` | Evelyn Goh |
-| Resident / 住户 | `farid.aziz@cvpms.test` | Farid Aziz |
-| Suspended Resident / 已暂停住户 | `grace.chan@cvpms.test` | Grace Chan |
-
-These are independent, fully confirmed Auth identities, not one shared family login. Admin and Guard have no Unit membership. All seven Resident accounts are active and approved; all Resident memberships use the same `member` value, with no Primary / Member hierarchy. Existing non-demo pending accounts are kept unchanged so the Admin can also demonstrate pending approval records.
-
-## 3. Residential directory and Unit Access Keys / 住宅单位与访问密钥
-
-The seed creates 24 active homes:
-
-- Maple Residences Block A, B and C / A、B、C 三栋
-- Floors 1–4 / 每栋 1 至 4 楼
-- Two homes per floor / 每层两个单位（F1-U1、F1-U2 等）
-
-Demo Resident membership / 住户所属单位：
-
-| Unit / 单位 | Residents / 住户 |
-|---|---|
-| Block A / Floor 1 / F1-U1 | Alicia Tan, Brandon Lim, Chloe Ng |
-| Block A / Floor 1 / F1-U2 | Darren Wong |
-| Block B / Floor 1 / F1-U1 | Evelyn Goh, Farid Aziz |
-| Block B / Floor 1 / F1-U2 | Grace Chan (suspended / 已暂停) |
-
-Every Unit has a deterministic 32-character lowercase hexadecimal demo key derived from its Block/Floor/Unit identity. The seed stores both a bcrypt verifier and the current key value in the non-exposed `app_private` schema so the Admin can show it again from Unit Management.
-
-
-Keys are generated by the SHA-256-derived demo formula in `supabase/test_seed.sql`; rerunning the seed does not rotate keys that already have a revealable value. In Android Admin → Resident & Unit Management, the current key appears as `********` below the resident count. Tap **Show / 显示** to reveal it and provide it to the Residents assigned to that Unit. Tap again to hide it. The Admin can also rotate or revoke the key. New Units and rotations persist the value privately and keep the bcrypt hash used for registration verification.
-
-**Demo credentials and keys are artificial. They are not intended for a public production deployment.**
-
-## 4. Visitor scenarios / 访客流程资料
-
-- Approved pass for Alicia: Michael Chen, vehicle `VBS 2486`, phone `012-620-4811`.
-- Pending pre-approval for Brandon: Nur Aisyah, vehicle `VCP 7310`.
-- Expired pre-approval for Evelyn: Jonathan Lee, vehicle `WXY 1902`.
-- A checked-in walk-in visitor is assigned to Darren's Unit.
-- A completed QR visit is linked to Alicia's approved pass.
-
-Demo QR token for the approved pass:
-
-`CVPMS-DEMO-QR-ALICIA-2026`
-
-It is hashed in `visitor_passes`; use it only against this disposable local database. A successful validation is one-time. / 已批准通行证的本地 QR 测试 token 仅供本地数据库使用，验证成功后应无法重复使用。
-
-## 5. Parcel privacy and collection scenarios / 包裹隐私与领取流程资料
-
-The seed includes interconnected scenarios rather than unassigned placeholder rows:
-
-| Scenario / 场景 | Owner / 所有人 | Share / 共享对象 | State / 状态 |
-|---|---|---|---|
-| J&T parcel `JTDEMO260001` | Alicia | Brandon (active delegate / 有效代领人) | Awaiting collection / 等待领取 |
-| Pos Laju parcel `PLDEMO260002` | Evelyn | None / 无 | Awaiting collection / 等待领取 |
-| DHL parcel `DHDEMO260003` | Unassigned / 未分配 | None / 无 | Staff-only received / 仅工作人员可见 |
-| Ninja Van parcel `NVDEMO260004` | Chloe | None / 无 | Collected / 已领取 |
-| Flash Express parcel `FXDEMO260005` | Farid | None / 无 | Returned / 已退回 |
-
-Fixed local OTP test codes (the database stores only bcrypt hashes):
-
-- Alicia (Owner): `246810`
-- Brandon (Delegate): `135790`
-- Evelyn (Owner): `654321`
-
-These demo credential hashes have a longer fixture expiry for repeatable testing. Residents can still generate a fresh personal OTP in the app; the server-side RPCs enforce expiry and one-time use. Notifications never contain the OTP.
-
-Expected privacy checks / 预期隐私结果:
-
-1. Alicia sees the J&T parcel under **My Parcels** and gets its notification.
-2. Brandon sees that parcel under **Shared With Me** and has a separate Delegate OTP.
-3. Chloe and Darren cannot see Alicia's parcel just because they share the same Unit or live in another Unit.
-4. Evelyn sees only her own Pos Laju parcel.
-5. The unassigned DHL parcel is visible to staff only, has no Resident notification and has no collection credential.
-6. Chloe's completed collection history records Chloe as `collected_by` and Daniel (Guard) as `verified_by`.
-7. Revoking Brandon's share must immediately remove his parcel access and revoke his unused Delegate credential without deleting completed history.
-
-## 6. Screens populated / 已填充的页面
-
-The local fixture set supplies data for:
-
-- User Account Management: Admin, Guard, active Residents and one suspended Resident.
-- Resident & Unit Management: 24 Units, membership counts and active Unit Keys.
-- Household Members: independent Residents linked to the same Unit.
-- Visitor Record Management: active walk-in and completed QR visit.
-- Visitor Pre-Approval: approved, pending and expired examples.
-- Parcel Receiving: assigned parcels and a staff-only Unassigned parcel.
-- Parcel Collection: awaiting handovers and completed history.
-- In-App Notifications: owner-only parcel notice, Delegate share notice and another Owner's notice.
-- Dashboard: role-specific totals from the same relational data.
-
-This provides demo content for list and detail cards. It does not replace a full workflow test: use the in-app Register Visitor, Create Pass, Receive Parcel, Share, Generate OTP, Verify OTP and Revoke Share actions to exercise server mutations. / 这些资料可填充各主要模块列表与首页统计；要验证实际写入流程，仍需使用 App 内的登记、共享、OTP 验证及撤销等操作。
-
-## 7. Cleanup / 清理
-
-No automatic cleanup is performed. The hosted demo seed is idempotent and adds/updates only rows marked `[CVPMS_DEMO_SEED_V2]`; it does not delete existing user accounts or historical business data. To reset the whole database, use a disposable local project only.
+- 一个 active Unit membership 将一个独立住户账号关联至一个住宅单位。
+- 同一 Unit 下的多个 active Resident 账号构成家庭成员。
+- 家庭成员权限平等，不设置户主或主要住户。
+- 包裹默认保持私有；同住一个 Unit 不代表自动共享包裹，必须由包裹所有者逐个授权共享。
