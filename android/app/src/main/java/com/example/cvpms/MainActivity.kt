@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -239,7 +240,7 @@ private fun CvpmsShell(api: CvpmsApiClient, store: SecureSessionStore, user: Jso
                 Spacer(Modifier.weight(1f))
                 NavigationDrawerItem(
                     label = { Text(tx("Sign out")) }, selected = false, onClick = onLogout,
-                    icon = { Icon(Icons.Outlined.Logout, contentDescription = null) },
+                    icon = { Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null) },
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
             }
@@ -337,6 +338,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     var showCollectionPicker by remember { mutableStateOf(false) }
     var pendingCollectionParcels by remember { mutableStateOf(JsonArray()) }
     val scope = rememberCoroutineScope()
+    val language = LocalCvpmsLanguage.current
 
     val endpoint = when (route) {
         "dashboard" -> "dashboard/summary/"
@@ -918,6 +920,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             ) { collectorId, code ->
                 scope.launch {
                     val completed = submit("parcels/${actionItem!!.get("id").asString}/verify-collection/", jsonObject("collector_user_id" to collectorId, "code" to code))
+                    message = localizeParcelOtpMessage(message, language)
                     if (completed) {
                         actionItem = null
                         actionMode = ""
@@ -1106,9 +1109,9 @@ private fun QrValidationContent(api: CvpmsApiClient, message: String, onMessage:
                 busy = true
                 try {
                     val response = api.post("visitor-passes/validate/", jsonObject("token" to token.trim()))
-                    onMessage(responseMessage(response))
+                    onMessage(localizeQrValidationMessage(responseMessage(response), language))
                     if (isSuccess(response)) { token = ""; onRefresh() }
-                } catch (e: Exception) { onMessage(friendlyError(e)) }
+                } catch (e: Exception) { onMessage(localizeQrValidationMessage(friendlyError(e), language)) }
                 busy = false
             }
         }) {

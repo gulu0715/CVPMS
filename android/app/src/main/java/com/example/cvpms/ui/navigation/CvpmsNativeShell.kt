@@ -3,6 +3,7 @@ package com.example.cvpms
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -124,7 +125,7 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
             Text(tx("More tools for ${roleLabel(role).lowercase()}","更多${if(role=="ADMIN") "管理员" else if(role=="GUARD") "保安" else "住户"}工具"),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.SecondaryText,modifier=Modifier.padding(top=3.dp,bottom=12.dp))
             overflow.forEach{item->NavigationDrawerItem(label={Column{Text(localizedRouteTitle(item.route),fontWeight=FontWeight.SemiBold);Text(localizedRouteSubtitle(item.route),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.SecondaryText)}},selected=selected==item.route,onClick={selected=item.route;showMore=false},icon={Icon(item.icon,null)},modifier=Modifier.padding(vertical=2.dp),colors=NavigationDrawerItemDefaults.colors(selectedContainerColor=CvpmsTokens.SoftBlue,selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.PrimaryText))}
             HorizontalDivider(Modifier.padding(vertical=10.dp),color=CvpmsTokens.Border)
-            NavigationDrawerItem(label={Text(tx("Sign out","退出登录"),fontWeight=FontWeight.SemiBold)},selected=false,onClick={showMore=false;onLogout()},icon={Icon(Icons.Outlined.Logout,null)},colors=NavigationDrawerItemDefaults.colors(unselectedIconColor=CvpmsTokens.Error,unselectedTextColor=CvpmsTokens.Error))
+            NavigationDrawerItem(label={Text(tx("Sign out","退出登录"),fontWeight=FontWeight.SemiBold)},selected=false,onClick={showMore=false;onLogout()},icon={Icon(Icons.AutoMirrored.Outlined.Logout,null)},colors=NavigationDrawerItemDefaults.colors(unselectedIconColor=CvpmsTokens.Error,unselectedTextColor=CvpmsTokens.Error))
         }
     }
 }

@@ -60,3 +60,12 @@
 - CI must compile and run both navigation and OTP tests on this exact head before the slice is considered verified.
 
 - CI run #278 exposed the fixture dependency after the legacy SQL file was removed. The SQL fixture is restored only for the guarded local Supabase test stack; the seed script now validates both API and database hosts before any fixture creation.
+
+
+## 2026-11-19 bilingual QR/OTP server feedback and CI #280
+- QR validation now translates the existing server result codes for expired/reused passes, cancelled approvals, role denial and network failure; it does not decide pass validity locally.
+- Parcel collection now translates the existing `guard_verify_parcel_collection_otp` outcomes for wrong, expired, locked, revoked, reused and unauthorized Owner/Delegate credentials. The dialog remains open on failure; the server remains authoritative for failed-attempt counting and collection.
+- Added five JUnit test methods for QR/OTP error localization and English/unknown-message fallback.
+- Cleaned four non-blocking Kotlin warnings: auto-mirrored navigation icons, the duplicated Dashboard quick-title branch and the current Material 3 progress-indicator overload.
+- CI #280 passed on 2026-11-19: 84 pgTAP assertions, six Deno tests, Android Gradle `testDebugUnitTest assembleDebug`, APK checksum and source/APK artifact upload. This verifies the responsive navigation, camera-permission and OTP-input test slice on head `8590a8e`; the next localization slice requires a new CI run.
+- No RPC, migration, RLS, role logic, Auth setting or hosted business record was changed.
