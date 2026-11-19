@@ -175,7 +175,7 @@ as $function$
     );
 $function$;
 
-revoke all on function app_private.can_access_parcel(uuid, uuid) from public, anon;
+revoke all on function app_private.can_access_parcel(uuid, uuid) from public, anon, authenticated;
 grant execute on function app_private.can_access_parcel(uuid, uuid) to authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
@@ -483,7 +483,7 @@ end;
 $function$;
 
 revoke all on function public.guard_register_parcel_for_resident(uuid, uuid, text, text, text)
-  from public, anon;
+  from public, anon, authenticated;
 grant execute on function public.guard_register_parcel_for_resident(uuid, uuid, text, text, text)
   to authenticated;
 
@@ -578,7 +578,7 @@ begin
 end;
 $function$;
 
-revoke all on function public.resident_share_parcel(uuid, uuid) from public, anon;
+revoke all on function public.resident_share_parcel(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.resident_share_parcel(uuid, uuid) to authenticated;
 
 create or replace function public.resident_generate_parcel_collection_otp(p_parcel_id uuid)
@@ -670,7 +670,7 @@ begin
 end;
 $function$;
 
-revoke all on function public.resident_generate_parcel_collection_otp(uuid) from public, anon;
+revoke all on function public.resident_generate_parcel_collection_otp(uuid) from public, anon, authenticated;
 grant execute on function public.resident_generate_parcel_collection_otp(uuid) to authenticated;
 
 create or replace function public.guard_list_parcel_collectors(p_parcel_id uuid)
@@ -719,7 +719,7 @@ begin
 end;
 $function$;
 
-revoke all on function public.guard_list_parcel_collectors(uuid) from public, anon;
+revoke all on function public.guard_list_parcel_collectors(uuid) from public, anon, authenticated;
 grant execute on function public.guard_list_parcel_collectors(uuid) to authenticated;
 
 create or replace function public.guard_verify_parcel_collection_otp(
@@ -847,7 +847,7 @@ begin
 end;
 $function$;
 
-revoke all on function public.guard_verify_parcel_collection_otp(uuid, uuid, text) from public, anon;
+revoke all on function public.guard_verify_parcel_collection_otp(uuid, uuid, text) from public, anon, authenticated;
 grant execute on function public.guard_verify_parcel_collection_otp(uuid, uuid, text) to authenticated;
 
 create or replace function public.guard_assign_parcel_owner(
@@ -919,7 +919,7 @@ begin
 end;
 $function$;
 
-revoke all on function public.guard_assign_parcel_owner(uuid, uuid) from public, anon;
+revoke all on function public.guard_assign_parcel_owner(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.guard_assign_parcel_owner(uuid, uuid) to authenticated;
 
 create or replace function public.resident_revoke_parcel_share(p_share_id uuid)
@@ -978,7 +978,7 @@ begin
 end;
 $function$;
 
-revoke all on function public.resident_revoke_parcel_share(uuid) from public, anon;
+revoke all on function public.resident_revoke_parcel_share(uuid) from public, anon, authenticated;
 grant execute on function public.resident_revoke_parcel_share(uuid) to authenticated;
 
 create or replace function public.resident_list_parcel_shares(p_parcel_id uuid)
@@ -1027,7 +1027,7 @@ begin
 end;
 $function$;
 
-revoke all on function public.resident_list_parcel_shares(uuid) from public, anon;
+revoke all on function public.resident_list_parcel_shares(uuid) from public, anon, authenticated;
 grant execute on function public.resident_list_parcel_shares(uuid) to authenticated;
 
 -- Replace the existing Admin removal RPC so it no longer depends on the
@@ -1212,7 +1212,7 @@ begin
 end;
 $function$;
 
-revoke all on function public.admin_remove_resident_from_unit(uuid, uuid) from public, anon;
+revoke all on function public.admin_remove_resident_from_unit(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.admin_remove_resident_from_unit(uuid, uuid) to authenticated;
 
 comment on column app_private.registration_access_keys.label is
