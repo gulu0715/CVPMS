@@ -447,8 +447,8 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
 
     private suspend fun parcels(): JsonObject {
         val currentUserId = string(currentAuthUser(), "id")
-        val rows = asArray(select("parcels", mapOf("select" to "*,residential_units(block_name,unit_number)", "order" to "received_at.desc")))
-        val shares = asArray(select("parcel_shares", mapOf("select" to "id,parcel_id,owner_user_id,shared_with_user_id,status", "status" to "eq.active")))
+        val rows = asArray(select("parcels", mapOf("select" to "*,residential_units(block_name,unit_number),parcel_collections(collected_by,verified_by,verified_at)", "order" to "received_at.desc")))
+        val shares = asArray(select("parcel_shares", mapOf("select" to "id,parcel_id,owner_user_id_snapshot,shared_with_user_id,revoked_at", "revoked_at" to "is.null")))
         val data = JsonArray()
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
@@ -457,12 +457,12 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             val owned = source.get("recipient_user_id")?.takeUnless { it.isJsonNull }?.asString
             val parcelShares = shares.filter { it.isJsonObject && string(it.asJsonObject, "parcel_id") == parcelId }
             val shared = parcelShares.firstOrNull { it.isJsonObject && string(it.asJsonObject, "shared_with_user_id") == currentUserId }
-                ?: parcelShares.firstOrNull { it.isJsonObject && string(it.asJsonObject, "owner_user_id") == currentUserId }
+                ?: parcelShares.firstOrNull { it.isJsonObject && string(it.asJsonObject, "owner_user_id_snapshot") == currentUserId }
             data.add(JsonObject().apply {
                 add("id", source.get("id") ?: JsonNull.INSTANCE)
                 add("unit_id", source.get("unit_id") ?: JsonNull.INSTANCE)
                 addProperty("unit_code", unitCode(source.getAsJsonObject("residential_units")))
-                addProperty("recipient_name", string(source, "recipient_name"))
+                addProperty("recipient_name", string(source, "recipient_name_snapshot").ifBlank { if (owned == null) "Unassigned" else "Resident" })
                 addProperty("recipient_user_id", owned ?: "")
                 addProperty("is_owner", owned == currentUserId)
                 addProperty("is_shared_with_me", shared != null && string(shared.asJsonObject, "shared_with_user_id") == currentUserId)
@@ -478,7 +478,13 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     else -> upper(string(source, "status"))
                 })
                 addProperty("received_at", string(source, "received_at"))
-                addProperty("collected_at", string(source, "collected_at"))
+                val collectionValue = source.get("parcel_collections")
+                val collection = when {
+                    collectionValue?.isJsonObject == true -> collectionValue.asJsonObject
+                    collectionValue?.isJsonArray == true -> collectionValue.asJsonArray.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
+                    else -> null
+                }
+                addProperty("collected_at", collection?.let { string(it, "verified_at") }.orEmpty())
             })
         }
         return success(data, "Parcel records loaded.")
@@ -489,7 +495,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         val data = JsonArray()
         if (role == "GUARD") {
             val rows = asArray(select("parcels", mapOf(
-                "select" to "id,unit_id,recipient_user_id,recipient_name,status,received_at,residential_units(block_name,floor_label,unit_number)",
+                "select" to "id,unit_id,recipient_user_id,recipient_name_snapshot,status,received_at,residential_units(block_name,floor_label,unit_number)",
                 "status" to "in.(received,notified)",
                 "recipient_user_id" to "not.is.null",
                 "order" to "received_at.asc",
@@ -503,7 +509,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     add("parcel_id", source.get("id") ?: JsonNull.INSTANCE)
                     add("recipient_user_id", source.get("recipient_user_id") ?: JsonNull.INSTANCE)
                     addProperty("unit_code", unitCode(unit))
-                    addProperty("recipient_name", string(source, "recipient_name"))
+                    addProperty("recipient_name", string(source, "recipient_name_snapshot").ifBlank { "Resident" })
                     addProperty("collected_at", "")
                     addProperty("received_at", string(source, "received_at"))
                     addProperty("status", "AWAITING_COLLECTION")
@@ -511,7 +517,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             }
             return success(data, "Parcels awaiting secure handover loaded.")
         }
-        val rows = asArray(select("parcel_collections", mapOf("select" to "*,parcels(id,unit_id,recipient_name,residential_units(block_name,floor_label,unit_number))", "order" to "verified_at.desc")))
+        val rows = asArray(select("parcel_collections", mapOf("select" to "*,parcels(id,unit_id,recipient_name_snapshot,residential_units(block_name,floor_label,unit_number))", "order" to "verified_at.desc")))
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
             val source = row.asJsonObject
@@ -520,7 +526,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 add("id", source.get("id") ?: JsonNull.INSTANCE)
                 add("parcel_id", source.get("parcel_id") ?: JsonNull.INSTANCE)
                 addProperty("unit_code", unitCode(parcel?.getAsJsonObject("residential_units")))
-                addProperty("recipient_name", string(parcel ?: JsonObject(), "recipient_name"))
+                addProperty("recipient_name", string(parcel ?: JsonObject(), "recipient_name_snapshot"))
                 addProperty("collected_at", string(source, "verified_at"))
                 addProperty("status", "COLLECTED")
             })
@@ -529,7 +535,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     }
 
     private suspend fun notifications(): JsonObject {
-        val rows = asArray(select("parcel_notifications", mapOf("select" to "*,parcels(id,recipient_name,courier_name)", "order" to "created_at.desc")))
+        val rows = asArray(select("parcel_notifications", mapOf("select" to "*,parcels(id,recipient_name_snapshot,courier_name)", "order" to "created_at.desc")))
         val data = JsonArray()
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
