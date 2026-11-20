@@ -47,7 +47,7 @@ fun PremiumStatusBadge(value:String) {
     val state=value.uppercase()
     val (bg,fg)=when {
         state in setOf("ACTIVE","COLLECTED","CHECKED_OUT","SENT","USED","ACCEPTED")->CvpmsTokens.SoftTeal to CvpmsTokens.Success
-        state.contains("PENDING")||state=="AWAITING_COLLECTION"->CvpmsTokens.SoftAmber to CvpmsTokens.Warning
+        state.contains("PENDING")||state=="AWAITING_COLLECTION"||state=="NOT_SENT"->CvpmsTokens.SoftAmber to CvpmsTokens.Warning
         state.contains("REJECT")||state.contains("FAIL")||state.contains("EXPIRED")||state.contains("CANCEL")||state=="SUSPENDED"->CvpmsTokens.SoftRed to CvpmsTokens.Error
         else->CvpmsTokens.SoftBlue to CvpmsTokens.Blue
     }
