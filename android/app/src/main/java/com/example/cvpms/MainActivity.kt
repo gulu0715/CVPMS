@@ -315,6 +315,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     var searchQuery by remember(route) { mutableStateOf("") }
     var statusFilter by remember(route) { mutableStateOf("All") }
     var parcelTab by remember(route) { mutableStateOf("my") }
+    var expandedDetailsRecordId by remember(route) { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var refreshKey by remember { mutableIntStateOf(0) }
     var showForm by remember { mutableStateOf(false) }
@@ -666,13 +667,27 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 contentPadding = PaddingValues(bottom = 20.dp),
                             ) {
-                                items(filteredRows) { element ->
+                                items(filteredRows, key = { row ->
+                                    if (row.isJsonObject) row.asJsonObject.get("id")?.asString ?: row.hashCode().toString()
+                                    else row.hashCode().toString()
+                                }) { element ->
                                     if (element.isJsonObject) {
                                         val item = element.asJsonObject
                                         PremiumDataRecordCard(
                                             item = item,
                                             route = route,
                                             role = role,
+                                            detailsExpanded = expandedDetailsRecordId == item.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty(),
+                                            onToggleDetails = {
+                                                val recordId = item.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                                expandedDetailsRecordId = if (expandedDetailsRecordId == recordId) "" else recordId
+                                            },
+                                            onLoadUnitMembers = { unitId, onLoaded ->
+                                                scope.launch { onLoaded(runCatching { api.unitResidentsForDetails(unitId) }) }
+                                            },
+                                            onLoadParcelShares = { parcelId, onLoaded ->
+                                                scope.launch { onLoaded(runCatching { api.parcelShares(parcelId) }) }
+                                            },
                                             onAction = { mode -> actionItem = item; actionMode = mode },
                                             onRevealUnitKey = { unitId, onKeyLoaded ->
                                                 scope.launch {
