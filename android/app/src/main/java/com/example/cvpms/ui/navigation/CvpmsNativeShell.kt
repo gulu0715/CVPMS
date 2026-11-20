@@ -3,6 +3,7 @@ package com.example.cvpms
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,7 +33,9 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
     val pinned=when(role){"ADMIN"->listOf("dashboard","accounts","units");"GUARD"->listOf("dashboard","qrvalidate","parcels");else->listOf("dashboard","preapprovals","parcels")}
     val pinnedItems=pinned.mapNotNull{r->items.firstOrNull{it.route==r}}
     val overflow=items.filter{it.route !in pinned}
-    Scaffold(
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val useNavigationRail = shouldUseNavigationRail(maxWidth.value.toInt())
+        Scaffold(
         topBar={
             Surface(color=CvpmsTokens.Surface,shadowElevation=0.dp) {
                 Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)) {
@@ -57,14 +60,64 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
             }
         },
         bottomBar={
+            if (!useNavigationRail) {
             NavigationBar(containerColor=CvpmsTokens.Surface,tonalElevation=0.dp) {
                 pinnedItems.forEach{item->NavigationBarItem(selected=selected==item.route,onClick={selected=item.route},icon={Icon(item.icon,item.title)},label={Text(localizedBottomLabel(item.route),maxLines=1)},colors=NavigationBarItemDefaults.colors(selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,indicatorColor=CvpmsTokens.SoftBlue,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.SecondaryText))}
                 NavigationBarItem(selected=selected !in pinned,onClick={showMore=true},icon={Icon(Icons.Outlined.MoreHoriz,"More options")},label={Text(tx("More","更多"))},colors=NavigationBarItemDefaults.colors(selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,indicatorColor=CvpmsTokens.SoftBlue,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.SecondaryText))
             }
+            }
         },
         containerColor=CvpmsTokens.Background,
-    ){padding->
-        FeatureScreen(api,selected,role,displayName,Modifier.padding(padding).fillMaxSize(),onNavigate={target->if(items.any{it.route==target} || target=="residents")selected=target})
+        ){padding ->
+            Row(Modifier.fillMaxSize().padding(padding)) {
+                if (useNavigationRail) {
+                    NavigationRail(
+                        containerColor = CvpmsTokens.Surface,
+                        contentColor = CvpmsTokens.PrimaryText,
+                    ) {
+                        pinnedItems.forEach { item ->
+                            NavigationRailItem(
+                                selected = selected == item.route,
+                                onClick = { selected = item.route },
+                                icon = { Icon(item.icon, item.title) },
+                                label = { Text(localizedBottomLabel(item.route)) },
+                                alwaysShowLabel = true,
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = CvpmsTokens.Navy,
+                                    selectedTextColor = CvpmsTokens.Navy,
+                                    indicatorColor = CvpmsTokens.SoftBlue,
+                                    unselectedIconColor = CvpmsTokens.SecondaryText,
+                                    unselectedTextColor = CvpmsTokens.SecondaryText,
+                                ),
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        NavigationRailItem(
+                            selected = selected !in pinned,
+                            onClick = { showMore = true },
+                            icon = { Icon(Icons.Outlined.MoreHoriz, "More options") },
+                            label = { Text(tx("More", "更多")) },
+                            alwaysShowLabel = true,
+                            colors = NavigationRailItemDefaults.colors(
+                                selectedIconColor = CvpmsTokens.Navy,
+                                selectedTextColor = CvpmsTokens.Navy,
+                                indicatorColor = CvpmsTokens.SoftBlue,
+                                unselectedIconColor = CvpmsTokens.SecondaryText,
+                                unselectedTextColor = CvpmsTokens.SecondaryText,
+                            ),
+                        )
+                    }
+                }
+                FeatureScreen(
+                    api,
+                    selected,
+                    role,
+                    displayName,
+                    Modifier.weight(1f).fillMaxHeight(),
+                    onNavigate = { target -> if (items.any { it.route == target } || target == "residents") selected = target },
+                )
+            }
+        }
     }
     if(showMore) ModalBottomSheet(onDismissRequest={showMore=false},containerColor=CvpmsTokens.Surface,dragHandle={BottomSheetDefaults.DragHandle(color=CvpmsTokens.Border)}) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=18.dp).padding(bottom=18.dp)) {
@@ -72,7 +125,7 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
             Text(tx("More tools for ${roleLabel(role).lowercase()}","更多${if(role=="ADMIN") "管理员" else if(role=="GUARD") "保安" else "住户"}工具"),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.SecondaryText,modifier=Modifier.padding(top=3.dp,bottom=12.dp))
             overflow.forEach{item->NavigationDrawerItem(label={Column{Text(localizedRouteTitle(item.route),fontWeight=FontWeight.SemiBold);Text(localizedRouteSubtitle(item.route),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.SecondaryText)}},selected=selected==item.route,onClick={selected=item.route;showMore=false},icon={Icon(item.icon,null)},modifier=Modifier.padding(vertical=2.dp),colors=NavigationDrawerItemDefaults.colors(selectedContainerColor=CvpmsTokens.SoftBlue,selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.PrimaryText))}
             HorizontalDivider(Modifier.padding(vertical=10.dp),color=CvpmsTokens.Border)
-            NavigationDrawerItem(label={Text(tx("Sign out","退出登录"),fontWeight=FontWeight.SemiBold)},selected=false,onClick={showMore=false;onLogout()},icon={Icon(Icons.Outlined.Logout,null)},colors=NavigationDrawerItemDefaults.colors(unselectedIconColor=CvpmsTokens.Error,unselectedTextColor=CvpmsTokens.Error))
+            NavigationDrawerItem(label={Text(tx("Sign out","退出登录"),fontWeight=FontWeight.SemiBold)},selected=false,onClick={showMore=false;onLogout()},icon={Icon(Icons.AutoMirrored.Outlined.Logout,null)},colors=NavigationDrawerItemDefaults.colors(unselectedIconColor=CvpmsTokens.Error,unselectedTextColor=CvpmsTokens.Error))
         }
     }
 }

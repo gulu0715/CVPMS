@@ -14,7 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material.icons.outlined.Inventory2
@@ -152,7 +152,7 @@ fun DashboardScreen(
                                         Icon(link.icon, null, tint = CvpmsTokens.Blue, modifier = Modifier.padding(8.dp))
                                     }
                                     Spacer(Modifier.weight(1f))
-                                    Icon(Icons.Outlined.ArrowForward, null, tint = CvpmsTokens.SecondaryText, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, tint = CvpmsTokens.SecondaryText, modifier = Modifier.size(16.dp))
                                 }
                                 Text(localizedQuickTitle(link.title), style = MaterialTheme.typography.titleSmall, color = CvpmsTokens.PrimaryText, fontWeight = FontWeight.Bold)
                                 Text(localizedQuickDetail(link.detail), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText, lineHeight = 15.sp)
@@ -323,7 +323,6 @@ private fun localizedQuickTitle(value: String): String = tx(value, when(value) {
     "Parcel receiving" -> "包裹接收"
     "QR validation" -> "二维码验证"
     "Visitors" -> "访客"
-    "Receive parcel" -> "接收包裹"
     "Collections" -> "包裹领取"
     "Visitor pass" -> "访客通行证"
     "My unit" -> "我的单位"
