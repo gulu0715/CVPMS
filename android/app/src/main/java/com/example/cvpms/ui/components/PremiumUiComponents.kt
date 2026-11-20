@@ -319,7 +319,7 @@ fun PremiumDataRecordCard(
                                             Text(tx("Retry"), fontWeight = FontWeight.SemiBold)
                                         }
                                     }
-                                    unitMembers.value.isNullOrEmpty() -> Text(tx("No active residents found."), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
+                                    (unitMembers.value == null || unitMembers.value!!.size() == 0) -> Text(tx("No active residents found."), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
                                     else -> unitMembers.value!!.forEach { member ->
                                         if (member.isJsonObject) {
                                             val memberName = member.asJsonObject.get("display_name")?.takeUnless { it.isJsonNull }?.asString
@@ -354,7 +354,7 @@ fun PremiumDataRecordCard(
                                             Text(tx("Retry"), fontWeight = FontWeight.SemiBold)
                                         }
                                     }
-                                    parcelShareRows.value.isNullOrEmpty() -> Text(tx("No parcel shares found."), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
+                                    (parcelShareRows.value == null || parcelShareRows.value!!.size() == 0) -> Text(tx("No parcel shares found."), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
                                     else -> parcelShareRows.value!!.forEach { share ->
                                         if (share.isJsonObject) {
                                             val row = share.asJsonObject
