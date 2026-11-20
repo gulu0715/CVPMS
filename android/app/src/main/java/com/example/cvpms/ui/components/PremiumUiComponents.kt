@@ -134,7 +134,7 @@ fun PremiumDataRecordCard(
 
     LaunchedEffect(detailsExpanded, recordId, route, role) {
         if (!detailsExpanded) return@LaunchedEffect
-        if (route == "units" && unitMembers.value == null) loadUnitMembers()
+        if (route == "units" && unitMembers.value == null && !(role == "GUARD" && item.get("status")?.asString == "INACTIVE")) loadUnitMembers()
         if (route == "parcels" && role == "RESIDENT" && item.get("is_owner")?.asBoolean == true &&
             parcelShareRows.value == null
         ) loadParcelShares()
@@ -312,6 +312,8 @@ fun PremiumDataRecordCard(
                             if (route == "units") {
                                 DetailSectionTitle("Household members")
                                 when {
+                                    role == "GUARD" && item.get("status")?.asString == "INACTIVE" ->
+                                        Text(tx("Resident list is unavailable for inactive Units."), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
                                     unitMembersLoading.value -> Text(tx("Loading…", "读取中…"), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
                                     unitMembersError.value.isNotBlank() -> {
                                         Text(unitMembersError.value, style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.Error)
