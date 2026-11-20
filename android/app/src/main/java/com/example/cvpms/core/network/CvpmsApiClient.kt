@@ -584,8 +584,8 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
 
     /**
      * Returns only the names that the current role is already permitted to see:
-     * Admin/Guard use the role-checked gate RPC; a Resident uses their own
-     * household overview and sees only their current Unit's active members.
+     * Admin uses RLS-protected membership/profile reads; Guard uses the
+     * role-checked gate RPC; Resident uses their own household overview.
      */
     suspend fun unitResidentsForDetails(unitId: String): JsonArray {
         val me = profileMe()
