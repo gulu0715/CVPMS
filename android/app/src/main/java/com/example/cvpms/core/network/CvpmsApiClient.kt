@@ -448,7 +448,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
 
     private suspend fun parcels(): JsonObject {
         val currentUserId = string(currentAuthUser(), "id")
-        val rows = asArray(select("parcels", mapOf("select" to "*,residential_units(block_name,unit_number),parcel_collections(collected_by,verified_by,verified_at)", "order" to "received_at.desc")))
+        val rows = asArray(select("parcels", mapOf("select" to "*,residential_units(block_name,floor_label,unit_number),parcel_collections(collected_by,verified_by,verified_at)", "order" to "received_at.desc")))
         val shares = asArray(select("parcel_shares", mapOf("select" to "id,parcel_id,owner_user_id_snapshot,shared_with_user_id,revoked_at", "revoked_at" to "is.null")))
         val data = JsonArray()
         rows.forEach { row ->
