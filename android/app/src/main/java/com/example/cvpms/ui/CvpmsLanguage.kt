@@ -190,6 +190,7 @@ private val chineseUiText = mapOf(
     "Parcel details" to "包裹详情",
     "Household members" to "家庭成员",
     "No active residents found." to "目前没有有效住户。",
+    "Resident list is unavailable for inactive Units." to "停用的住宅单位不提供住户名单。",
     "No parcel shares found." to "目前没有包裹共享记录。",
     "Linked Unit" to "关联住宅单位",
     "Visitor phone" to "访客电话号码",
