@@ -590,10 +590,39 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     suspend fun unitResidentsForDetails(unitId: String): JsonArray {
         val me = profileMe()
         return when (string(me, "role", "RESIDENT")) {
-            "ADMIN", "GUARD" -> JsonArray().apply {
+            "ADMIN" -> {
+                val membershipRows = asArray(select("unit_memberships", mapOf(
+                    "select" to "user_id",
+                    "unit_id" to "eq.$unitId",
+                    "is_active" to "eq.true",
+                )))
+                val memberIds = membershipRows.mapNotNull { row ->
+                    if (row.isJsonObject) string(row.asJsonObject, "user_id").takeIf { it.isNotBlank() } else null
+                }.distinct()
+                if (memberIds.isEmpty()) JsonArray()
+                else {
+                    val profiles = asArray(select("profiles", mapOf(
+                        "select" to "id,full_name",
+                        "id" to "in.(${memberIds.joinToString(",")})",
+                        "app_role" to "eq.resident",
+                        "account_status" to "eq.active",
+                    )))
+                    JsonArray().apply {
+                        profiles.forEach { row ->
+                            if (row.isJsonObject) add(JsonObject().apply {
+                                add("user_id", row.asJsonObject.get("id") ?: JsonNull.INSTANCE)
+                                addProperty("display_name", string(row.asJsonObject, "full_name", "Resident"))
+                                addProperty("is_current_user", false)
+                            })
+                        }
+                    }
+                }
+            }
+            "GUARD" -> JsonArray().apply {
                 unitResidents(unitId).forEach { row ->
                     if (row.isJsonObject) add(row.asJsonObject.deepCopy().apply {
                         if (!has("display_name")) addProperty("display_name", string(this, "full_name", "Resident"))
+                        addProperty("is_current_user", false)
                     })
                 }
             }
