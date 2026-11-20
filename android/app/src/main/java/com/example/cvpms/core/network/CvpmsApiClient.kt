@@ -475,7 +475,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 addProperty("tracking_number", string(source, "tracking_reference"))
                 addProperty("description", string(source, "description"))
                 val notifiedAt = string(source, "notified_at")
-                addProperty("notification_status", if (notifiedAt.isNotBlank()) "IN_APP" else "NOT_SENT")
+                addProperty("notification_status", parcelNotificationStatus(!owned.isNullOrBlank(), notifiedAt))
                 addProperty("notification_created_at", notifiedAt)
                 addProperty("access_type", when {
                     owned == currentUserId -> "OWNER"
@@ -986,6 +986,13 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         }
     }
 }
+
+/**
+ * A parcel is notified only when it has an Owner and the canonical notified_at
+ * timestamp was written by the receiving or assignment workflow.
+ */
+internal fun parcelNotificationStatus(hasRecipient: Boolean, notifiedAt: String): String =
+    if (hasRecipient && notifiedAt.isNotBlank()) "IN_APP" else "NOT_SENT"
 
 fun jsonObject(vararg pairs: Pair<String, String>): JsonObject = JsonObject().apply {
     pairs.forEach { (key, value) -> addProperty(key, value) }
