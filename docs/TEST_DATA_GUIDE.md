@@ -24,6 +24,23 @@ bash supabase/seed_demo_data.sh
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/verify_demo_seed.sql
 ```
 
+### Guard test login / Guard 测试登录
+
+For a fresh local Supabase fixture, use:
+
+| Field | Value |
+|---|---|
+| Role | Guard |
+| Email | `guard@cvpms.test` |
+| Password | `CVPMS-Demo-Only-2026!` |
+| Profile status | Active |
+
+All local demo accounts use the same password. Set `CVPMS_DEMO_PASSWORD` before running the seed script to choose another value. The script now resets existing local demo accounts to that password on every run, so the credentials stay repeatable.
+
+**Hosted-project warning:** the hosted database may contain a Guard profile with the same email, but its password hash cannot be read back from PostgreSQL. Do not assume that the local demo password is also the hosted password. To sign into the hosted APK, an authorized project administrator must set/reset that Auth user's password through the Supabase Auth Admin API. Never put the service-role key in the Android app.
+
+**线上环境提醒：**线上数据库可能已经有同名 Guard 账号，但 PostgreSQL 只保存密码哈希，不能反查明文密码。不要假设线上账号也使用本地演示密码。要登录连接线上 Supabase 的 APK，必须由有权限的项目管理员通过 Supabase Auth Admin API 为该账号设置/重置密码。绝不能把 service-role key 放进 Android App。
+
 Local fixtures are for automated tests only. They are not an in-app feature and must not be run against the hosted student-project database.
 
 本地 fixture 只供自动化测试使用，不属于 App 功能，也不得用于线上学生项目数据库。
