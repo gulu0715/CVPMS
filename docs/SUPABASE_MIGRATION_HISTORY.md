@@ -98,6 +98,9 @@ Migrations `20261122010000_expand_realistic_community_scenarios` and `2026112202
 - The known sample Resident records were linked to their correct Units and visitor/parcel records; old notification recipient links were corrected to the parcel Owner while Delegate notifications remain with the authorized Delegate.
 - Additional visitor lifecycle, gate-entry and parcel lifecycle records were added using the existing dedicated `@cvpms.test` accounts.
 - One vacant Unit (Block C / F4-U2) is inactive and all its Unit Access Keys are inactive. All remaining 23 revealable Unit Keys have normal Unit labels.
-- The database now has 10 visitor pre-approvals across five statuses; 7 gate records (3 checked in, 4 checked out, QR and walk-in); 16 parcels across all four parcel statuses; 12 private notifications (read, unread and shared); 2 active parcel shares, 1 revoked share and 5 completed collections.
+- The database now has 10 visitor pre-approvals across five statuses; 7 gate records (3 checked in, 4 checked out, QR and walk-in); 17 parcels across all four parcel statuses; 13 private notifications (read, unread and shared); 2 active parcel shares, 1 revoked share and 5 completed collections.
 - Follow-up verification found no visible `TEST` / `DEMO` / internal seed marker in visitor records, parcels, parcel notifications, audit entries or Unit Key labels.
 - This refresh modified only the known Maple Residences sample rows and dedicated `@cvpms.test` identities. It did not create or change other Auth users or profiles, and it did not deploy Edge Functions.
+
+
+Migration `20261122020000_complete_community_sample_fixtures` normalized all 24 sample Unit Key labels, deactivated the Unit Key for the vacant inactive Unit, added a fourth completed walk-in visit, and converted legacy audit rows into ordinary community activity. Migration `20261122030000_seed_private_grace_parcel` added a separate Owner-only parcel and notification for Grace Chan. Both migrations were applied to the hosted project after transaction-preview validation.
