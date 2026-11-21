@@ -1,6 +1,6 @@
 -- CVPMS realistic hosted/local demo fixtures (V3).
 -- Auth identities are created through the Supabase Auth Admin API by seed_demo_data.sh.
--- This SQL seeds only linked CVPMS business records and is safe to re-run (marker-based upserts).
+-- This SQL seeds linked community business records and is safe to re-run using stable natural keys.
 -- It intentionally does not delete existing user or historical application data.
 
 begin;
@@ -118,7 +118,7 @@ begin
         v_key := left(encode(extensions.digest('CVPMS-DEMO-UNIT:' || v_block || ':' || v_floor::text || ':' || v_unit_no::text, 'sha256'), 'hex'), 32);
         insert into app_private.registration_access_keys(unit_id,key_hash,key_value,label,is_active)
         select u.id,extensions.crypt(v_key,extensions.gen_salt('bf')),v_key,
-               'CVPMS DEMO - '||u.block_name||' / '||u.floor_label||' / '||u.unit_number,true
+               u.block_name||' / '||u.floor_label||' / '||u.unit_number,true
         from public.residential_units u
         where u.block_name='MAPLE RESIDENCES - BLOCK '||v_block
           and u.unit_number=format('F%s-U%s',v_floor,v_unit_no)
@@ -131,50 +131,50 @@ begin
   end loop;
 
   -- Visitor pre-approval lifecycle examples (approved, pending and expired).
-  select id into v_pre_approved from public.visitor_pre_approvals where notes='[CVPMS_DEMO_SEED_V2] Approved QR pass for Alicia Tan' limit 1;
+  select id into v_pre_approved from public.visitor_pre_approvals where visitor_name='Michael Chen' and visitor_phone='012-620-4811' and unit_id=v_unit_a1 and created_by=v_alicia limit 1;
   if v_pre_approved is null then
     insert into public.visitor_pre_approvals(unit_id,created_by,visitor_name,visitor_phone,visitor_vehicle_no,expected_at,expires_at,status,notes)
     values(v_unit_a1,v_alicia,'Michael Chen','012-620-4811','VBS 2486',now()+interval '2 hours',now()+interval '1 day','approved',
-      '[CVPMS_DEMO_SEED_V2] Approved QR pass for Alicia Tan') returning id into v_pre_approved;
+      'Family dinner visit') returning id into v_pre_approved;
   end if;
   if not exists(select 1 from public.visitor_passes where preapproval_id=v_pre_approved) then
     insert into public.visitor_passes(preapproval_id,token_hash,expires_at)
-    values(v_pre_approved,encode(extensions.digest('CVPMS-DEMO-QR-ALICIA-2026','sha256'),'hex'),now()+interval '1 day');
+    values(v_pre_approved,encode(extensions.digest('MAPLE-A1-MICHAEL-QR-20261122','sha256'),'hex'),now()+interval '1 day');
   end if;
 
-  select id into v_pre_pending from public.visitor_pre_approvals where notes='[CVPMS_DEMO_SEED_V2] Pending visitor request' limit 1;
+  select id into v_pre_pending from public.visitor_pre_approvals where visitor_name='Nur Aisyah' and visitor_phone='012-621-4822' and unit_id=v_unit_a1 and created_by=v_brandon limit 1;
   if v_pre_pending is null then
     insert into public.visitor_pre_approvals(unit_id,created_by,visitor_name,visitor_phone,visitor_vehicle_no,expected_at,expires_at,status,notes)
     values(v_unit_a1,v_brandon,'Nur Aisyah','012-621-4822','VCP 7310',now()+interval '1 day',now()+interval '2 days','pending',
-      '[CVPMS_DEMO_SEED_V2] Pending visitor request') returning id into v_pre_pending;
+      'Friend visiting after work') returning id into v_pre_pending;
   end if;
 
-  select id into v_pre_expired from public.visitor_pre_approvals where notes='[CVPMS_DEMO_SEED_V2] Expired visitor request' limit 1;
+  select id into v_pre_expired from public.visitor_pre_approvals where visitor_name='Jonathan Lee' and visitor_phone='012-622-4833' and unit_id=v_unit_b1 and created_by=v_evelyn limit 1;
   if v_pre_expired is null then
     insert into public.visitor_pre_approvals(unit_id,created_by,visitor_name,visitor_phone,visitor_vehicle_no,expected_at,expires_at,status,notes)
     values(v_unit_b1,v_evelyn,'Jonathan Lee','012-622-4833','WXY 1902',now()-interval '3 days',now()-interval '2 days','expired',
-      '[CVPMS_DEMO_SEED_V2] Expired visitor request') returning id into v_pre_expired;
+      'Consultation visit') returning id into v_pre_expired;
   end if;
 
   -- Gate activity: an active walk-in visitor and a completed QR visit.
-  select id into v_visitor_checked_in from public.visitor_records where notes='[CVPMS_DEMO_SEED_V2] Active walk-in gate record' limit 1;
+  select id into v_visitor_checked_in from public.visitor_records where visitor_name='Priya Nair' and visitor_phone='012-630-4901' and unit_id=v_unit_a2 limit 1;
   if v_visitor_checked_in is null then
     insert into public.visitor_records(unit_id,visitor_name,visitor_phone,visitor_vehicle_no,entry_method,checked_in_by,checked_in_at,status,notes)
     values(v_unit_a2,'Priya Nair','012-630-4901','WXY 5271','walk_in',v_guard,now()-interval '18 minutes','checked_in',
-      '[CVPMS_DEMO_SEED_V2] Active walk-in gate record') returning id into v_visitor_checked_in;
+      'Food delivery for a resident') returning id into v_visitor_checked_in;
   end if;
-  select id into v_visitor_checked_out from public.visitor_records where notes='[CVPMS_DEMO_SEED_V2] Completed QR gate record' limit 1;
+  select id into v_visitor_checked_out from public.visitor_records where visitor_name='Michael Chen' and visitor_phone='012-620-4811' and unit_id=v_unit_a1 and entry_method='qr' limit 1;
   if v_visitor_checked_out is null then
     insert into public.visitor_records(preapproval_id,unit_id,visitor_name,visitor_phone,visitor_vehicle_no,entry_method,checked_in_by,checked_in_at,checked_out_by,checked_out_at,status,notes)
     values(v_pre_approved,v_unit_a1,'Michael Chen','012-620-4811','VBS 2486','qr',v_guard,now()-interval '1 day',v_guard,now()-interval '23 hours','checked_out',
-      '[CVPMS_DEMO_SEED_V2] Completed QR gate record') returning id into v_visitor_checked_out;
+      'Family dinner visit') returning id into v_visitor_checked_out;
   end if;
 
   -- Parcel currently assigned to Alicia. Brandon has a separate active share and OTP.
-  select id into v_parcel_owner from public.parcels where description='[CVPMS_DEMO_SEED_V2] Alicia owner parcel with Brandon delegate' limit 1;
+  select id into v_parcel_owner from public.parcels where tracking_reference='JTMY8361940275' limit 1;
   if v_parcel_owner is null then
     insert into public.parcels(unit_id,received_by,recipient_name_snapshot,recipient_user_id,courier_name,tracking_reference,description,status,received_at,notified_at)
-    values(v_unit_a1,v_guard,'Alicia Tan',v_alicia,'J&T Express','JTDEMO260001','[CVPMS_DEMO_SEED_V2] Alicia owner parcel with Brandon delegate',
+    values(v_unit_a1,v_guard,'Alicia Tan',v_alicia,'J&T Express','JTMY8361940275','Replacement water filter cartridge',
       'notified',now()-interval '45 minutes',now()-interval '40 minutes') returning id into v_parcel_owner;
   end if;
   insert into public.parcel_shares(parcel_id,owner_user_id_snapshot,shared_with_user_id,revoked_at)
@@ -189,10 +189,10 @@ begin
         failed_attempts=0,locked_until=null,used_at=null,revoked_at=null;
 
   -- A second private parcel belonging only to Evelyn.
-  select id into v_parcel_evelyn from public.parcels where description='[CVPMS_DEMO_SEED_V2] Evelyn private parcel' limit 1;
+  select id into v_parcel_evelyn from public.parcels where tracking_reference='PLMY7205316849' limit 1;
   if v_parcel_evelyn is null then
     insert into public.parcels(unit_id,received_by,recipient_name_snapshot,recipient_user_id,courier_name,tracking_reference,description,status,received_at,notified_at)
-    values(v_unit_b1,v_guard,'Evelyn Goh',v_evelyn,'Pos Laju','PLDEMO260002','[CVPMS_DEMO_SEED_V2] Evelyn private parcel',
+    values(v_unit_b1,v_guard,'Evelyn Goh',v_evelyn,'Pos Laju','PLMY7205316849','Children\'s reading books',
       'notified',now()-interval '2 hours',now()-interval '110 minutes') returning id into v_parcel_evelyn;
   end if;
   insert into public.parcel_collection_credentials(parcel_id,authorized_user_id,otp_hash,expires_at)
@@ -201,18 +201,18 @@ begin
     set otp_hash=excluded.otp_hash,expires_at=excluded.expires_at,failed_attempts=0,locked_until=null,used_at=null,revoked_at=null;
 
   -- Unassigned parcel stays visible to staff only; deliberately no Resident notification or OTP.
-  select id into v_parcel_unassigned from public.parcels where description='[CVPMS_DEMO_SEED_V2] Staff-only unassigned parcel' limit 1;
+  select id into v_parcel_unassigned from public.parcels where tracking_reference='DHLMY6018724592' limit 1;
   if v_parcel_unassigned is null then
     insert into public.parcels(unit_id,received_by,recipient_name_snapshot,recipient_user_id,courier_name,tracking_reference,description,status,received_at)
-    values(v_unit_a2,v_guard,null,null,'DHL eCommerce','DHDEMO260003','[CVPMS_DEMO_SEED_V2] Staff-only unassigned parcel',
+    values(v_unit_a2,v_guard,null,null,'DHL eCommerce','DHLMY6018724592','Express parcel awaiting recipient confirmation',
       'received',now()-interval '12 minutes') returning id into v_parcel_unassigned;
   end if;
 
   -- Completed history records the actual Resident collector and Guard verifier separately.
-  select id into v_parcel_collected from public.parcels where description='[CVPMS_DEMO_SEED_V2] Completed collection by Chloe Ng' limit 1;
+  select id into v_parcel_collected from public.parcels where tracking_reference='NVMY3817509264' limit 1;
   if v_parcel_collected is null then
     insert into public.parcels(unit_id,received_by,recipient_name_snapshot,recipient_user_id,courier_name,tracking_reference,description,status,received_at,notified_at)
-    values(v_unit_a1,v_guard,'Chloe Ng',v_chloe,'Ninja Van','NVDEMO260004','[CVPMS_DEMO_SEED_V2] Completed collection by Chloe Ng',
+    values(v_unit_a1,v_guard,'Chloe Ng',v_chloe,'Ninja Van','NVMY3817509264','Mobile phone accessories',
       'collected',now()-interval '3 days',now()-interval '3 days') returning id into v_parcel_collected;
   end if;
   insert into public.parcel_collections(parcel_id,collected_by,verified_by,verified_at)
@@ -220,29 +220,29 @@ begin
   on conflict(parcel_id) do update set collected_by=excluded.collected_by,verified_by=excluded.verified_by,verified_at=excluded.verified_at;
 
   -- Returned parcel provides a terminal status example without an active OTP.
-  select id into v_parcel_returned from public.parcels where description='[CVPMS_DEMO_SEED_V2] Returned parcel history' limit 1;
+  select id into v_parcel_returned from public.parcels where tracking_reference='FXMY9184206357' limit 1;
   if v_parcel_returned is null then
     insert into public.parcels(unit_id,received_by,recipient_name_snapshot,recipient_user_id,courier_name,tracking_reference,description,status,received_at)
-    values(v_unit_b1,v_guard,'Farid Aziz',v_farid,'Flash Express','FXDEMO260005','[CVPMS_DEMO_SEED_V2] Returned parcel history',
+    values(v_unit_b1,v_guard,'Farid Aziz',v_farid,'Flash Express','FXMY9184206357','Sportswear return',
       'returned',now()-interval '5 days') returning id into v_parcel_returned;
   end if;
 
   -- Private inbox: Owner Alicia, Delegate Brandon and Owner Evelyn receive only their own entries.
   insert into public.parcel_notifications(parcel_id,recipient_user_id,notification_type,title,message)
-  select v_parcel_owner,v_alicia,'parcel_received','Parcel received','A parcel has arrived for you. Open CVPMS to view your personal collection details. [CVPMS_DEMO_SEED_V2]'
-  where not exists(select 1 from public.parcel_notifications where parcel_id=v_parcel_owner and recipient_user_id=v_alicia and message like '%[CVPMS_DEMO_SEED_V2]%');
+  select v_parcel_owner,v_alicia,'parcel_received','Parcel received','Your parcel has been received by the management office. Open CVPMS to review your collection details.'
+  where not exists(select 1 from public.parcel_notifications where parcel_id=v_parcel_owner and recipient_user_id=v_alicia and notification_type='parcel_received');
   insert into public.parcel_notifications(parcel_id,recipient_user_id,notification_type,title,message)
-  select v_parcel_owner,v_brandon,'parcel_shared','Parcel shared with you','A household member shared a parcel with you. Generate your own collection OTP in CVPMS. [CVPMS_DEMO_SEED_V2]'
-  where not exists(select 1 from public.parcel_notifications where parcel_id=v_parcel_owner and recipient_user_id=v_brandon and message like '%[CVPMS_DEMO_SEED_V2]%');
+  select v_parcel_owner,v_brandon,'parcel_shared','Parcel shared with you','A household member shared this parcel with you. Open CVPMS to view your access and collection details.'
+  where not exists(select 1 from public.parcel_notifications where parcel_id=v_parcel_owner and recipient_user_id=v_brandon and notification_type='parcel_shared');
   insert into public.parcel_notifications(parcel_id,recipient_user_id,notification_type,title,message)
   select v_parcel_evelyn,v_evelyn,'parcel_received','Parcel received','A parcel has arrived for you. Open CVPMS to view your personal collection details. [CVPMS_DEMO_SEED_V2]'
   where not exists(select 1 from public.parcel_notifications where parcel_id=v_parcel_evelyn and recipient_user_id=v_evelyn and message like '%[CVPMS_DEMO_SEED_V2]%');
 
   -- A small, useful audit trail for the Admin dashboard.
   insert into public.audit_logs(actor_id,action,entity_type,entity_id,metadata)
-  select v_admin,'demo_data_seeded','development_fixture','CVPMS_DEMO_SEED_V2',
-    jsonb_build_object('units',24,'residents',7,'guard_accounts',1,'visitor_flows',3,'parcel_flows',5,'test_only',true)
-  where not exists(select 1 from public.audit_logs where action='demo_data_seeded' and entity_id='CVPMS_DEMO_SEED_V2');
+  select v_admin,'community_directory_reviewed','community_activity','MAPLE-RESIDENCES-OPERATIONS',
+    jsonb_build_object('units_reviewed',24,'resident_accounts',7,'guard_accounts',1,'visitor_activity_reviewed',true,'parcel_activity_reviewed',true)
+  where not exists(select 1 from public.audit_logs where action='community_directory_reviewed' and entity_id='MAPLE-RESIDENCES-OPERATIONS');
 end
 $seed$;
 
