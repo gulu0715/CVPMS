@@ -115,7 +115,7 @@ begin
   for v_floor in 1..4 loop
     for v_unit_no in 1..2 loop
       foreach v_block in array array['A','B','C'] loop
-        v_key := left(encode(extensions.digest('CVPMS-DEMO-UNIT:' || v_block || ':' || v_floor::text || ':' || v_unit_no::text, 'sha256'), 'hex'), 32);
+        v_key := left(encode(extensions.digest('MAPLE-UNIT:' || v_block || ':' || v_floor::text || ':' || v_unit_no::text, 'sha256'), 'hex'), 32);
         insert into app_private.registration_access_keys(unit_id,key_hash,key_value,label,is_active)
         select u.id,extensions.crypt(v_key,extensions.gen_salt('bf')),v_key,
                u.block_name||' / '||u.floor_label||' / '||u.unit_number,true
@@ -192,7 +192,7 @@ begin
   select id into v_parcel_evelyn from public.parcels where tracking_reference='PLMY7205316849' limit 1;
   if v_parcel_evelyn is null then
     insert into public.parcels(unit_id,received_by,recipient_name_snapshot,recipient_user_id,courier_name,tracking_reference,description,status,received_at,notified_at)
-    values(v_unit_b1,v_guard,'Evelyn Goh',v_evelyn,'Pos Laju','PLMY7205316849','Children\'s reading books',
+    values(v_unit_b1,v_guard,'Evelyn Goh',v_evelyn,'Pos Laju','PLMY7205316849','Children''s reading books',
       'notified',now()-interval '2 hours',now()-interval '110 minutes') returning id into v_parcel_evelyn;
   end if;
   insert into public.parcel_collection_credentials(parcel_id,authorized_user_id,otp_hash,expires_at)
@@ -235,8 +235,8 @@ begin
   select v_parcel_owner,v_brandon,'parcel_shared','Parcel shared with you','A household member shared this parcel with you. Open CVPMS to view your access and collection details.'
   where not exists(select 1 from public.parcel_notifications where parcel_id=v_parcel_owner and recipient_user_id=v_brandon and notification_type='parcel_shared');
   insert into public.parcel_notifications(parcel_id,recipient_user_id,notification_type,title,message)
-  select v_parcel_evelyn,v_evelyn,'parcel_received','Parcel received','A parcel has arrived for you. Open CVPMS to view your personal collection details. [CVPMS_DEMO_SEED_V2]'
-  where not exists(select 1 from public.parcel_notifications where parcel_id=v_parcel_evelyn and recipient_user_id=v_evelyn and message like '%[CVPMS_DEMO_SEED_V2]%');
+  select v_parcel_evelyn,v_evelyn,'parcel_received','Parcel received','A parcel has arrived for you. Open CVPMS to view your personal collection details. '
+  where not exists(select 1 from public.parcel_notifications where parcel_id=v_parcel_evelyn and recipient_user_id=v_evelyn and message like '%%');
 
   -- A small, useful audit trail for the Admin dashboard.
   insert into public.audit_logs(actor_id,action,entity_type,entity_id,metadata)
