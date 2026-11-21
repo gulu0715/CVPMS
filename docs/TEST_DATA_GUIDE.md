@@ -66,9 +66,9 @@ The local environment includes one Admin, one Guard and seven active Residents. 
 
 Application-visible names, purposes, tracking numbers and notification messages are written as ordinary community records. Internal fixture labels such as `TEST`, `DEMO` and seed markers are not placed in those displayed fields.
 
-**Hosted-project warning:** the hosted database may contain a Guard profile with the same email, but its password hash cannot be read back from PostgreSQL. Do not assume that the local demo password is also the hosted password. To sign into the hosted APK, an authorized project administrator must set/reset that Auth user's password through the Supabase Auth Admin API. Never put the service-role key in the Android app.
+**Hosted sample accounts:** The current hosted `cvpms-backend` project has nine dedicated `@cvpms.test` sign-in accounts (one Admin, one Guard and seven Residents). All nine profiles are active, all nine email addresses are confirmed, and each stored password hash was verified against the password above on 2026-11-22. This applies only to these dedicated sample identities. Never assume other users share this password. Never put the service-role key in the Android app.
 
-**线上环境提醒：**线上数据库可能已经有同名 Guard 账号，但 PostgreSQL 只保存密码哈希，不能反查明文密码。不要假设线上账号也使用本地演示密码。要登录连接线上 Supabase 的 APK，必须由有权限的项目管理员通过 Supabase Auth Admin API 为该账号设置/重置密码。绝不能把 service-role key 放进 Android App。
+**线上样本账号：**当前托管的 `cvpms-backend` 有 9 个专用 `@cvpms.test` 登录账号（1 个 Admin、1 个 Guard、7 个 Resident）。截至 2026-11-22，9 个账号均为 active、Email 已验证，且逐一确认密码哈希与上方密码匹配。此结果只适用于这些专用样本账号，不能推断其他用户也使用相同密码。绝不能把 service-role key 放进 Android App。
 
 Local fixtures are for automated tests only. They are not an in-app feature and must not be run against the hosted student-project database.
 
