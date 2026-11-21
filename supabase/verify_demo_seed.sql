@@ -8,6 +8,26 @@ declare
   v_unassigned_parcel uuid;
   v_collection_parcel uuid;
 begin
+  -- Both Android RPC payload generations must resolve to an exact, secured signature.
+  if to_regprocedure('public.resident_create_visitor_preapproval(uuid,text,text,timestamptz,timestamptz,text)') is null then
+    raise exception 'Six-argument visitor pre-approval compatibility RPC is missing';
+  end if;
+  if to_regprocedure('public.resident_create_visitor_preapproval(uuid,text,text,text,timestamptz,timestamptz,text)') is null then
+    raise exception 'Seven-argument visitor pre-approval RPC is missing';
+  end if;
+  if (select prosecdef from pg_proc
+      where oid = to_regprocedure('public.resident_create_visitor_preapproval(uuid,text,text,timestamptz,timestamptz,text)')) then
+    raise exception 'Six-argument compatibility RPC must remain SECURITY INVOKER';
+  end if;
+  if has_function_privilege('anon',
+      'public.resident_create_visitor_preapproval(uuid,text,text,timestamptz,timestamptz,text)', 'EXECUTE') then
+    raise exception 'Anonymous role must not execute visitor pre-approval compatibility RPC';
+  end if;
+  if not has_function_privilege('authenticated',
+      'public.resident_create_visitor_preapproval(uuid,text,text,timestamptz,timestamptz,text)', 'EXECUTE') then
+    raise exception 'Authenticated role must execute visitor pre-approval compatibility RPC';
+  end if;
+
   select count(*) into v_units from public.residential_units
   where block_name like 'MAPLE RESIDENCES - BLOCK %';
   if v_units <> 24 then raise exception 'Expected exactly 24 demo Units (no duplicates); found %', v_units; end if;
