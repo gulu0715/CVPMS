@@ -62,7 +62,7 @@ begin
   end if;
 
   select id into v_demo_owner_parcel from public.parcels
-  where description='[CVPMS_DEMO_SEED_V2] Alicia owner parcel with Brandon delegate';
+  where tracking_reference='JTMY8361940275';
   if v_demo_owner_parcel is null then raise exception 'Alicia parcel fixture is missing'; end if;
 
   select count(*) into v_share_count from public.parcel_shares
@@ -82,14 +82,14 @@ begin
   end if;
 
   select id into v_unassigned_parcel from public.parcels
-  where description='[CVPMS_DEMO_SEED_V2] Staff-only unassigned parcel';
+  where tracking_reference='DHLMY6018724592';
   if exists(select 1 from public.parcel_notifications where parcel_id=v_unassigned_parcel)
      or exists(select 1 from public.parcel_collection_credentials where parcel_id=v_unassigned_parcel) then
     raise exception 'Unassigned parcel must not have Resident notifications or OTP credentials';
   end if;
 
   select id into v_collection_parcel from public.parcels
-  where description='[CVPMS_DEMO_SEED_V2] Completed collection by Chloe Ng';
+  where tracking_reference='NVMY3817509264';
   if not exists(
     select 1 from public.parcel_collections
     where parcel_id=v_collection_parcel
@@ -97,6 +97,64 @@ begin
       and verified_by=(select id from auth.users where email='guard@cvpms.test')
   ) then
     raise exception 'Completed collection must link Chloe as collector and Daniel as Guard verifier';
+  end if;
+
+  if (select count(*) from public.visitor_pre_approvals) < 7 then
+    raise exception 'Expected a fuller visitor pre-approval lifecycle';
+  end if;
+  if not (
+    exists(select 1 from public.visitor_pre_approvals where status='approved')
+    and exists(select 1 from public.visitor_pre_approvals where status='pending')
+    and exists(select 1 from public.visitor_pre_approvals where status='expired')
+    and exists(select 1 from public.visitor_pre_approvals where status='cancelled')
+    and exists(select 1 from public.visitor_pre_approvals where status='rejected')
+  ) then
+    raise exception 'Visitor pre-approval statuses are incomplete';
+  end if;
+  if (select count(*) from public.visitor_records where status='checked_in') < 3
+     or (select count(*) from public.visitor_records where status='checked_out') < 4
+     or not exists(select 1 from public.visitor_records where entry_method='qr')
+     or not exists(select 1 from public.visitor_records where entry_method='walk_in') then
+    raise exception 'Visitor gate history must cover active and completed QR/Walk-in visits';
+  end if;
+
+  if (select count(*) from public.parcels) < 11
+     or not (
+       exists(select 1 from public.parcels where status='received')
+       and exists(select 1 from public.parcels where status='notified')
+       and exists(select 1 from public.parcels where status='collected')
+       and exists(select 1 from public.parcels where status='returned')
+     ) then
+    raise exception 'Parcel records do not cover all operational statuses';
+  end if;
+  if (select count(*) from public.parcel_notifications where read_at is null) < 3
+     or not exists(select 1 from public.parcel_notifications where read_at is not null) then
+    raise exception 'Parcel inbox must include both unread and read notifications';
+  end if;
+  if not exists(select 1 from public.parcel_shares where revoked_at is not null) then
+    raise exception 'Revoked parcel-share history is missing';
+  end if;
+  if (select count(*) from public.parcel_collections) < 2 then
+    raise exception 'Completed parcel collection history is incomplete';
+  end if;
+  if not exists(select 1 from public.residential_units where block_name='MAPLE RESIDENCES - BLOCK C' and unit_number='F4-U2' and not is_active) then
+    raise exception 'Inactive Unit scenario is missing';
+  end if;
+  if exists(
+    select 1 from public.visitor_pre_approvals
+    where visitor_name ilike '%test%' or coalesce(notes,'') ilike '%test%' or coalesce(notes,'') ilike '%demo%'
+  ) or exists(
+    select 1 from public.visitor_records
+    where visitor_name ilike '%test%' or coalesce(notes,'') ilike '%test%' or coalesce(notes,'') ilike '%demo%'
+  ) or exists(
+    select 1 from public.parcels
+    where coalesce(description,'') ilike '%test%' or coalesce(description,'') ilike '%demo%'
+       or coalesce(tracking_reference,'') ilike 'test-%'
+  ) or exists(
+    select 1 from public.parcel_notifications
+    where title ilike '%test%' or message ilike '%test%' or message ilike '%demo%'
+  ) then
+    raise exception 'Internal fixture labels must not appear in application-visible records';
   end if;
 end
 $$;
