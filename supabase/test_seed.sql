@@ -272,6 +272,7 @@ declare
   v_parcel_chloe uuid;
   v_parcel_evelyn uuid;
   v_parcel_farid uuid;
+  v_parcel_grace uuid;
 begin
   select id into v_admin from auth.users where lower(email)='admin@cvpms.test';
   select id into v_guard from auth.users where lower(email)='guard@cvpms.test';
@@ -398,6 +399,13 @@ begin
     returning id into v_parcel_farid;
   end if;
 
+  select id into v_parcel_grace from public.parcels where tracking_reference='JTMY8264175390' limit 1;
+  if v_parcel_grace is null then
+    insert into public.parcels(unit_id,received_by,recipient_name_snapshot,recipient_user_id,courier_name,tracking_reference,description,status,received_at,notified_at)
+    values(v_unit_b2,v_guard,'Grace Chan',v_grace,'J&T Express','JTMY8264175390','Wireless keyboard and mouse','notified',now()-interval '3 hours',now()-interval '2 hours')
+    returning id into v_parcel_grace;
+  end if;
+
   -- Another unassigned parcel gives the Guard a separate owner-assignment path.
   if not exists(select 1 from public.parcels where tracking_reference='DHLMY7319052846') then
     insert into public.parcels(unit_id,received_by,recipient_name_snapshot,recipient_user_id,courier_name,tracking_reference,description,status,received_at)
@@ -425,6 +433,10 @@ begin
   insert into public.parcel_notifications(parcel_id,recipient_user_id,notification_type,title,message)
   select v_parcel_evelyn,v_evelyn,'parcel_received','Parcel received','Your Pos Laju parcel is ready for collection at the management office.'
   where not exists(select 1 from public.parcel_notifications where parcel_id=v_parcel_evelyn and recipient_user_id=v_evelyn and notification_type='parcel_received');
+
+  insert into public.parcel_notifications(parcel_id,recipient_user_id,notification_type,title,message)
+  select v_parcel_grace,v_grace,'parcel_received','Parcel received','Your J&T Express parcel is ready for collection at the management office.'
+  where not exists(select 1 from public.parcel_notifications where parcel_id=v_parcel_grace and recipient_user_id=v_grace and notification_type='parcel_received');
 
   insert into public.parcel_notifications(parcel_id,recipient_user_id,notification_type,title,message)
   select v_parcel_alicia,v_brandon,'parcel_shared','Parcel shared with you','Alicia Tan shared a parcel with you. Open CVPMS to view your collection access.'
