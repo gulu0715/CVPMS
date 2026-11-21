@@ -140,6 +140,19 @@ begin
   if (select count(*) from public.parcel_collections) < 2 then
     raise exception 'Completed parcel collection history is incomplete';
   end if;
+  if not exists(
+    select 1 from public.parcels p
+    join auth.users u on u.id=p.recipient_user_id
+    where p.tracking_reference='JTMY8264175390' and u.email='grace.chan@cvpms.test'
+      and p.status='notified'
+  ) or not exists(
+    select 1 from public.parcel_notifications n
+    join auth.users u on u.id=n.recipient_user_id
+    where n.parcel_id=(select id from public.parcels where tracking_reference='JTMY8264175390')
+      and u.email='grace.chan@cvpms.test' and n.notification_type='parcel_received'
+  ) then
+    raise exception 'Grace must have an independently assigned private parcel and inbox notification';
+  end if;
   if not exists(select 1 from public.residential_units where block_name='MAPLE RESIDENCES - BLOCK C' and unit_number='F4-U2' and not is_active) then
     raise exception 'Inactive Unit scenario is missing';
   end if;
