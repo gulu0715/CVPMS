@@ -61,7 +61,7 @@ The local environment includes one Admin, one Guard and seven active Residents. 
 | Visitor Pre-Approval | Upcoming approved passes, pending requests, rejected requests, cancelled requests and expired passes |
 | Visitor Records | QR and walk-in entry, multiple active visits, completed visits, visitor phone/vehicle/purpose and Guard check-out |
 | Parcel Receiving | Owner-assigned parcels, staff-only unassigned parcels, multiple couriers, tracking references and received/notified/collected/returned statuses |
-| Parcel Privacy | Private Owner parcel, active Owner-to-Delegate share, revoked-share history and independent notifications |
+| Parcel Privacy | Private Owner parcels for Alicia, Chloe, Darren, Evelyn, Farid and Grace; active Owner-to-Delegate sharing, revoked-share history and independent notifications |
 | Parcel Collection | Completed collection records linking the actual Resident collector and verifying Guard; unread and read notifications |
 
 Application-visible names, purposes, tracking numbers and notification messages are written as ordinary community records. Internal fixture labels such as `TEST`, `DEMO` and seed markers are not placed in those displayed fields.
@@ -85,3 +85,8 @@ Local fixtures are for automated tests only. They are not an in-app feature and 
 - 同一 Unit 下的多个 active Resident 账号构成家庭成员。
 - 家庭成员权限平等，不设置户主或主要住户。
 - 包裹默认保持私有；同住一个 Unit 不代表自动共享包裹，必须由包裹所有者逐个授权共享。
+
+
+### Current hosted sample coverage / 当前托管样本覆盖
+
+The hosted Maple Residences dataset currently contains 24 Units (23 active and one inactive), 11 active Resident-Unit memberships, 10 visitor pre-approvals, 7 gate records, 17 parcels, 13 private inbox notifications and 5 completed collection records. It also includes 2 active parcel shares, 1 revoked share and 3 active personal collection credentials. The operational fields show ordinary names, visit purposes, courier names and tracking references; internal seed labels are kept out of application-visible fields.
