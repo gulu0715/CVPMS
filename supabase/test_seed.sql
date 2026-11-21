@@ -236,7 +236,7 @@ begin
   where not exists(select 1 from public.parcel_notifications where parcel_id=v_parcel_owner and recipient_user_id=v_brandon and notification_type='parcel_shared');
   insert into public.parcel_notifications(parcel_id,recipient_user_id,notification_type,title,message)
   select v_parcel_evelyn,v_evelyn,'parcel_received','Parcel received','A parcel has arrived for you. Open CVPMS to view your personal collection details. '
-  where not exists(select 1 from public.parcel_notifications where parcel_id=v_parcel_evelyn and recipient_user_id=v_evelyn and message like '%%');
+  where not exists(select 1 from public.parcel_notifications where parcel_id=v_parcel_evelyn and recipient_user_id=v_evelyn and notification_type='parcel_received');
 
   -- A small, useful audit trail for the Admin dashboard.
   insert into public.audit_logs(actor_id,action,entity_type,entity_id,metadata)
@@ -245,5 +245,191 @@ begin
   where not exists(select 1 from public.audit_logs where action='community_directory_reviewed' and entity_id='MAPLE-RESIDENCES-OPERATIONS');
 end
 $seed$;
+
+
+-- Additional day-to-day activity across the occupied Units.
+do $scenarios$
+declare
+  v_admin uuid;
+  v_guard uuid;
+  v_alicia uuid;
+  v_brandon uuid;
+  v_chloe uuid;
+  v_darren uuid;
+  v_evelyn uuid;
+  v_farid uuid;
+  v_grace uuid;
+  v_unit_a1 uuid;
+  v_unit_a2 uuid;
+  v_unit_b1 uuid;
+  v_unit_b2 uuid;
+  v_pre_harith uuid;
+  v_pre_sofia uuid;
+  v_pre_daniel uuid;
+  v_pre_ravi uuid;
+  v_parcel_darren uuid;
+  v_parcel_alicia uuid;
+  v_parcel_chloe uuid;
+  v_parcel_evelyn uuid;
+  v_parcel_farid uuid;
+begin
+  select id into v_admin from auth.users where lower(email)='admin@cvpms.test';
+  select id into v_guard from auth.users where lower(email)='guard@cvpms.test';
+  select id into v_alicia from auth.users where lower(email)='alicia.tan@cvpms.test';
+  select id into v_brandon from auth.users where lower(email)='brandon.lim@cvpms.test';
+  select id into v_chloe from auth.users where lower(email)='chloe.ng@cvpms.test';
+  select id into v_darren from auth.users where lower(email)='darren.wong@cvpms.test';
+  select id into v_evelyn from auth.users where lower(email)='evelyn.goh@cvpms.test';
+  select id into v_farid from auth.users where lower(email)='farid.aziz@cvpms.test';
+  select id into v_grace from auth.users where lower(email)='grace.chan@cvpms.test';
+  select id into v_unit_a1 from public.residential_units where block_name='MAPLE RESIDENCES - BLOCK A' and unit_number='F1-U1';
+  select id into v_unit_a2 from public.residential_units where block_name='MAPLE RESIDENCES - BLOCK A' and unit_number='F1-U2';
+  select id into v_unit_b1 from public.residential_units where block_name='MAPLE RESIDENCES - BLOCK B' and unit_number='F1-U1';
+  select id into v_unit_b2 from public.residential_units where block_name='MAPLE RESIDENCES - BLOCK B' and unit_number='F1-U2';
+
+  -- Keep one vacant Unit unavailable while preserving its directory history.
+  update public.residential_units
+     set is_active=false
+   where block_name='MAPLE RESIDENCES - BLOCK C' and unit_number='F4-U2';
+
+  -- Upcoming, cancelled, rejected and pending visitor requests.
+  select id into v_pre_harith from public.visitor_pre_approvals
+   where visitor_name='Harith Zainal' and visitor_phone='012-631-4834' and unit_id=v_unit_a1 and created_by=v_alicia limit 1;
+  if v_pre_harith is null then
+    insert into public.visitor_pre_approvals(unit_id,created_by,visitor_name,visitor_phone,visitor_vehicle_no,expected_at,expires_at,status,notes)
+    values(v_unit_a1,v_alicia,'Harith Zainal','012-631-4834','VCR 6198',now()+interval '1 day',now()+interval '2 days','approved','Family gathering')
+    returning id into v_pre_harith;
+  end if;
+  insert into public.visitor_passes(preapproval_id,token_hash,expires_at)
+  values(v_pre_harith,encode(extensions.digest('MAPLE-A1-HARITH-QR-20261122','sha256'),'hex'),now()+interval '2 days')
+  on conflict(preapproval_id) do update set expires_at=excluded.expires_at,used_at=null;
+
+  select id into v_pre_sofia from public.visitor_pre_approvals
+   where visitor_name='Sofia Abdullah' and visitor_phone='012-632-4835' and unit_id=v_unit_b2 and created_by=v_grace limit 1;
+  if v_pre_sofia is null then
+    insert into public.visitor_pre_approvals(unit_id,created_by,visitor_name,visitor_phone,visitor_vehicle_no,expected_at,expires_at,status,notes)
+    values(v_unit_b2,v_grace,'Sofia Abdullah','012-632-4835','WSC 2831',now()+interval '3 days',now()+interval '4 days','cancelled','Family visit postponed')
+    returning id into v_pre_sofia;
+  end if;
+
+  select id into v_pre_daniel from public.visitor_pre_approvals
+   where visitor_name='Daniel Chong' and visitor_phone='012-633-4836' and unit_id=v_unit_b1 and created_by=v_farid limit 1;
+  if v_pre_daniel is null then
+    insert into public.visitor_pre_approvals(unit_id,created_by,visitor_name,visitor_phone,visitor_vehicle_no,expected_at,expires_at,status,notes)
+    values(v_unit_b1,v_farid,'Daniel Chong','012-633-4836','BKW 1927',now()+interval '4 days',now()+interval '5 days','rejected','Unconfirmed visit details')
+    returning id into v_pre_daniel;
+  end if;
+
+  select id into v_pre_ravi from public.visitor_pre_approvals
+   where visitor_name='Ravi Menon' and visitor_phone='012-634-4837' and unit_id=v_unit_a2 and created_by=v_darren limit 1;
+  if v_pre_ravi is null then
+    insert into public.visitor_pre_approvals(unit_id,created_by,visitor_name,visitor_phone,visitor_vehicle_no,expected_at,expires_at,status,notes)
+    values(v_unit_a2,v_darren,'Ravi Menon','012-634-4837','VBN 4820',now()+interval '6 hours',now()+interval '1 day','pending','Dinner with friends')
+    returning id into v_pre_ravi;
+  end if;
+
+  -- Gate log: active entries and completed visits, using QR and walk-in methods.
+  if not exists(select 1 from public.visitor_records where visitor_name='Ravi Menon' and visitor_phone='012-634-4837' and unit_id=v_unit_a2) then
+    insert into public.visitor_records(unit_id,visitor_name,visitor_phone,visitor_vehicle_no,entry_method,checked_in_by,checked_in_at,status,notes)
+    values(v_unit_a2,'Ravi Menon','012-634-4837','VBN 4820','walk_in',v_guard,now()-interval '22 minutes','checked_in','Food delivery for the second-floor apartment');
+  end if;
+  if not exists(select 1 from public.visitor_records where visitor_name='Marcus Wong' and visitor_phone='012-635-4838' and unit_id=v_unit_b1) then
+    insert into public.visitor_records(unit_id,visitor_name,visitor_phone,visitor_vehicle_no,entry_method,checked_in_by,checked_in_at,status,notes)
+    values(v_unit_b1,'Marcus Wong','012-635-4838','WYD 7318','walk_in',v_guard,now()-interval '37 minutes','checked_in','Afternoon meeting with resident');
+  end if;
+  if not exists(select 1 from public.visitor_records where visitor_name='Harith Zainal' and visitor_phone='012-631-4834' and unit_id=v_unit_a1 and entry_method='qr') then
+    insert into public.visitor_records(preapproval_id,unit_id,visitor_name,visitor_phone,visitor_vehicle_no,entry_method,checked_in_by,checked_in_at,checked_out_by,checked_out_at,status,notes)
+    values(v_pre_harith,v_unit_a1,'Harith Zainal','012-631-4834','VCR 6198','qr',v_guard,now()-interval '2 days',v_guard,now()-interval '46 hours','checked_out','Family gathering');
+    update public.visitor_passes set used_at=now()-interval '46 hours' where preapproval_id=v_pre_harith;
+  end if;
+  if not exists(select 1 from public.visitor_records where visitor_name='Siti Aminah' and visitor_phone='012-636-4839' and unit_id=v_unit_b1) then
+    insert into public.visitor_records(unit_id,visitor_name,visitor_phone,visitor_vehicle_no,entry_method,checked_in_by,checked_in_at,checked_out_by,checked_out_at,status,notes)
+    values(v_unit_b1,'Siti Aminah','012-636-4839','VBF 2048','walk_in',v_guard,now()-interval '3 days',v_guard,now()-interval '70 hours','checked_out','Family lunch visit');
+  end if;
+  if not exists(select 1 from public.visitor_records where visitor_name='Adrian Yeo' and visitor_phone='012-637-4840' and unit_id=v_unit_b2) then
+    insert into public.visitor_records(unit_id,visitor_name,visitor_phone,visitor_vehicle_no,entry_method,checked_in_by,checked_in_at,checked_out_by,checked_out_at,status,notes)
+    values(v_unit_b2,'Adrian Yeo','012-637-4840','VCE 5291','walk_in',v_guard,now()-interval '4 days',v_guard,now()-interval '94 hours','checked_out','Furniture delivery');
+  end if;
+
+  -- Assigned parcels: pending collection, unread/read notifications, return and collection history.
+  select id into v_parcel_darren from public.parcels where tracking_reference='SPXMY5602938174' limit 1;
+  if v_parcel_darren is null then
+    insert into public.parcels(unit_id,received_by,recipient_name_snapshot,recipient_user_id,courier_name,tracking_reference,description,status,received_at,notified_at)
+    values(v_unit_a2,v_guard,'Darren Wong',v_darren,'Shopee Xpress','SPXMY5602938174','Ceramic dinner set','notified',now()-interval '4 hours',now()-interval '3 hours')
+    returning id into v_parcel_darren;
+  end if;
+
+  select id into v_parcel_alicia from public.parcels where tracking_reference='NVMY4902817365' limit 1;
+  if v_parcel_alicia is null then
+    insert into public.parcels(unit_id,received_by,recipient_name_snapshot,recipient_user_id,courier_name,tracking_reference,description,status,received_at,notified_at)
+    values(v_unit_a1,v_guard,'Alicia Tan',v_alicia,'Ninja Van','NVMY4902817365','Laptop charger and USB hub','notified',now()-interval '6 hours',now()-interval '5 hours')
+    returning id into v_parcel_alicia;
+  end if;
+
+  select id into v_parcel_chloe from public.parcels where tracking_reference='NVMY7620318495' limit 1;
+  if v_parcel_chloe is null then
+    insert into public.parcels(unit_id,received_by,recipient_name_snapshot,recipient_user_id,courier_name,tracking_reference,description,status,received_at,notified_at)
+    values(v_unit_a1,v_guard,'Chloe Ng',v_chloe,'Ninja Van','NVMY7620318495','Mobile phone case','collected',now()-interval '8 days',now()-interval '8 days')
+    returning id into v_parcel_chloe;
+  end if;
+  insert into public.parcel_collections(parcel_id,collected_by,verified_by,verified_at)
+  values(v_parcel_chloe,v_chloe,v_guard,now()-interval '7 days')
+  on conflict(parcel_id) do update set collected_by=excluded.collected_by,verified_by=excluded.verified_by,verified_at=excluded.verified_at;
+
+  select id into v_parcel_evelyn from public.parcels where tracking_reference='PLMY8361920475' limit 1;
+  if v_parcel_evelyn is null then
+    insert into public.parcels(unit_id,received_by,recipient_name_snapshot,recipient_user_id,courier_name,tracking_reference,description,status,received_at,notified_at)
+    values(v_unit_b1,v_guard,'Evelyn Goh',v_evelyn,'Pos Laju','PLMY8361920475','University textbooks','notified',now()-interval '1 day',now()-interval '22 hours')
+    returning id into v_parcel_evelyn;
+  end if;
+
+  select id into v_parcel_farid from public.parcels where tracking_reference='FXMY3157284906' limit 1;
+  if v_parcel_farid is null then
+    insert into public.parcels(unit_id,received_by,recipient_name_snapshot,recipient_user_id,courier_name,tracking_reference,description,status,received_at)
+    values(v_unit_b1,v_guard,'Farid Aziz',v_farid,'Flash Express','FXMY3157284906','Running shoes return','returned',now()-interval '6 days')
+    returning id into v_parcel_farid;
+  end if;
+
+  -- Another unassigned parcel gives the Guard a separate owner-assignment path.
+  if not exists(select 1 from public.parcels where tracking_reference='DHLMY7319052846') then
+    insert into public.parcels(unit_id,received_by,recipient_name_snapshot,recipient_user_id,courier_name,tracking_reference,description,status,received_at)
+    values(v_unit_b2,v_guard,null,null,'DHL eCommerce','DHLMY7319052846','Small household appliance awaiting recipient confirmation','received',now()-interval '28 minutes');
+  end if;
+
+  -- Explicit sharing: active Alicia/Brandon access and historical Evelyn/Farid revocation.
+  insert into public.parcel_shares(parcel_id,owner_user_id_snapshot,shared_with_user_id,revoked_at)
+  select v_parcel_evelyn,v_evelyn,v_farid,now()-interval '1 day'
+  where not exists(select 1 from public.parcel_shares where parcel_id=v_parcel_evelyn and owner_user_id_snapshot=v_evelyn and shared_with_user_id=v_farid);
+
+  -- Private notifications stay with the Owner or named Delegate only.
+  insert into public.parcel_notifications(parcel_id,recipient_user_id,notification_type,title,message)
+  select v_parcel_darren,v_darren,'parcel_received','Parcel received','Your parcel from Shopee Xpress is ready for collection at the management office.'
+  where not exists(select 1 from public.parcel_notifications where parcel_id=v_parcel_darren and recipient_user_id=v_darren and notification_type='parcel_received');
+
+  insert into public.parcel_notifications(parcel_id,recipient_user_id,notification_type,title,message)
+  select v_parcel_alicia,v_alicia,'parcel_received','Parcel received','Your Ninja Van parcel is ready for collection at the management office.'
+  where not exists(select 1 from public.parcel_notifications where parcel_id=v_parcel_alicia and recipient_user_id=v_alicia and notification_type='parcel_received');
+
+  insert into public.parcel_notifications(parcel_id,recipient_user_id,notification_type,title,message,read_at)
+  select v_parcel_chloe,v_chloe,'parcel_received','Parcel received','Your parcel has been collected successfully.',now()-interval '7 days'
+  where not exists(select 1 from public.parcel_notifications where parcel_id=v_parcel_chloe and recipient_user_id=v_chloe and notification_type='parcel_received');
+
+  insert into public.parcel_notifications(parcel_id,recipient_user_id,notification_type,title,message)
+  select v_parcel_evelyn,v_evelyn,'parcel_received','Parcel received','Your Pos Laju parcel is ready for collection at the management office.'
+  where not exists(select 1 from public.parcel_notifications where parcel_id=v_parcel_evelyn and recipient_user_id=v_evelyn and notification_type='parcel_received');
+
+  insert into public.parcel_notifications(parcel_id,recipient_user_id,notification_type,title,message)
+  select v_parcel_alicia,v_brandon,'parcel_shared','Parcel shared with you','Alicia Tan shared a parcel with you. Open CVPMS to view your collection access.'
+  where not exists(select 1 from public.parcel_notifications where parcel_id=v_parcel_alicia and recipient_user_id=v_brandon and notification_type='parcel_shared');
+
+  -- Useful operational history for the Admin activity view.
+  insert into public.audit_logs(actor_id,action,entity_type,entity_id,metadata)
+  select v_guard,'parcel_received','parcel',v_parcel_darren::text,jsonb_build_object('courier','Shopee Xpress','unit','A / F1-U2')
+  where not exists(select 1 from public.audit_logs where actor_id=v_guard and action='parcel_received' and entity_id=v_parcel_darren::text);
+  insert into public.audit_logs(actor_id,action,entity_type,entity_id,metadata)
+  select v_guard,'visitor_checked_in','visitor_record','Ravi Menon',jsonb_build_object('entry_method','walk_in','unit','A / F1-U2')
+  where not exists(select 1 from public.audit_logs where actor_id=v_guard and action='visitor_checked_in' and entity_id='Ravi Menon');
+end
+$scenarios$;
 
 commit;
