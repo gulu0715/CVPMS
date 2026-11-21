@@ -321,10 +321,10 @@ begin
   end if;
 
   select id into v_pre_ravi from public.visitor_pre_approvals
-   where visitor_name='Ravi Menon' and visitor_phone='012-634-4837' and unit_id=v_unit_a2 and created_by=v_darren limit 1;
+   where visitor_name='Imran Malik' and visitor_phone='012-638-4841' and unit_id=v_unit_a2 and created_by=v_darren limit 1;
   if v_pre_ravi is null then
     insert into public.visitor_pre_approvals(unit_id,created_by,visitor_name,visitor_phone,visitor_vehicle_no,expected_at,expires_at,status,notes)
-    values(v_unit_a2,v_darren,'Ravi Menon','012-634-4837','VBN 4820',now()+interval '6 hours',now()+interval '1 day','pending','Dinner with friends')
+    values(v_unit_a2,v_darren,'Imran Malik','012-638-4841','WXC 1438',now()+interval '6 hours',now()+interval '1 day','pending','Dinner with friends')
     returning id into v_pre_ravi;
   end if;
 
