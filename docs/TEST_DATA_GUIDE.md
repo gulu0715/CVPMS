@@ -90,3 +90,19 @@ Local fixtures are for automated tests only. They are not an in-app feature and 
 ### Current hosted sample coverage / 当前托管样本覆盖
 
 The hosted Maple Residences dataset currently contains 24 Units (23 active and one inactive), 11 active Resident-Unit memberships, 10 visitor pre-approvals, 7 gate records, 17 parcels, 13 private inbox notifications and 5 completed collection records. It also includes 2 active parcel shares, 1 revoked share and 3 active personal collection credentials. The operational fields show ordinary names, visit purposes, courier names and tracking references; internal seed labels are kept out of application-visible fields.
+
+
+### Suggested role-by-role walkthrough / 角色测试顺序
+
+| Sign in as | What to verify |
+|---|---|
+| Admin — `admin@cvpms.test` | Review the 24-Unit directory, all accounts, the inactive Block C / F4-U2 Unit, and its disabled access key. |
+| Guard — `guard@cvpms.test` | Review the 3 visitors currently checked in and 4 completed visits; register a new walk-in, validate a newly generated Resident QR pass, and check a visitor out. Review all 17 parcels, assign an unallocated parcel and verify a collection OTP. |
+| Alicia — `alicia.tan@cvpms.test` | Review Block A / F1-U1 visitor requests, create a new visitor pass, view her own parcels and manage her existing Owner-to-Brandon shares. |
+| Brandon — `brandon.lim@cvpms.test` | Confirm that only the two parcels explicitly shared by Alicia are visible; generate a personal collection OTP as Delegate. |
+| Darren — `darren.wong@cvpms.test` | Confirm Block A / F1-U2 data is separate from F1-U1 and review his two current parcels plus collection history. |
+| Evelyn — `evelyn.goh@cvpms.test` and Farid — `farid.aziz@cvpms.test` | Confirm Evelyn's private parcels remain visible to her and Farid cannot see the parcel share she revoked. |
+| Grace — `grace.chan@cvpms.test` | Confirm Block B / F1-U2 shows her own parcel and notification, not another household member's parcel. |
+| Chloe — `chloe.ng@cvpms.test` | Review multiple completed collection records and her own parcel history. |
+
+For an end-to-end new parcel test, use Guard to receive a new parcel for an occupied Unit, assign it to a Resident, then sign in as that Resident to view the private notification and generate a personal OTP. Sign in as Guard again to verify the OTP. Repeat with a different household to confirm that sharing is never inherited from Unit membership.
