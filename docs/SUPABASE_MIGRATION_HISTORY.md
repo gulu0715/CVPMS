@@ -88,3 +88,16 @@ Migration `20261121021643_resident_visitor_preapproval_legacy_rpc_compat` was ap
 - This hotfix changed database function schema only. It did not seed, update, or delete hosted users or business records, and it did not deploy an Edge Function.
 
 The matching migration source and CI contract checks are committed in `fix/visitor-preapproval-rpc-compat-guard-fixtures`. This is a narrowly scoped compatibility exception, not blanket authorization to deploy other pending migrations.
+
+
+## Hosted community sample data refresh — 2026-11-22
+
+Migrations `20261122010000_expand_realistic_community_scenarios` and `20261122020000_complete_community_sample_fixtures` were applied to `cvpms-backend`.
+
+- Existing rows carrying the old internal sample markers were normalized into ordinary visitor, parcel, notification, Unit Key label and audit-history descriptions.
+- The known sample Resident records were linked to their correct Units and visitor/parcel records; old notification recipient links were corrected to the parcel Owner while Delegate notifications remain with the authorized Delegate.
+- Additional visitor lifecycle, gate-entry and parcel lifecycle records were added using the existing dedicated `@cvpms.test` accounts.
+- One vacant Unit (Block C / F4-U2) is inactive and all its Unit Access Keys are inactive. All remaining 23 revealable Unit Keys have normal Unit labels.
+- The database now has 10 visitor pre-approvals across five statuses; 7 gate records (3 checked in, 4 checked out, QR and walk-in); 16 parcels across all four parcel statuses; 12 private notifications (read, unread and shared); 2 active parcel shares, 1 revoked share and 5 completed collections.
+- Follow-up verification found no visible `TEST` / `DEMO` / internal seed marker in visitor records, parcels, parcel notifications, audit entries or Unit Key labels.
+- This refresh modified only the known Maple Residences sample rows and dedicated `@cvpms.test` identities. It did not create or change other Auth users or profiles, and it did not deploy Edge Functions.
