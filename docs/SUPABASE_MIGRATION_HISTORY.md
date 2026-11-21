@@ -75,3 +75,16 @@ These observations are compatibility inputs, not a replacement for staging migra
 - Do not deploy the Edge Function to hosted production without separate authorization.
 - Do not run test_seed.sql or dev_unit_access_keys.sql against production.
 - Do not delete invitation history, legacy credentials, test fixtures or other records without a separate reviewed cleanup plan.
+
+
+## Hosted compatibility hotfix — 2026-11-21
+
+Migration `20261121021643_resident_visitor_preapproval_legacy_rpc_compat` was applied to the hosted `cvpms-backend` project to support both Android RPC payload versions:
+
+- Six named arguments (older Android builds without `p_vehicle_no`) are accepted by a narrow `SECURITY INVOKER` adapter.
+- Seven named arguments (current Android build, including `p_vehicle_no`) continue to call the original implementation.
+- The adapter has a pinned empty search path and is executable only by `authenticated` and `service_role`; the original function still checks active Resident status and Unit membership.
+- Both six- and seven-argument paths were exercised as an active Resident inside transactions and rolled back. No visitor, QR pass, or audit data from the verification test was retained.
+- This hotfix changed database function schema only. It did not seed, update, or delete hosted users or business records, and it did not deploy an Edge Function.
+
+The matching migration source and CI contract checks are committed in `fix/visitor-preapproval-rpc-compat-guard-fixtures`. This is a narrowly scoped compatibility exception, not blanket authorization to deploy other pending migrations.
