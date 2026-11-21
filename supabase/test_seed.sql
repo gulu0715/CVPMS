@@ -291,6 +291,14 @@ begin
   update public.residential_units
      set is_active=false
    where block_name='MAPLE RESIDENCES - BLOCK C' and unit_number='F4-U2';
+  update app_private.registration_access_keys k
+     set is_active=false,
+         label=u.block_name||' / '||u.floor_label||' / '||u.unit_number
+    from public.residential_units u
+   where k.unit_id=u.id
+     and u.block_name='MAPLE RESIDENCES - BLOCK C'
+     and u.unit_number='F4-U2';
+
 
   -- Upcoming, cancelled, rejected and pending visitor requests.
   select id into v_pre_harith from public.visitor_pre_approvals
