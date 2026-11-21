@@ -36,7 +36,10 @@ begin
   from app_private.registration_access_keys k
   join public.residential_units u on u.id=k.unit_id
   where u.block_name like 'MAPLE RESIDENCES - BLOCK %' and k.is_active and k.key_value is not null;
-  if v_active_keys <> 24 then raise exception 'Expected exactly 24 revealable active demo Unit Keys; found %', v_active_keys; end if;
+  if v_active_keys <> 23 then raise exception 'Expected 23 revealable active Unit Keys; found %', v_active_keys; end if;
+  if exists(select 1 from app_private.registration_access_keys k join public.residential_units u on u.id=k.unit_id where u.block_name='MAPLE RESIDENCES - BLOCK C' and u.unit_number='F4-U2' and k.is_active) then
+    raise exception 'Inactive Unit must not retain an active Unit Access Key';
+  end if;
 
   if (select count(*) from public.profiles p join auth.users u on u.id=p.id
       where u.email like '%@cvpms.test' and p.app_role='resident' and p.account_status='active') <> 7 then
