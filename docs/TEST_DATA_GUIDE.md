@@ -37,6 +37,35 @@ For a fresh local Supabase fixture, use:
 
 All local demo accounts use the same password. Set `CVPMS_DEMO_PASSWORD` before running the seed script to choose another value. The script now resets existing local demo accounts to that password on every run, so the credentials stay repeatable.
 
+### Available sign-in profiles / 可登录角色
+
+The local environment includes one Admin, one Guard and seven active Residents. All use the password above.
+
+| Role | Email | Unit |
+|---|---|---|
+| Admin | `admin@cvpms.test` | Management Office |
+| Guard | `guard@cvpms.test` | Gatehouse |
+| Resident | `alicia.tan@cvpms.test` | Block A · F1-U1 |
+| Resident | `brandon.lim@cvpms.test` | Block A · F1-U1 |
+| Resident | `chloe.ng@cvpms.test` | Block A · F1-U1 |
+| Resident | `darren.wong@cvpms.test` | Block A · F1-U2 |
+| Resident | `evelyn.goh@cvpms.test` | Block B · F1-U1 |
+| Resident | `farid.aziz@cvpms.test` | Block B · F1-U1 |
+| Resident | `grace.chan@cvpms.test` | Block B · F1-U2 |
+
+### Scenario coverage / 业务场景覆盖
+
+| Area | Included scenarios |
+|---|---|
+| Accounts and Units | Admin, Guard, active Residents, shared Units with equal memberships, vacant Units and one inactive Unit |
+| Visitor Pre-Approval | Upcoming approved passes, pending requests, rejected requests, cancelled requests and expired passes |
+| Visitor Records | QR and walk-in entry, multiple active visits, completed visits, visitor phone/vehicle/purpose and Guard check-out |
+| Parcel Receiving | Owner-assigned parcels, staff-only unassigned parcels, multiple couriers, tracking references and received/notified/collected/returned statuses |
+| Parcel Privacy | Private Owner parcel, active Owner-to-Delegate share, revoked-share history and independent notifications |
+| Parcel Collection | Completed collection records linking the actual Resident collector and verifying Guard; unread and read notifications |
+
+Application-visible names, purposes, tracking numbers and notification messages are written as ordinary community records. Internal fixture labels such as `TEST`, `DEMO` and seed markers are not placed in those displayed fields.
+
 **Hosted-project warning:** the hosted database may contain a Guard profile with the same email, but its password hash cannot be read back from PostgreSQL. Do not assume that the local demo password is also the hosted password. To sign into the hosted APK, an authorized project administrator must set/reset that Auth user's password through the Supabase Auth Admin API. Never put the service-role key in the Android app.
 
 **线上环境提醒：**线上数据库可能已经有同名 Guard 账号，但 PostgreSQL 只保存密码哈希，不能反查明文密码。不要假设线上账号也使用本地演示密码。要登录连接线上 Supabase 的 APK，必须由有权限的项目管理员通过 Supabase Auth Admin API 为该账号设置/重置密码。绝不能把 service-role key 放进 Android App。
