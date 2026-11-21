@@ -154,10 +154,10 @@ begin
   end if;
 
   select id into v_pre_ravi from public.visitor_pre_approvals
-   where visitor_name='Ravi Menon' and visitor_phone='012-634-4837' and unit_id=v_unit_a2 and created_by=v_darren limit 1;
+   where visitor_name='Imran Malik' and visitor_phone='012-638-4841' and unit_id=v_unit_a2 and created_by=v_darren limit 1;
   if v_pre_ravi is null then
     insert into public.visitor_pre_approvals(unit_id,created_by,visitor_name,visitor_phone,visitor_vehicle_no,expected_at,expires_at,status,notes)
-    values(v_unit_a2,v_darren,'Ravi Menon','012-634-4837','VBN 4820',now()+interval '6 hours',now()+interval '1 day','pending','Dinner with friends')
+    values(v_unit_a2,v_darren,'Imran Malik','012-638-4841','WXC 1438',now()+interval '6 hours',now()+interval '1 day','pending','Dinner with friends')
     returning id into v_pre_ravi;
   end if;
 
@@ -305,11 +305,14 @@ begin
 
   -- Correct the previous internal notification labels and their recipient links.
   update public.parcel_notifications n
-     set recipient_user_id=p.recipient_user_id,
-         notification_type='parcel_received',
-         title='Parcel received',
-         message='Your parcel is ready for collection at the management office.',
-         read_at=case when p.status='collected' then coalesce(n.read_at,p.received_at) else null end
+     set recipient_user_id=case when n.notification_type='parcel_shared' then n.recipient_user_id else p.recipient_user_id end,
+         notification_type=case when n.notification_type='parcel_shared' then 'parcel_shared' else 'parcel_received' end,
+         title=case when n.notification_type='parcel_shared' then 'Parcel shared with you' else 'Parcel received' end,
+         message=case when n.notification_type='parcel_shared'
+           then 'A household member shared this parcel with you. Open CVPMS to view your collection access.'
+           else 'Your parcel is ready for collection at the management office.' end,
+         read_at=case when p.status='collected' and n.notification_type<>'parcel_shared'
+                      then coalesce(n.read_at,p.received_at) else n.read_at end
     from public.parcels p
    where n.parcel_id=p.id
      and p.recipient_user_id is not null
@@ -322,20 +325,15 @@ begin
      and p.recipient_user_id is not null
      and not exists(select 1 from public.parcel_notifications n where n.parcel_id=p.id and n.recipient_user_id=p.recipient_user_id and n.notification_type='parcel_received');
 
+  insert into public.parcel_shares(parcel_id,owner_user_id_snapshot,shared_with_user_id,revoked_at)
+  select v_parcel_alicia,v_alicia,v_brandon,null
+  where v_parcel_alicia is not null
+    and not exists(select 1 from public.parcel_shares where parcel_id=v_parcel_alicia and owner_user_id_snapshot=v_alicia and shared_with_user_id=v_brandon and revoked_at is null);
+
   insert into public.parcel_notifications(parcel_id,recipient_user_id,notification_type,title,message)
   select v_parcel_alicia,v_brandon,'parcel_shared','Parcel shared with you','Alicia Tan shared a parcel with you. Open CVPMS to view your collection access.'
   where v_parcel_alicia is not null
     and not exists(select 1 from public.parcel_notifications where parcel_id=v_parcel_alicia and recipient_user_id=v_brandon and notification_type='parcel_shared');
-
-  -- Move existing seeded collection notifications to the actual Owner and present read history naturally.
-  update public.parcel_notifications n
-     set notification_type='parcel_received', title='Parcel received',
-         message='Your parcel has been collected successfully.',
-         recipient_user_id=p.recipient_user_id,
-         read_at=coalesce(n.read_at,p.received_at)
-    from public.parcels p
-   where n.parcel_id=p.id and p.status='collected' and p.recipient_user_id is not null
-     and n.message ilike '%test%';
 
   -- Operational history for the Admin activity view.
   insert into public.audit_logs(actor_id,action,entity_type,entity_id,metadata)
