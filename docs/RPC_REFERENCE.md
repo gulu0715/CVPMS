@@ -20,6 +20,12 @@ All RPCs below require a signed-in user. Role and ownership checks are enforced 
 | `guard_register_parcel` | Guard/Admin | Register parcel, create hashed OTP, notify unit members; returns OTP once to Guard |
 | `guard_verify_parcel_otp` | Guard/Admin | Verify OTP and mark parcel collected; returns collection UUID or null for wrong OTP |
 
+## Visitor pre-approval RPC compatibility
+
+The current Android client calls the seven-argument signature, including `p_vehicle_no`. A six-argument compatibility overload is retained for already-distributed Android builds that do not send that parameter. It forwards `NULL` for the vehicle number to the seven-argument implementation.
+
+The compatibility overload is `SECURITY INVOKER`, has a pinned empty search path, and is executable only by `authenticated` and `service_role`. The original seven-argument function remains the single place where active-Resident and Unit-membership authorization is enforced.
+
 ## Auth/profile flow
 
 1. A user signs up through Supabase Auth. The `handle_new_user` Auth trigger creates a `profiles` row with `app_role=resident` and `account_status=pending`; the user's phone metadata is copied when supplied.
