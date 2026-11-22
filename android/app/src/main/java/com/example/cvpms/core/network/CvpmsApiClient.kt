@@ -581,7 +581,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 addProperty("title", string(source, "title"))
                 addProperty("message", string(source, "message"))
                 addProperty("status", if (source.get("read_at")?.isJsonNull == false) "READ" else "UNREAD")
-                addProperty("created_at", createdAt)
+                addProperty("created_at", displayTimestamp(createdAt))
             }
         }
         userRows.forEach { row ->
