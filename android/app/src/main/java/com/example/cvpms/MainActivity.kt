@@ -722,7 +722,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                     Text(tx("Parcel Receiving records the selected Owner and creates an in-app notification. The Owner generates their personal collection code inside CVPMS; Guard never receives the Owner's OTP."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                         if (route == "notifications") {
-                    Text(tx("These are in-app parcel notifications. Email, SMS and push delivery are not enabled in this version."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tx("Visitor-pass and parcel notifications appear here. External push, email and SMS are not enabled."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -785,7 +785,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                     val submitted = submit(formEndpoint, payload) { data ->
                         qrPayload = data.get("pass_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                         qrVisitorName = data.get("visitor_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                        qrExpiresAt = data.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                        qrExpiresAt = formatVisitorDateTime(data.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty())
                     }
                     if (submitted) { showForm = false; message = "" }
                 }
@@ -870,7 +870,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             "show_visitor_qr" -> {
                 qrPayload = actionItem?.get("qr_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                 qrVisitorName = actionItem?.get("visitor_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                qrExpiresAt = actionItem?.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                qrExpiresAt = formatVisitorDateTime(actionItem?.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty())
                 actionItem = null
                 actionMode = ""
             }
@@ -1828,7 +1828,7 @@ private fun VisitorPassFormDialog(
                     },
                 ) { Icon(Icons.Outlined.Schedule, null); Spacer(Modifier.width(8.dp)); Text(expectedAt.format(DateTimeFormatter.ofPattern("HH:mm"))) }
                 Text(tx("Pass validity", "通行证有效时长"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(30, 60, 120, 240).forEach { minutes ->
                         FilterChip(
                             selected = durationMinutes == minutes,
@@ -2178,6 +2178,11 @@ private fun QrPassDialog(
 }
 
 @Composable
+private fun formatVisitorDateTime(value: String): String =
+    runCatching {
+        OffsetDateTime.parse(value).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+    }.getOrDefault(value)
+
 private fun saveVisitorQrImage(context: Context, bitmap: Bitmap, visitorName: String) {
     val fileName = "CVPMS_Visitor_QR_${System.currentTimeMillis()}.png"
     try {
@@ -2321,7 +2326,7 @@ private fun emptyDescription(route: String) = tx(
         "preapprovals" -> "目前没有访客通行证。请在访客抵达前建立通行证。"
         "parcels" -> "目前没有包裹记录。"
         "collections" -> "目前没有领取历史。"
-        "notifications" -> "目前没有应用内包裹通知。"
+        "notifications" -> "目前没有访客或包裹通知。"
         else -> "目前没有可显示的资料。"
     }
 )
