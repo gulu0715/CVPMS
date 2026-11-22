@@ -868,12 +868,12 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                 val submitted = submit(formEndpoint, payload) { data ->
                     if (formEndpoint == "units/" && data.has("unit_access_key")) {
                         secretTitle = "New Unit Access Key"
-                        secretDescription = "The key is verified by its bcrypt hash and can be shown again from Unit Management. Share it only with the Residents who belong to this Unit."
+                        secretDescription = "Stored as a hash. Reveal it in Unit Management and share it only with this Unit's Residents."
                         secretValue = data.get("unit_access_key").asString
                     }
                     if (formEndpoint == "parcels/" && data.get("collection_otp")?.takeUnless { it.isJsonNull } != null) {
                         secretTitle = "Parcel collection OTP"
-                        secretDescription = "The Owner generates their own personal code inside CVPMS. Guard does not receive the OTP."
+                        secretDescription = "The Resident generates and keeps their own collection OTP."
                         secretValue = data.get("collection_otp").asString
                     }
                 }
@@ -887,12 +887,12 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
 
     if (actionItem != null && actionMode.isNotBlank()) {
         when (actionMode) {
-            "approve_guard" -> ConfirmActionDialog("Approve as Guard?", "This account will receive active Guard permissions and will not be assigned to a residential unit.", { actionItem = null; actionMode = "" }) {
+            "approve_guard" -> ConfirmActionDialog("Approve as Guard?", "This account will gain Guard access and will not be linked to a Unit.", { actionItem = null; actionMode = "" }) {
                 scope.launch { submit("admin/accounts/${actionItem!!.get("id").asString}/approval/", jsonObject("action" to "approve_guard")); actionItem = null; actionMode = "" }
             }
             "remove_resident_from_unit" -> ConfirmActionDialog(
                 "Remove Resident from this Unit?",
-                "This will end the selected Resident's Unit membership without deleting their account or completed history. Their pending parcels return to the staff-only unassigned queue, active parcel shares and unused OTPs are revoked, and the Unit Access Key is rotated so the old key cannot be reused. The new key remains available through the masked reveal control in Unit Management.",
+                "Ends this Unit membership; the account and history remain. Pending parcels become unassigned, shares and unused OTPs are revoked, and the Unit Access Key is rotated.",
                 { actionItem = null; actionMode = "" },
             ) {
                 scope.launch {
@@ -904,7 +904,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                             val unassigned = data.get("unassigned_parcels")?.takeUnless { it.isJsonNull }?.asInt ?: 0
                             if (newKey.isNotBlank()) {
                                 secretTitle = "New Unit Access Key"
-                                secretDescription = "The former shared key has been invalidated. This new 32-character key can be revealed in Unit Management. Provide it only to the remaining Residents of this Unit. Pending parcels returned to staff: $unassigned."
+                                secretDescription = "Old key invalid. Save the new key and share it only with remaining Unit Residents. Parcels returned to staff: $unassigned."
                                 secretValue = newKey
                             } else {
                                 message = "Resident removed. The Unit is inactive, so its existing key was revoked; no new key was generated."
@@ -923,7 +923,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             }
             "unit_deactivate", "unit_activate" -> {
                 val targetStatus = if (actionMode == "unit_deactivate") "INACTIVE" else "ACTIVE"
-                ConfirmActionDialog(if (targetStatus == "INACTIVE") "Deactivate this unit?" else "Activate this unit?", "This changes whether new visitor passes and parcel receiving can use this unit.", { actionItem = null; actionMode = "" }) {
+                ConfirmActionDialog(if (targetStatus == "INACTIVE") "Deactivate this unit?" else "Activate this unit?", "Controls new visitor passes and parcel intake for this Unit.", { actionItem = null; actionMode = "" }) {
                     scope.launch {
                         submitPatch("units/${actionItem!!.get("id").asString}/", JsonObject().apply {
                             addProperty("status", targetStatus)
@@ -992,7 +992,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             }
             "generate_parcel_otp" -> ConfirmActionDialog(
                 "Generate your personal collection code?",
-                "A new code will replace any previous unused code for this parcel. Only you will see the code in this App session.",
+                "Replaces any unused code. Only you can view this new OTP.",
                 { actionItem = null; actionMode = "" },
             ) {
                 scope.launch {
@@ -1000,7 +1000,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                         val otp = data.get("collection_otp")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                         if (otp.isNotBlank()) {
                             secretTitle = "Your parcel collection OTP"
-                            secretDescription = "This code belongs only to your account. Show it to the Guard when you collect this parcel. It is stored only as a hash and cannot be retrieved again after closing this screen."
+                            secretDescription = "Only you can use this OTP. Show it to Guard; it cannot be recovered after closing this screen."
                             secretValue = otp
                         }
                     }
@@ -1010,7 +1010,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             }
             "rotate_unit_key" -> ConfirmActionDialog(
                 "Generate a new Unit Access Key?",
-                "The old key will stop working immediately. Existing Residents remain active and are not removed. The new key can be shown again from Unit Management using the masked key row.",
+                "The old key stops working immediately. Existing Residents remain active; reveal the new key in Unit Management.",
                 { actionItem = null; actionMode = "" },
             ) {
                 scope.launch {
@@ -1018,7 +1018,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                         val key = data.get("unit_access_key")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                         if (key.isNotBlank()) {
                             secretTitle = "New Unit Access Key"
-                            secretDescription = "This 32-character random key is saved for Admin reveal in Unit Management. Give it only to the Residents of this Unit. The previous key is no longer valid."
+                            secretDescription = "Save this new key for Unit Residents. The previous key is no longer valid."
                             secretValue = key
                         }
                     }
@@ -1028,7 +1028,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             }
             "revoke_unit_key" -> ConfirmActionDialog(
                 "Revoke this Unit Access Key?",
-                "New Residents will no longer be able to join this Unit until a new key is generated. Existing Unit memberships remain active.",
+                "New Residents cannot join until a new key is generated. Existing memberships remain active.",
                 { actionItem = null; actionMode = "" },
             ) {
                 scope.launch {
@@ -1055,7 +1055,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             }
             "revoke_parcel_share" -> ConfirmActionDialog(
                 "Revoke parcel access?",
-                "The selected household member will immediately lose parcel visibility and any unused delegated OTP will be revoked.",
+                "This member immediately loses parcel access; unused delegated OTPs are revoked.",
                 { actionItem = null; actionMode = "" },
             ) {
                 scope.launch {
