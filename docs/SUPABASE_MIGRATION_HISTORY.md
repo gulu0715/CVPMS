@@ -36,8 +36,8 @@ The migration ledger is immutable. Never rewrite or delete a version already app
 | 20261121171836 | seed_private_grace_parcel |
 | 20261122081717 | standardize_visitor_preapproval_optional_arguments |
 | 20261122083406 | visitor_pass_recovery_and_notifications |
-| 20261122084000 | restrict_notification_updates |
-| 20261122084500 | fix_visitor_pass_reissue_ambiguous_column |
+| 20261122090404 | restrict_notification_updates |
+| 20261122091215 | fix_visitor_pass_reissue_ambiguous_column |
 | 20261122150000 | retire_household_invitation_primary_member_model |
 
 ## Final retirement migration
@@ -60,11 +60,11 @@ The migration ledger is immutable. Never rewrite or delete a version already app
 
 ## Notification update permissions
 
-20261122084000 limits authenticated Resident updates to the `read_at` column. Notification title, message, recipient and related entity cannot be rewritten by the client.
+20261122090404 limits authenticated Resident updates to the `read_at` column. Notification title, message, recipient and related entity cannot be rewritten by the client.
 
 ## Visitor QR reissue query qualification
 
-20261122084500 qualifies the `visitor_passes.preapproval_id` lookup column to avoid collision with the RPC's output parameter of the same name.
+20261122091215 qualifies the `visitor_passes.preapproval_id` lookup column to avoid collision with the RPC's output parameter of the same name.
 
 ## Rules
 
