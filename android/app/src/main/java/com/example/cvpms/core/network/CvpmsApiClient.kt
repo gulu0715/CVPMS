@@ -434,6 +434,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 add("unit_id", source.get("unit_id") ?: JsonNull.INSTANCE)
                 addProperty("unit_code", unitCode(source.getAsJsonObject("residential_units")))
                 addProperty("visitor_name", string(source, "visitor_name"))
+                addProperty("is_owner", string(source, "created_by") == currentUserId)
                 addProperty("visitor_phone", string(source, "visitor_phone"))
                 addProperty("vehicle_plate", string(source, "visitor_vehicle_no"))
                 addProperty("purpose", string(source, "notes"))
