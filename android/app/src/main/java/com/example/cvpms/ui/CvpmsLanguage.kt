@@ -151,6 +151,8 @@ private val chineseUiText = mapOf(
     "Revoke" to "撤销",
     "Unable to load records" to "无法加载资料",
     "No records yet" to "目前没有资料",
+    "No parcels to verify" to "目前没有待核验包裹",
+    "No collection history" to "目前没有领取记录",
     "No matching records" to "没有符合条件的资料",
     "Try a different search term or select another status filter." to "请尝试其他搜索关键字或切换状态筛选。",
     "Refresh data" to "刷新资料",
