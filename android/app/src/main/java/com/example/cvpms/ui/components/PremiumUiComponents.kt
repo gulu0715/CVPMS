@@ -2,6 +2,7 @@ package com.example.cvpms
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
@@ -65,6 +66,7 @@ fun PremiumDataRecordCard(
     onLoadParcelShares: (String, (Result<JsonArray>) -> Unit) -> Unit,
     onAction: (String) -> Unit,
     onRevealUnitKey: (String, (String) -> Unit) -> Unit,
+    onClick: () -> Unit = {},
 ) {
     val title = when (route) {
         "accounts" -> item.get("display_name")?.asString ?: item.get("email")?.asString ?: tx("Account")
@@ -183,6 +185,7 @@ fun PremiumDataRecordCard(
     }
 
     Card(
+        modifier = if (route == "notifications") Modifier.clickable(onClick = onClick) else Modifier,
         colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Surface),
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, CvpmsTokens.Border),
