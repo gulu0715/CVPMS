@@ -1803,18 +1803,22 @@ private fun scoreUnitMatch(query: String, unitCode: String): Int {
     if (normalizedQuery.isBlank() || normalizedCode.isBlank()) return 0
     if (normalizedCode == normalizedQuery) return 10_000
 
-    val phrasePosition = normalizedCode.indexOf(normalizedQuery)
-    if (phrasePosition >= 0) return 5_000 - (phrasePosition * 10)
-
     val queryTokens = normalizedQuery.split(" ").filter { it.isNotBlank() }
+    val phraseCanMatch = queryTokens.size > 1 || queryTokens.singleOrNull()?.length?.let { it >= 2 } == true
+    if (phraseCanMatch) {
+        val phrasePosition = normalizedCode.indexOf(normalizedQuery)
+        if (phrasePosition >= 0) return 5_000 - (phrasePosition * 10)
+    }
+
     val codeTokens = normalizedCode.split(" ").filter { it.isNotBlank() }
     val matchedScore = queryTokens.sumOf { queryToken ->
         codeTokens.maxOfOrNull { candidateToken ->
             when {
                 candidateToken == queryToken -> 120
+                queryToken.length == 1 && queryToken.first().isLetter() -> 0
                 candidateToken.startsWith(queryToken) -> 96
                 queryToken.startsWith(candidateToken) && candidateToken.length >= 2 -> 82
-                queryToken.length == 1 && candidateToken.contains(queryToken) -> 60
+                queryToken.length == 1 && queryToken.first().isDigit() && candidateToken.contains(queryToken) -> 60
                 queryToken.length >= 2 && candidateToken.length >= 2 -> {
                     val longest = maxOf(queryToken.length, candidateToken.length)
                     val similarity = 1.0 - unitTokenEditDistance(queryToken, candidateToken).toDouble() / longest
