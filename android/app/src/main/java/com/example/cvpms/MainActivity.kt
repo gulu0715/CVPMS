@@ -1120,20 +1120,13 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
         val qrUnavailableMessage = tx("This QR pass is no longer available or cannot be recovered.", "此二维码已不可用或无法恢复。")
         AlertDialog(
             onDismissRequest = { selectedNotification = null },
-            title = { Text(notification.get("title")?.takeUnless { it.isJsonNull }?.asString ?: tx("Notification details", "通知详情")) },
+            title = { Text(displayOrDash(notification.get("title")?.takeUnless { it.isJsonNull }?.asString ?: tx("Notification details", "通知详情"))) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(notification.get("message")?.takeUnless { it.isJsonNull }?.asString.orEmpty())
-                    val createdAt = notification.get("created_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                    if (createdAt.isNotBlank()) {
-                        Text(tx("Received at", "接收时间") + ": " + createdAt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    Text(displayOrDash(notification.get("message")?.takeUnless { it.isJsonNull }?.asString))
+                    val createdAt = notification.get("created_at")?.takeUnless { it.isJsonNull }?.asString
+                    Text(tx("Received at", "接收时间") + ": " + formatVisitorDateTime(createdAt.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (visitorPassNotification) {
-                        Text(
-                            tx("This alert is linked to your visitor pass. You can open its QR code here.", "此通知关联你的访客通行证，可在这里打开二维码。"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                     if (notificationQrLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
@@ -1209,23 +1202,25 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     }
 }
 
+private fun JsonObject.displayText(key: String): String? =
+    get(key)?.takeUnless { it.isJsonNull }?.let { element ->
+        runCatching { if (element.isJsonPrimitive) element.asString else element.toString() }.getOrNull()
+    }?.takeIf { it.isNotBlank() }
+
 @Composable
 private fun DataRecordCard(item: JsonObject, route: String, role: String, onAction: (String) -> Unit) {
     val title = when (route) {
-        "accounts" -> item.get("display_name")?.asString ?: item.get("email")?.asString ?: "Account"
-        "units" -> item.get("unit_code")?.asString ?: "Unit ${item.get("id")?.asString ?: ""}"
-        "residents" -> item.get("display_name")?.asString ?: item.get("email")?.asString ?: "Resident"
-        "household" -> item.get("display_name")?.asString ?: "Resident"
-        "visitors" -> item.get("visitor_name")?.asString ?: "Visitor"
-        "preapprovals" -> item.get("visitor_name")?.asString ?: "Visitor pass"
-        "parcels" -> item.get("parcel_label")?.asString?.takeIf { it.isNotBlank() }
-            ?: item.get("description")?.asString?.takeIf { it.isNotBlank() }
-            ?: item.get("tracking_number")?.asString?.takeIf { it.isNotBlank() }
-            ?: item.get("courier_company")?.asString ?: "Parcel"
-        "collections" -> item.get("parcel_label")?.asString?.takeIf { it.isNotBlank() }
-            ?: item.get("recipient_name")?.asString ?: "Collection"
-        "notifications" -> item.get("title")?.asString ?: "Parcel notification"
-        else -> item.get("display_name")?.asString ?: "Record"
+        "accounts" -> item.displayText("display_name") ?: item.displayText("email") ?: "Account"
+        "units" -> item.displayText("unit_code") ?: "Unit ${displayOrDash(item.displayText("id"))}"
+        "residents" -> item.displayText("display_name") ?: item.displayText("email") ?: "Resident"
+        "household" -> item.displayText("display_name") ?: "Resident"
+        "visitors" -> item.displayText("visitor_name") ?: "Visitor"
+        "preapprovals" -> item.displayText("visitor_name") ?: "Visitor pass"
+        "parcels" -> item.displayText("parcel_label") ?: item.displayText("description")
+            ?: item.displayText("tracking_number") ?: item.displayText("courier_company") ?: "Parcel"
+        "collections" -> item.displayText("parcel_label") ?: item.displayText("recipient_name") ?: "Collection"
+        "notifications" -> item.displayText("title") ?: "Parcel notification"
+        else -> item.displayText("display_name") ?: "Record"
     }
     val keys = when (route) {
         "accounts" -> listOf("id", "email", "role", "status")
@@ -1246,13 +1241,10 @@ private fun DataRecordCard(item: JsonObject, route: String, role: String, onActi
                 val statusValue = item.get("status")?.asString ?: item.get("notification_status")?.asString
                 if (!statusValue.isNullOrBlank()) PremiumStatusBadge(statusValue)
             }
-            keys.forEach { key ->
-                val element = item.get(key) ?: return@forEach
-                if (element.isJsonNull) return@forEach
-                if (key == "status") return@forEach
+            keys.filter { it != "status" }.forEach { key ->
                 Row(Modifier.fillMaxWidth()) {
                     Text(readable(key), modifier = Modifier.weight(0.42f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(element.asStringOrValue(), modifier = Modifier.weight(0.58f), style = MaterialTheme.typography.bodySmall)
+                    Text(displayOrDash(item.displayText(key)), modifier = Modifier.weight(0.58f), style = MaterialTheme.typography.bodySmall)
                 }
             }
             val state = item.get("status")?.asString ?: ""
@@ -1442,7 +1434,7 @@ private fun HouseholdContent(
                             Icon(Icons.Outlined.HomeWork, null, tint = CvpmsTokens.Blue, modifier = Modifier.padding(10.dp))
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(unit.get("unit_code")?.asString ?: tx("Residential unit"), fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
+                            Text(displayOrDash(unit.get("unit_code")?.takeUnless { it.isJsonNull }?.asString), fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
                         }
                         PremiumStatusBadge(unit.get("status")?.asString ?: "ACTIVE")
                     }
@@ -1464,8 +1456,8 @@ private fun HouseholdContent(
                             Icon(Icons.Outlined.Person, null, tint = CvpmsTokens.Teal, modifier = Modifier.padding(10.dp))
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(member.get("display_name")?.asString ?: tx("Member"), fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
-                            Text(member.get("unit_code")?.asString ?: "", style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                            Text(displayOrDash(member.get("display_name")?.takeUnless { it.isJsonNull }?.asString), fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
+                            Text(displayOrDash(member.get("unit_code")?.takeUnless { it.isJsonNull }?.asString), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                         }
                     }
                 }
@@ -1587,7 +1579,7 @@ private fun ProfileContent(
     }
     val obj = data?.getAsJsonObject("data")
     fun field(key: String): String = obj?.get(key)?.takeUnless { it.isJsonNull }?.let { runCatching { it.asString }.getOrDefault(it.toString()) }.orEmpty()
-    val displayName = field("display_name").ifBlank { "CVPMS User" }
+    val displayName = displayOrDash(field("display_name"))
     val email = field("email")
     val role = field("role")
     val status = field("status")
@@ -1604,10 +1596,10 @@ private fun ProfileContent(
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(displayName, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(email, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
+                    Text(displayOrDash(email), color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text(tx(role.replace('_', ' ').uppercase()), color = Color.White.copy(alpha = 0.84f), style = MaterialTheme.typography.labelSmall)
-                        if (status.isNotBlank()) PremiumStatusBadge(status)
+                        Text(displayOrDash(role.takeIf { it.isNotBlank() }?.replace('_', ' ')?.uppercase()?.let { tx(it) }), color = Color.White.copy(alpha = 0.84f), style = MaterialTheme.typography.labelSmall)
+                        PremiumStatusBadge(displayOrDash(status))
                     }
                 }
             }
@@ -1615,12 +1607,10 @@ private fun ProfileContent(
         Text(tx("Personal information","个人资料"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
         listOf("display_name", "email", "phone").forEach { key ->
             val value = field(key)
-            if (value.isNotBlank()) {
-                Card(colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Surface), shape = RoundedCornerShape(14.dp), elevation = CardDefaults.cardElevation(0.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(readable(key), Modifier.weight(0.42f), style = MaterialTheme.typography.labelMedium, color = CvpmsTokens.SecondaryText)
-                        Text(value, Modifier.weight(0.58f), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = CvpmsTokens.PrimaryText)
-                    }
+            Card(colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Surface), shape = RoundedCornerShape(14.dp), elevation = CardDefaults.cardElevation(0.dp)) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(readable(key), Modifier.weight(0.42f), style = MaterialTheme.typography.labelMedium, color = CvpmsTokens.SecondaryText)
+                    Text(displayOrDash(value), Modifier.weight(0.58f), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = CvpmsTokens.PrimaryText)
                 }
             }
         }
@@ -1632,7 +1622,7 @@ private fun ProfileContent(
             ) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(tx("Residential unit","住宅单位"), style = MaterialTheme.typography.labelMedium, color = CvpmsTokens.SecondaryText)
-                    Text(field("unit_code").ifBlank { tx("No unit linked","尚未关联单位") }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
+                    Text(displayOrDash(field("unit_code")), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
                     Text(tx("You can update your registered unit by confirming the development registration key.",
                         "你可以再次验证开发注册密钥，以更改已登记的住宅单位。"),
                         style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
