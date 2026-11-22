@@ -45,8 +45,8 @@ fun PremiumQrValidationScreen(
         "已取消二维码扫描。你仍可手动输入通行令牌。",
     )
     val cameraDeniedMessage = tx(
-        "Camera permission was denied. You can still enter the one-time pass token manually; enable Camera permission in Android app settings to scan.",
-        "相机权限被拒绝。你仍可手动输入一次性通行令牌；如需扫描，请到 Android 应用设置启用相机权限。",
+        "Camera permission denied. Enter the code manually or enable Camera in Settings.",
+        "相机权限被拒绝。请手动输入代码，或到设置启用相机权限。",
     )
 
     val scannerLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
@@ -97,14 +97,6 @@ fun PremiumQrValidationScreen(
                 fontWeight = FontWeight.Bold,
                 color = CvpmsTokens.Navy,
             )
-            Text(
-                tx(
-                    "Scan the resident's one-time QR pass. The server checks its approval status, expiry and usage before recording entry.",
-                    "扫描住户的一次性 QR 通行证。服务器会检查批准状态、有效期和使用记录，然后才登记入场。",
-                ),
-                color = CvpmsTokens.SecondaryText,
-                style = MaterialTheme.typography.bodySmall,
-            )
         }
 
         Card(
@@ -134,14 +126,6 @@ fun PremiumQrValidationScreen(
                     tx("Scan a one-time visitor pass", "扫描一次性访客通行证"),
                     fontWeight = FontWeight.Bold,
                     color = CvpmsTokens.Navy,
-                )
-                Text(
-                    tx(
-                        "Only a successful server validation can approve entry. Expired or previously used passes are rejected.",
-                        "只有服务器验证成功才能批准入场。过期或已使用的通行证会被拒绝。",
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = CvpmsTokens.SecondaryText,
                 )
             }
         }
@@ -179,15 +163,6 @@ fun PremiumQrValidationScreen(
             Spacer(Modifier.width(8.dp))
             Text(tx("Scan QR with camera", "使用相机扫描 QR"))
         }
-
-        Text(
-            tx(
-                "Camera unavailable? Enter the one-time pass token above. Entry is never approved without a successful server response.",
-                "无法使用相机？请在上方手动输入一次性通行令牌。只有服务器验证成功才会批准入场。",
-            ),
-            style = MaterialTheme.typography.labelSmall,
-            color = CvpmsTokens.SecondaryText,
-        )
 
         Button(
             enabled = token.isNotBlank() && !busy,
