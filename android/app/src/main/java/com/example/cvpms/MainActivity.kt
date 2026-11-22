@@ -2252,6 +2252,7 @@ private fun EmptyState(title: String, detail: String, onRetry: () -> Unit) {
 }
 
 @Composable
+@Composable
 private fun routeTitle(route: String) = tx(
     when (route) {
         "accounts" -> "User Account Management"
