@@ -38,7 +38,7 @@ The migration ledger is immutable. Never rewrite or delete a version already app
 | 20261122083406 | visitor_pass_recovery_and_notifications |
 | 20261122090404 | restrict_notification_updates |
 | 20261122091215 | fix_visitor_pass_reissue_ambiguous_column |
-| 20261122150000 | retire_household_invitation_primary_member_model |
+| 20261122065416 | retire_household_invitation_primary_member_model |
 
 ## Final retirement migration
 
