@@ -23,12 +23,12 @@ private data class NativeNavItem(val route:String,val title:String,val subtitle:
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject,language:String,onLanguageChange:(String)->Unit,onLogout:()->Unit) {
+fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject,language:String,onLanguageChange:(String)->Unit,onLogout:()->Unit,initialNotificationEntityId:String="") {
     val role=user.get("role")?.asString?: "RESIDENT"
     val displayName=user.get("display_name")?.asString?: "CVPMS User"
     val items=nativeNavigationFor(role)
     // Every role starts at Dashboard. Pending work is surfaced there rather than forcing navigation.
-    var selected by remember(role){mutableStateOf("dashboard")}
+    var selected by remember(role,initialNotificationEntityId){mutableStateOf(if(initialNotificationEntityId.isNotBlank() && items.any{it.route=="notifications"}) "notifications" else "dashboard")}
     var showMore by remember{mutableStateOf(false)}
     val pinned=when(role){"ADMIN"->listOf("dashboard","accounts","units");"GUARD"->listOf("dashboard","qrvalidate","parcels");else->listOf("dashboard","preapprovals","parcels")}
     val pinnedItems=pinned.mapNotNull{r->items.firstOrNull{it.route==r}}
@@ -115,6 +115,7 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
                     displayName,
                     Modifier.weight(1f).fillMaxHeight(),
                     onNavigate = { target -> if (items.any { it.route == target } || target == "residents") selected = target },
+                    initialNotificationEntityId = initialNotificationEntityId,
                 )
             }
         }
