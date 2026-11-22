@@ -749,8 +749,10 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                             }
                             if (filteredRows.isEmpty()) {
                                 PremiumEmptyState(
-                                    "No matching records",
-                                    "Try a different search term or select another status filter.",
+                                    if (route == "collections") "No matching parcels" else "No matching records",
+                                    if (route == "collections")
+                                        "Try another parcel name, Resident, Unit or tracking number."
+                                    else "Try a different search term or select another status filter.",
                                     onRetry = { searchQuery = ""; statusFilter = "All" },
                                 )
                             } else LazyColumn(
