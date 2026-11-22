@@ -2794,7 +2794,7 @@ private fun routeSubtitle(route: String, role: String) = tx(
         "preapprovals" -> "Create, review and cancel one-time visitor passes."
         "parcels" -> if (role == "GUARD") "Register parcels received at the gate." else "Track parcels awaiting collection."
         "collections" -> when (role) {
-            "GUARD" -> "Match the parcel and Resident, then verify the collector's 6-digit OTP before handover."
+            "GUARD" -> "Match the parcel and collector. Verify the 6-digit OTP before handover."
             "RESIDENT" -> "View completed parcel collection records."
             else -> "Review parcel collection records."
         }
@@ -2809,7 +2809,7 @@ private fun routeSubtitle(route: String, role: String) = tx(
         "preapprovals" -> "建立、查看及取消一次性访客通行证。"
         "parcels" -> if (role == "GUARD") "登记门岗接收的包裹。" else "追踪等待领取的包裹。"
         "collections" -> when (role) {
-            "GUARD" -> "核对包裹与住户，再验证领取人的 6 位 OTP 后交付。"
+            "GUARD" -> "核对包裹与领取人，并在交付前验证 6 位 OTP。"
             "RESIDENT" -> "查看已完成的包裹领取记录。"
             else -> "查看包裹领取记录。"
         }
