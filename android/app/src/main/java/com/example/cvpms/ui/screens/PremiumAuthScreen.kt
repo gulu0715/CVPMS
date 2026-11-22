@@ -124,8 +124,7 @@ fun PremiumAuthScreen(
                         )
                         Text(
                             if (registerMode)
-                                tx("Enter the Unit Access Key provided for your home. The system will identify the exact Unit.",
-                                    "输入住宅单位对应的 Unit Access Key，系统会自动识别对应单位。")
+                                tx("Enter your Unit Access Key.", "输入住宅单位访问密钥。")
                             else
                                 tx("Sign in to continue to your community workspace.",
                                     "登录以继续使用社区管理系统。"),
@@ -157,8 +156,7 @@ fun PremiumAuthScreen(
                             value = registrationKey,
                             onValueChange = { registrationKey = it; resolvedUnitLabel = "" },
                             label = { Text(tx("Unit Access Key","住宅单位访问密钥")) },
-                            supportingText = { Text(tx("Each Unit has its own key. It links your independent account to that Unit.",
-                                "每个住宅单位拥有独立密钥，用于将你的独立账号关联到对应单位。")) },
+                            supportingText = { Text(tx("Links your account to your Unit.", "将你的账号关联到住宅单位。")) },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             shape = RoundedCornerShape(13.dp),
@@ -176,10 +174,10 @@ fun PremiumAuthScreen(
                                         if (check.get("success")?.asBoolean == true) {
                                             val unit = check.getAsJsonObject("data")
                                             resolvedUnitLabel = listOf(
-                                                unit?.get("block_name")?.asString.orEmpty(),
-                                                unit?.get("floor_label")?.asString.orEmpty(),
-                                                unit?.get("unit_number")?.asString.orEmpty(),
-                                            ).filter { it.isNotBlank() }.joinToString(" · ")
+                                                displayOrDash(unit?.get("block_name")?.takeUnless { it.isJsonNull }?.asString),
+                                                displayOrDash(unit?.get("floor_label")?.takeUnless { it.isJsonNull }?.asString),
+                                                displayOrDash(unit?.get("unit_number")?.takeUnless { it.isJsonNull }?.asString),
+                                            ).joinToString(" · ")
                                             message = authText(language, "Unit verified. Confirm the home shown below before creating your account.",
                                                 "密钥验证成功，请确认以下住宅单位后再创建账号。")
                                             messageIsError = false
