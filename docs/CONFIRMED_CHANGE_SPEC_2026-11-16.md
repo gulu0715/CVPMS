@@ -1,7 +1,7 @@
 # CVPMS Confirmed Product Specification — 2026-11-16
 
 **Status:** User-confirmed product baseline.  
-**Unified implementation branch:** `feature/unified-full-system`  
+**Canonical implementation branch:** `main`  
 **Draft integration PR:** https://github.com/gulu0715/CVPMS/pull/3
 
 This is the controlling product specification. It records what the product must do; it does not claim every item has passed CI, database validation, or physical-device acceptance.
@@ -47,7 +47,7 @@ This is the controlling product specification. It records what the product must 
 - Every Resident is an equal Unit member.
 - There is no Primary Member, Secondary Member, Household Owner or member hierarchy.
 - No Resident receives management privileges based on join order.
-- The legacy `membership_role` database enum may remain for migration compatibility, but active memberships must use `member` and this field must not grant privileges.
+- The current database contains no membership_role column or Primary/Member enum. A Unit membership is only an active/inactive relationship between one independent Resident account and one Unit.
 
 ### Registration form
 Required fields:
@@ -201,7 +201,7 @@ No Resident Admin approval, pending-registration queue, invitation token, email 
 - Notifications are recipient-only.
 - Credential tables are not directly readable/writable by Android clients; access through vetted RPC only.
 - SECURITY DEFINER functions use fixed empty `search_path`, explicit role/ownership checks and least-privilege EXECUTE grants.
-- Retire old invitation, Resident approval, Primary-member management, global registration-key and unit-wide parcel OTP entry points; preserve historic data unless a separate reviewed cleanup is approved.
+- Retire invitation, Resident approval, Primary-member, global registration-key and unit-wide parcel OTP entry points. Preserve profile, Unit, membership, visitor, parcel, notification, collection and audit history. Expired legacy credential hashes may be removed through a reviewed forward migration.
 - Auth + Postgres membership creation must compensate/roll back safely when the second system operation fails.
 - Never put service-role secrets in Android or public GitHub artifacts.
 

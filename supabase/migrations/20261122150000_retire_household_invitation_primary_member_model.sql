@@ -104,7 +104,7 @@ begin
     'members',coalesce((select jsonb_agg(jsonb_build_object('id',p.id,'display_name',p.full_name,'role','Resident','unit_id',m.unit_id,
       'unit_code',u.block_name||' / '||u.floor_label||' / '||u.unit_number) order by p.full_name)
       from public.unit_memberships m join public.profiles p on p.id=m.user_id join public.residential_units u on u.id=m.unit_id
-      where m.is_active and p.app_role='resident' and p.account_status='active' and p.id<>v_uid
+      where m.is_active and p.app_role='resident' and p.account_status='active' and p.id <> v_uid
        and m.unit_id in(select mine.unit_id from public.unit_memberships mine where mine.user_id=v_uid and mine.is_active)),'[]'::jsonb)
   ) into v_result;
   return v_result;

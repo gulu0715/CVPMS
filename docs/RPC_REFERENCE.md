@@ -1,43 +1,62 @@
-# RPC reference
+# CVPMS RPC Reference — current API contract
 
-All RPCs below require a signed-in user. Role and ownership checks are enforced inside the database function. Calling a function does not grant the caller permission to bypass its internal checks.
+This lists the supported application interfaces after the final legacy-retirement migration. Historical Migration bodies may mention old names, but retired interfaces must not be called or reintroduced.
 
-| RPC | Allowed caller | Purpose |
-|---|---|---|
-| `admin_create_unit` | Admin | Create a residential unit |
-| `admin_update_unit` | Admin | Edit/deactivate a unit |
-| `admin_set_user_access` | Admin | Assign role and account status |
-| `admin_assign_primary_resident` | Admin | Assign the first Primary Resident |
-| `admin_change_primary_resident` | Admin | Change Primary Resident |
-| `resident_invite_household_member` | Active Primary Resident | Create time-limited invitation; returns raw token once |
-| `resident_accept_household_invitation` | Resident account, pending or active | Accept matching-email invitation |
-| `resident_revoke_household_member` | Active Primary Resident | Revoke household membership |
-| `resident_create_visitor_preapproval` | Active unit member | Create approved visitor pre-approval and one-time QR token |
-| `resident_cancel_visitor_preapproval` | Original creator | Cancel approval and invalidate QR |
-| `guard_validate_visitor_qr` | Guard/Admin | Validate and consume QR once; create visitor check-in |
-| `guard_register_walk_in` | Guard/Admin | Register manual walk-in visitor |
-| `guard_check_out_visitor` | Guard/Admin | Check out an active visitor |
-| `guard_register_parcel` | Guard/Admin | Register parcel, create hashed OTP, notify unit members; returns OTP once to Guard |
-| `guard_verify_parcel_otp` | Guard/Admin | Verify OTP and mark parcel collected; returns collection UUID or null for wrong OTP |
+## Admin (authenticated Admin)
 
-## Auth/profile flow
+| RPC | Purpose |
+|---|---|
+| admin_create_unit_with_generated_key(p_block_name,p_unit_number,p_floor_label) | Create a Unit and generate its Unit Access Key atomically |
+| admin_update_unit(p_unit_id,p_block_name,p_unit_number,p_floor_label,p_is_active) | Update Unit details and active state |
+| admin_list_accounts() | Read accounts for Admin workspace |
+| admin_set_user_access(p_user_id,p_role,p_status) | Manage account role/status |
+| admin_list_unit_access_key_status() | Read whether each Unit has an active Key without revealing the Key |
+| admin_get_unit_access_key(p_unit_id) | Admin-only current Key reveal with audit |
+| admin_rotate_unit_access_key(p_unit_id) | Generate new Key and invalidate old Key |
+| admin_revoke_unit_access_key(p_unit_id) | Disable future registrations with this Key |
+| admin_remove_resident_from_unit(p_user_id,p_unit_id) | Remove one membership and safely revoke related shares/unused credentials |
 
-1. A user signs up through Supabase Auth. The `handle_new_user` Auth trigger creates a `profiles` row with `app_role=resident` and `account_status=pending`; the user's phone metadata is copied when supplied.
-2. Admin signs in after the one-time first-Admin bootstrap, then creates the residential unit with `admin_create_unit`.
-3. For a new Primary Resident, Admin uses `admin_approve_resident_to_unit` to activate the pending resident and assign the first primary membership in one transaction. This is safer than separately changing status and assigning the unit.
-4. For a household invitee, the Primary Resident creates an invitation. The invitee signs up with the same email address, accepts the raw invitation token with `resident_accept_household_invitation`, and is linked to the unit as a `member`. If that account is still pending, Admin approves it with `admin_approve_existing_household_member`; this operation requires the existing active member link and does not turn the invitee into a Primary Resident.
-5. Guard accounts are created through Auth and activated by Admin with `admin_set_user_access` using role `guard` and status `active`; a residential unit is not required.
+## Resident (own authenticated session)
 
-## Important SQL behavior
+| RPC | Purpose |
+|---|---|
+| resident_get_household_overview() | Read-only Unit and same-Unit Resident list |
+| resident_create_visitor_preapproval(p_unit_id,p_visitor_name,p_visitor_phone,p_vehicle_no,p_expected_at,p_expires_at,p_notes) | Create pre-approval and one-time QR pass; seven arguments only |
+| resident_cancel_visitor_preapproval(p_preapproval_id) | Cancel own pending pre-approval |
+| resident_generate_parcel_collection_otp(p_parcel_id) | Generate the caller's own Owner/Delegate OTP |
+| resident_share_parcel(p_parcel_id,p_shared_with_user_id) | Explicitly share one parcel with an active same-Unit Resident |
+| resident_list_parcel_shares(p_parcel_id) | Read shares for a parcel owned by caller |
+| resident_revoke_parcel_share(p_share_id) | Revoke one share and invalidate its unused Delegate credential |
 
-The OTP failure counter update intentionally returns `null` rather than raising an exception for an incorrect code. Raising an exception would roll back the counter increment in the same transaction.
+## Guard / Admin operational workflows
 
-## Android support RPCs added on 2026-11-11
+| RPC | Purpose |
+|---|---|
+| guard_validate_visitor_qr(p_qr_token) | Validate approval/expiry and consume QR only once |
+| guard_register_walk_in(p_unit_id,p_visitor_name,p_visitor_phone,p_vehicle_no,p_notes) | Register a walk-in visitor |
+| guard_check_out_visitor(p_record_id) | Check out a visitor |
+| guard_list_unit_residents(p_unit_id) | Return active Resident user_id and full_name only |
+| guard_register_parcel_for_resident(p_unit_id,p_recipient_user_id,p_courier_name,p_tracking_reference,p_description) | Register parcel for actual Owner; never returns Owner OTP plaintext |
+| guard_assign_parcel_owner(p_parcel_id,p_recipient_user_id) | Assign staff-only unassigned parcel to an actual Resident |
+| guard_list_parcel_collectors(p_parcel_id) | List eligible Owner and active Delegate collectors |
+| guard_verify_parcel_collection_otp(p_parcel_id,p_collector_user_id,p_otp) | Verify personal OTP and record collector and verifier separately |
 
-- `admin_approve_resident_to_unit(p_user_id uuid, p_unit_id uuid)` — atomically activates a pending Resident and assigns the unit primary membership; the whole operation rolls back if any validation fails.
-- `admin_approve_existing_household_member(p_user_id uuid)` — activates a pending Resident only when they already accepted a valid invitation and have an active member link to an active unit.
-- `admin_list_accounts()` — returns account identity and role/status only after checking Admin privileges; includes Auth email for the management screen.
-- `resident_get_household_overview()` — returns current resident's active unit, same-unit household members, invitations, and whether invitation actions are available.
-- `resident_revoke_household_invitation(p_invitation_id uuid)` — revokes a pending invitation only when the caller is its active Primary Resident inviter.
+## Trusted Edge Function internal RPCs
 
-These are implemented in migrations `20261110234639_android_read_models_and_account_profile_support`, `20261110235708_admin_approve_resident_and_assign_unit_atomically`, and `20261110235805_admin_approve_existing_household_member`. The first migration grants authenticated users column-level UPDATE for their own profile `full_name` and `phone` fields, subject to the existing RLS policy, and extends the Auth signup trigger to capture phone metadata.
+Only the resident-registration Edge Function may call these with server-side service role:
+- consume_unit_access_key_attempt
+- resolve_unit_access_key
+- resident_assign_unit_after_registration
+- resident_change_unit_after_key
+
+They are not public Android RPCs. Never put service-role credentials in the app.
+
+## Retired interfaces (must remain absent)
+
+- resident_invite_household_member, resident_accept_household_invitation, resident_revoke_household_invitation, resident_revoke_household_member.
+- admin_assign_primary_resident, admin_change_primary_resident, admin_approve_resident_to_unit, admin_approve_existing_household_member.
+- admin_create_unit, validate_resident_registration_key.
+- guard_register_parcel, guard_verify_parcel_otp (old unit-wide OTP).
+- Six-argument resident_create_visitor_preapproval compatibility overload.
+
+Sensitive RPCs still require explicit role, ownership and active-Unit checks; grants alone are not authorization.

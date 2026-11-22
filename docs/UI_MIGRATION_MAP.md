@@ -35,5 +35,5 @@
 ## Native adaptations
 - The wide MagicPath workspace is adapted to a phone-first bottom navigation with a More sheet. Each role keeps three frequent destinations visible and all other authorised pages one tap away.
 - Notifications remain Admin-only because the current Android/Supabase project only exposes the Admin notifications route.
-- OTP, invitation tokens and QR payloads keep their one-time semantics; the UI does not fabricate or reconstruct secrets.
+- QR payloads and Owner/Delegate OTPs keep their one-time semantics; the UI does not fabricate or reconstruct secrets.
 - The new screen files are presentation-only. Existing session-bound backend adapters continue to own business logic and authorization.

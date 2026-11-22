@@ -82,7 +82,7 @@ fun PremiumDataRecordCard(
         "accounts" -> listOf("email", "role", "status")
         "units" -> listOf("block", "unit_number", "member_count", "status")
         "residents" -> listOf("email", "phone", "status", "units")
-        "household" -> listOf("unit_code", "membership_role")
+        "household" -> listOf("unit_code")
         "visitors" -> listOf("unit_code", "vehicle_plate", "purpose", "status", "checked_in_at", "checked_out_at")
         "preapprovals" -> listOf("unit_code", "visitor_phone", "purpose", "status", "expected_at", "expires_at")
         "parcels" -> listOf("unit_code", "courier_company", "tracking_number", "description", "status", "notification_status", "received_at")
