@@ -2234,6 +2234,7 @@ private fun shareVisitorQrImage(context: Context, bitmap: Bitmap, visitorName: S
     }
 }
 
+@Composable
 private fun MessageStrip(message: String) {
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(10.dp)) {
         Text(message, modifier = Modifier.fillMaxWidth().padding(12.dp), style = MaterialTheme.typography.bodySmall)
