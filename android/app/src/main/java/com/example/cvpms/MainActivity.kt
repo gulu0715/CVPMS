@@ -2072,7 +2072,7 @@ private fun ParcelReceiveDialog(
                                 if (loadedResidents.size() == 1 && loadedResidents[0].isJsonObject) {
                                     val onlyResident = loadedResidents[0].asJsonObject
                                     selectedResidentId = onlyResident.get("user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                                    selectedResidentLabel = onlyResident.get("full_name")?.takeUnless { it.isJsonNull }?.asString ?: "Resident"
+                                    selectedResidentLabel = displayOrDash(onlyResident.get("full_name")?.takeUnless { it.isJsonNull }?.asString)
                                 }
                             }
                         }
@@ -2114,10 +2114,10 @@ private fun ParcelReceiveDialog(
                             if (element.isJsonObject) {
                                 val resident = element.asJsonObject
                                 DropdownMenuItem(
-                                    text = { Text(resident.get("full_name")?.takeUnless { it.isJsonNull }?.asString ?: tx("Resident")) },
+                                    text = { Text(displayOrDash(resident.get("full_name")?.takeUnless { it.isJsonNull }?.asString)) },
                                     onClick = {
                                         selectedResidentId = resident.get("user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                                        selectedResidentLabel = resident.get("full_name")?.takeUnless { it.isJsonNull }?.asString ?: "Resident"
+                                        selectedResidentLabel = displayOrDash(resident.get("full_name")?.takeUnless { it.isJsonNull }?.asString)
                                         unassignedRecipient = false
                                         residentExpanded = false
                                     },
