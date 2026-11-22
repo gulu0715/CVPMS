@@ -31,9 +31,10 @@ class SecureSessionStore(context: Context) {
      */
     fun saveVisitorPassToken(userId: String, preapprovalId: String, token: String) {
         if (userId.isBlank() || preapprovalId.isBlank() || token.isBlank()) return
-        prefs.edit()
+        val saved = prefs.edit()
             .putString(visitorPassKey(userId, preapprovalId), encrypt(token))
-            .apply()
+            .commit()
+        check(saved) { "Unable to persist the encrypted visitor QR token on this device." }
     }
 
     fun visitorPassToken(userId: String, preapprovalId: String): String? {
