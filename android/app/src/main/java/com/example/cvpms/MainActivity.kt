@@ -1,9 +1,17 @@
 package com.example.cvpms
 
 import android.Manifest
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.content.ClipData
+import android.content.ContentValues
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -35,6 +43,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.compose.ui.window.DialogProperties
 import com.example.cvpms.core.auth.SecureSessionStore
 import com.example.cvpms.core.auth.ResidentRegistrationValidator
@@ -53,8 +62,14 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
+import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 class MainActivity : ComponentActivity() {
@@ -277,7 +292,7 @@ private fun navigationFor(role: String): List<NavItem> = when (role) {
         NavItem("preapprovals", "Visitor Pre-Approval", "Visitor passes", Icons.Outlined.QrCode2),
         NavItem("parcels", "Parcel Receiving Management", "Received parcels", Icons.Outlined.Inventory2),
         NavItem("collections", "Parcel Collection Management", "Verified collections", Icons.Outlined.Verified),
-        NavItem("notifications", "In-App Notifications", "Parcel notifications", Icons.Outlined.Notifications),
+        NavItem("notifications", "Notifications", "Visitor and parcel alerts", Icons.Outlined.Notifications),
         NavItem("profile", "Profile", "Account settings", Icons.Outlined.AccountCircle),
     )
     "GUARD" -> listOf(
@@ -297,6 +312,7 @@ private fun navigationFor(role: String): List<NavItem> = when (role) {
         NavItem("visitors", "Visitor Record Management", "My visitor history", Icons.Outlined.Badge),
         NavItem("parcels", "Parcel Receiving Management", "My parcels", Icons.Outlined.Inventory2),
         NavItem("collections", "Parcel Collection Management", "My collection history", Icons.Outlined.Verified),
+        NavItem("notifications", "Notifications", "Visitor and parcel alerts", Icons.Outlined.Notifications),
         NavItem("profile", "Profile", "Account settings", Icons.Outlined.AccountCircle),
     )
 }
@@ -323,6 +339,8 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     var formTitle by remember { mutableStateOf("") }
     var formEndpoint by remember { mutableStateOf("") }
     var qrPayload by remember { mutableStateOf("") }
+    var qrVisitorName by remember { mutableStateOf("") }
+    var qrExpiresAt by remember { mutableStateOf("") }
     var secretValue by remember { mutableStateOf("") }
     var secretTitle by remember { mutableStateOf("One-time code") }
     var secretDescription by remember { mutableStateOf("") }
@@ -351,7 +369,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
         "preapprovals" -> "visitor-pre-approvals/"
         "parcels" -> "parcels/"
         "collections" -> "parcel-collections/"
-        "notifications" -> "admin/notifications/"
+        "notifications" -> "notifications/"
         "profile" -> "auth/me/"
         "qrvalidate" -> "visitors/"
         else -> "dashboard/summary/"
@@ -453,10 +471,10 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             }
         }) else null
         "preapprovals" -> if (role == "RESIDENT") ({
-            val expected = OffsetDateTime.now().plusMinutes(30).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
-            val expiry = OffsetDateTime.now().plusHours(4).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
-            formTitle = "Create visitor pass"; formEndpoint = "visitor-pre-approvals/";
-            formSpec = listOf(FieldSpec("visitor_name", "Visitor name"), FieldSpec("visitor_phone", "Phone (optional)"), FieldSpec("vehicle_plate", "Vehicle plate (optional)"), FieldSpec("purpose", "Purpose"), FieldSpec("expected_at", "Expected time (ISO 8601)", expected), FieldSpec("expires_at", "Pass expiry (ISO 8601)", expiry)); showForm = true
+            formTitle = "Create visitor pass"
+            formEndpoint = "visitor-pre-approvals/"
+            formSpec = emptyList()
+            showForm = true
         }) else null
         "parcels" -> if (role == "GUARD") ({
             scope.launch {
@@ -516,25 +534,10 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                             }
                         }
                         "action_create_visitor_pass" -> {
-                            val unitId = response?.getAsJsonObject("data")?.get("unit_id")?.asString.orEmpty()
-                            if (unitId.isBlank()) {
-                                message = "Your account has no active Unit membership. Contact the administrator. / 你的账号尚未关联有效住宅单位，请联系管理员。"
-                            } else {
-                                val expected = OffsetDateTime.now().plusMinutes(30).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
-                                val expiry = OffsetDateTime.now().plusHours(4).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
-                                formTitle = "Create visitor pass"
-                                formEndpoint = "visitor-pre-approvals/"
-                                formSpec = listOf(
-                                    FieldSpec("unit_id", "Your residential unit", unitId),
-                                    FieldSpec("visitor_name", "Visitor name"),
-                                    FieldSpec("visitor_phone", "Phone (optional)"),
-                                    FieldSpec("vehicle_plate", "Vehicle plate (optional)"),
-                                    FieldSpec("purpose", "Purpose"),
-                                    FieldSpec("expected_at", "Expected time (ISO 8601)", expected),
-                                    FieldSpec("expires_at", "Pass expiry (ISO 8601)", expiry),
-                                )
-                                showForm = true
-                            }
+                            formTitle = "Create visitor pass"
+                            formEndpoint = "visitor-pre-approvals/"
+                            formSpec = emptyList()
+                            showForm = true
                         }
                         else -> onNavigate(target)
                     }
@@ -782,6 +785,8 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                     }
                     if (formEndpoint == "visitor-pre-approvals/" && data.has("pass_payload")) {
                         qrPayload = data.get("pass_payload").asString
+                        qrVisitorName = data.get("visitor_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                        qrExpiresAt = data.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     }
                     if (formEndpoint == "parcels/" && data.get("collection_otp")?.takeUnless { it.isJsonNull } != null) {
                         secretTitle = "Parcel collection OTP"
