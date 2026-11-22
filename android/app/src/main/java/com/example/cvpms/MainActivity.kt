@@ -1,15 +1,20 @@
 package com.example.cvpms
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
@@ -73,12 +78,15 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+private const val EXTRA_NOTIFICATION_ENTITY_ID = "cvpms.notification.entity_id"
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val sessionStore = SecureSessionStore(applicationContext)
         val api = CvpmsApiClient(sessionStore)
-        setContent { CvpmsTheme { CvpmsRoot(api, sessionStore) } }
+        val notificationEntityId = intent?.getStringExtra(EXTRA_NOTIFICATION_ENTITY_ID).orEmpty()
+        setContent { CvpmsTheme { CvpmsRoot(api, sessionStore, notificationEntityId) } }
     }
 }
 
@@ -86,7 +94,7 @@ private data class NavItem(val route: String, val title: String, val subtitle: S
 private data class FieldSpec(val key: String, val label: String, val initial: String = "", val secret: Boolean = false)
 
 @Composable
-private fun CvpmsRoot(api: CvpmsApiClient, store: SecureSessionStore) {
+private fun CvpmsRoot(api: CvpmsApiClient, store: SecureSessionStore, initialNotificationEntityId: String = "") {
     var currentUser by remember { mutableStateOf<JsonObject?>(null) }
     var checkingSession by remember { mutableStateOf(true) }
     var globalMessage by remember { mutableStateOf("") }
@@ -131,6 +139,7 @@ private fun CvpmsRoot(api: CvpmsApiClient, store: SecureSessionStore) {
                 user = currentUser!!,
                 language = language,
                 onLanguageChange = { value -> language = value; store.saveLanguage(value) },
+                initialNotificationEntityId = initialNotificationEntityId,
                 onLogout = {
                     scope.launch {
                         try { api.post("auth/logout/", jsonObject("refresh" to (store.refreshToken() ?: ""))) } catch (_: Exception) { }
@@ -325,7 +334,7 @@ private fun roleLabel(role: String) = when (role) {
 }
 
 @Composable
-internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, displayName: String, modifier: Modifier = Modifier, onNavigate: (String) -> Unit = {}, onLogout: () -> Unit = {}) {
+internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, displayName: String, modifier: Modifier = Modifier, onNavigate: (String) -> Unit = {}, onLogout: () -> Unit = {}, initialNotificationEntityId: String = "") {
     var response by remember(route) { mutableStateOf<JsonObject?>(null) }
     var loading by remember(route) { mutableStateOf(true) }
     var message by remember(route) { mutableStateOf("") }
@@ -359,6 +368,42 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     var pendingCollectionParcels by remember { mutableStateOf(JsonArray()) }
     val scope = rememberCoroutineScope()
     val language = LocalCvpmsLanguage.current
+    val context = LocalContext.current
+    var selectedNotification by remember(route) { mutableStateOf<JsonObject?>(null) }
+    var notificationQrLoading by remember { mutableStateOf(false) }
+    var pendingPhoneNotification by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val phoneNotificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val pending = pendingPhoneNotification
+        pendingPhoneNotification = null
+        if (granted && pending != null) showVisitorPassPhoneNotification(context, pending.first, pending.second)
+    }
+
+    fun notifyPhoneAboutVisitorPass(visitorName: String, preapprovalId: String) {
+        if (preapprovalId.isBlank()) return
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            pendingPhoneNotification = visitorName to preapprovalId
+            phoneNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            showVisitorPassPhoneNotification(context, visitorName, preapprovalId)
+        }
+    }
+
+    fun openNotification(item: JsonObject) {
+        selectedNotification = item.deepCopy()
+        val status = item.get("status")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+        val id = item.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+        val source = item.get("source")?.takeUnless { it.isJsonNull }?.asString.orEmpty().lowercase()
+        if (status == "UNREAD" && id.isNotBlank() && source in setOf("user", "parcel")) {
+            scope.launch {
+                try {
+                    api.post("notifications/$source/$id/read/")
+                    reload()
+                } catch (error: Exception) {
+                    message = friendlyError(error)
+                }
+            }
+        }
+    }
 
     val endpoint = when (route) {
         "dashboard" -> "dashboard/summary/"
@@ -387,7 +432,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             val res = api.post(path, payload)
             if (isSuccess(res)) {
                 message = localized(responseMessage(res))
-                onDone(res.getAsJsonObject("data") ?: JsonObject())
+                onDone(res.get("data")?.takeIf { it.isJsonObject }?.asJsonObject ?: JsonObject())
                 reload()
                 true
             } else {
@@ -412,6 +457,8 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
         busy = false
     }
 
+    var consumedInitialNotification by remember(initialNotificationEntityId) { mutableStateOf(false) }
+
     LaunchedEffect(route, refreshKey) {
         loading = true
         message = ""
@@ -422,6 +469,18 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             null
         }
         loading = false
+    }
+
+    LaunchedEffect(route, loading, response, initialNotificationEntityId) {
+        if (route != "notifications" || loading || consumedInitialNotification || initialNotificationEntityId.isBlank()) return@LaunchedEffect
+        val rows = response?.get("data")?.takeIf { it.isJsonArray }?.asJsonArray ?: return@LaunchedEffect
+        val matching = rows.firstOrNull { row ->
+            row.isJsonObject && row.asJsonObject.get("related_entity_id")?.takeUnless { it.isJsonNull }?.asString == initialNotificationEntityId
+        }?.takeIf { it.isJsonObject }?.asJsonObject
+        if (matching != null) {
+            consumedInitialNotification = true
+            openNotification(matching)
+        }
     }
 
     LaunchedEffect(actionMode, actionItem) {
@@ -693,6 +752,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                                                 scope.launch { onLoaded(runCatching { api.parcelShares(parcelId) }) }
                                             },
                                             onAction = { mode -> actionItem = item; actionMode = mode },
+                                            onClick = { if (route == "notifications") openNotification(item) },
                                             onRevealUnitKey = { unitId, onKeyLoaded ->
                                                 scope.launch {
                                                     val keyValue = try {
@@ -786,6 +846,10 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                         qrPayload = data.get("pass_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                         qrVisitorName = data.get("visitor_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                         qrExpiresAt = formatVisitorDateTime(data.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty())
+                        notifyPhoneAboutVisitorPass(
+                            qrVisitorName,
+                            data.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty(),
+                        )
                     }
                     if (submitted) { showForm = false; message = "" }
                 }
@@ -1035,6 +1099,81 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                 }
             )
         }
+    }
+
+    if (selectedNotification != null) {
+        val notification = selectedNotification!!
+        val notificationType = notification.get("notification_type")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+        val relatedEntityId = notification.get("related_entity_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+        val visitorPassNotification = notificationType.startsWith("visitor_pass_")
+        AlertDialog(
+            onDismissRequest = { selectedNotification = null },
+            title = { Text(notification.get("title")?.takeUnless { it.isJsonNull }?.asString ?: tx("Notification details", "通知详情")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(notification.get("message")?.takeUnless { it.isJsonNull }?.asString.orEmpty())
+                    val createdAt = notification.get("created_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                    if (createdAt.isNotBlank()) {
+                        Text("\${tx("Received at", "接收时间")}: $createdAt", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (visitorPassNotification) {
+                        Text(
+                            tx("This alert is linked to your visitor pass. You can open its QR code here.", "此通知关联你的访客通行证，可在这里打开二维码。"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (notificationQrLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                if (visitorPassNotification && relatedEntityId.isNotBlank()) {
+                    TextButton(
+                        enabled = !notificationQrLoading,
+                        onClick = {
+                            scope.launch {
+                                notificationQrLoading = true
+                                try {
+                                    val passResponse = api.get("visitor-pre-approvals/")
+                                    val passes = passResponse.get("data")?.takeIf { it.isJsonArray }?.asJsonArray ?: JsonArray()
+                                    val pass = passes.firstOrNull { row ->
+                                        row.isJsonObject && row.asJsonObject.get("id")?.takeUnless { it.isJsonNull }?.asString == relatedEntityId
+                                    }?.takeIf { it.isJsonObject }?.asJsonObject
+                                    var token = pass?.get("qr_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                    val visitorName = pass?.get("visitor_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                    var expiry = pass?.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                    if (token.isBlank() && pass?.get("can_regenerate_qr")?.asBoolean == true) {
+                                        val refreshed = api.post("visitor-pre-approvals/$relatedEntityId/regenerate/")
+                                        val data = refreshed.get("data")?.takeIf { it.isJsonObject }?.asJsonObject
+                                        token = data?.get("pass_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                        if (expiry.isBlank()) expiry = data?.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                    }
+                                    if (token.isBlank()) {
+                                        message = tx("This QR pass is no longer available or cannot be recovered.", "此二维码已不可用或无法恢复。")
+                                    } else {
+                                        qrPayload = token
+                                        qrVisitorName = visitorName
+                                        qrExpiresAt = formatVisitorDateTime(expiry)
+                                        selectedNotification = null
+                                    }
+                                } catch (error: Exception) {
+                                    message = friendlyError(error)
+                                } finally {
+                                    notificationQrLoading = false
+                                }
+                            }
+                        },
+                    ) { Text(tx("Show QR code", "显示二维码")) }
+                } else {
+                    TextButton(onClick = { selectedNotification = null }) { Text(tx("Close", "关闭")) }
+                }
+            },
+            dismissButton = {
+                if (visitorPassNotification) {
+                    TextButton(onClick = { selectedNotification = null }) { Text(tx("Close", "关闭")) }
+                }
+            },
+        )
     }
 
     if (qrPayload.isNotBlank()) {
@@ -2252,7 +2391,6 @@ private fun EmptyState(title: String, detail: String, onRetry: () -> Unit) {
 }
 
 @Composable
-@Composable
 private fun routeTitle(route: String) = tx(
     when (route) {
         "accounts" -> "User Account Management"
@@ -2726,4 +2864,44 @@ private fun ManageParcelSharesDialog(
         },
         dismissButton = {},
     )
+}
+
+
+@SuppressLint("MissingPermission")
+private fun showVisitorPassPhoneNotification(context: Context, visitorName: String, preapprovalId: String) {
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    val channelId = "cvpms_visitor_passes"
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val channel = NotificationChannel(
+            channelId,
+            "Visitor pass alerts",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "Alerts when a Resident creates a visitor QR pass"
+            enableVibration(true)
+        }
+        manager.createNotificationChannel(channel)
+    }
+    val openIntent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+        putExtra(EXTRA_NOTIFICATION_ENTITY_ID, preapprovalId)
+    }
+    val pendingIntent = PendingIntent.getActivity(
+        context,
+        preapprovalId.hashCode(),
+        openIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+    val displayName = visitorName.ifBlank { "Visitor" }
+    val notification = Notification.Builder(context, channelId)
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle("Visitor QR pass created")
+        .setContentText("$displayName's visitor pass is ready. Tap to view its details.")
+        .setContentIntent(pendingIntent)
+        .setAutoCancel(true)
+        .setCategory(Notification.CATEGORY_EVENT)
+        .setVisibility(Notification.VISIBILITY_PRIVATE)
+        .setPriority(Notification.PRIORITY_HIGH)
+        .build()
+    manager.notify(preapprovalId.hashCode(), notification)
 }
