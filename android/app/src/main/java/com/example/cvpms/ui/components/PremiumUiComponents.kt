@@ -26,7 +26,7 @@ fun PremiumMessageStrip(message:String) {
     Surface(color=CvpmsTokens.SoftBlue,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal=13.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
             Icon(Icons.Outlined.Info,null,tint=CvpmsTokens.Blue,modifier=Modifier.size(18.dp))
-            Text(tx(message),Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.Navy)
+            Text(displayOrDash(message),Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.Navy)
         }
     }
 }
@@ -37,7 +37,7 @@ fun PremiumEmptyState(title:String,detail:String,onRetry:()->Unit) {
         Column(Modifier.fillMaxWidth().padding(horizontal=22.dp,vertical=28.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(9.dp)) {
             Surface(color=CvpmsTokens.SoftBlue,shape=RoundedCornerShape(16.dp),modifier=Modifier.size(54.dp)){Icon(Icons.Outlined.Inbox,null,modifier=Modifier.padding(15.dp),tint=CvpmsTokens.Blue)}
             Text(tx(title),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy)
-            Text(tx(detail),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.SecondaryText)
+            Text(displayOrDash(detail),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.SecondaryText)
             OutlinedButton(onClick=onRetry,shape=RoundedCornerShape(11.dp)){Icon(Icons.Outlined.Refresh,null);Spacer(Modifier.width(6.dp));Text(tx("Refresh data"))}
         }
     }
@@ -56,6 +56,11 @@ fun PremiumStatusBadge(value:String) {
 }
 
 @Composable
+private fun jsonDisplayText(item: JsonObject, key: String): String? =
+    item.get(key)?.takeUnless { it.isJsonNull }?.let { element ->
+        runCatching { if (element.isJsonPrimitive) element.asString else element.toString() }.getOrNull()
+    }?.takeIf { it.isNotBlank() }
+
 fun PremiumDataRecordCard(
     item: JsonObject,
     route: String,
@@ -69,16 +74,17 @@ fun PremiumDataRecordCard(
     onClick: () -> Unit = {},
 ) {
     val title = when (route) {
-        "accounts" -> item.get("display_name")?.asString ?: item.get("email")?.asString ?: tx("Account")
-        "units" -> item.get("unit_code")?.asString ?: tx("Residential unit")
-        "residents" -> item.get("display_name")?.asString ?: item.get("email")?.asString ?: tx("Resident")
-        "household" -> item.get("display_name")?.asString ?: tx("Resident")
-        "visitors" -> item.get("visitor_name")?.asString ?: tx("Visitor")
-        "preapprovals" -> item.get("visitor_name")?.asString ?: tx("Visitor pass")
-        "parcels" -> item.get("recipient_name")?.asString ?: item.get("courier_company")?.asString ?: tx("Parcel")
-        "collections" -> item.get("recipient_name")?.asString ?: tx("Collection")
-        "notifications" -> item.get("title")?.asString ?: tx("Parcel notification")
-        else -> item.get("display_name")?.asString ?: tx("Record")
+        "accounts" -> jsonDisplayText(item, "display_name") ?: jsonDisplayText(item, "email") ?: tx("Account")
+        "units" -> jsonDisplayText(item, "unit_code") ?: tx("Residential unit")
+        "residents" -> jsonDisplayText(item, "display_name") ?: jsonDisplayText(item, "email") ?: tx("Resident")
+        "household" -> jsonDisplayText(item, "display_name") ?: tx("Resident")
+        "visitors" -> jsonDisplayText(item, "visitor_name") ?: tx("Visitor")
+        "preapprovals" -> jsonDisplayText(item, "visitor_name") ?: tx("Visitor pass")
+        "parcels" -> jsonDisplayText(item, "parcel_label") ?: jsonDisplayText(item, "recipient_name")
+            ?: jsonDisplayText(item, "courier_company") ?: jsonDisplayText(item, "tracking_number") ?: tx("Parcel")
+        "collections" -> jsonDisplayText(item, "parcel_label") ?: jsonDisplayText(item, "recipient_name") ?: tx("Collection")
+        "notifications" -> jsonDisplayText(item, "title") ?: tx("Parcel notification")
+        else -> jsonDisplayText(item, "display_name") ?: tx("Record")
     }
     val keys = when (route) {
         "accounts" -> listOf("email", "role", "status")
@@ -205,14 +211,16 @@ fun PremiumDataRecordCard(
                 if (!status.isNullOrBlank()) PremiumStatusBadge(status)
             }
 
-            val display = keys.filter { it != "status" && item.get(it) != null && !item.get(it).isJsonNull }
+            val display = keys.filter { it != "status" }
             if (display.isNotEmpty()) {
                 HorizontalDivider(color = CvpmsTokens.Border.copy(alpha = 0.75f))
                 display.forEach { key ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                         Text(tx(key.replace('_', ' ').replaceFirstChar { it.uppercase() }), Modifier.weight(0.42f), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
-                        val rawValue = runCatching { item.get(key).asString }.getOrDefault(item.get(key).toString())
-                        Text(localizeDetailValue(rawValue), Modifier.weight(0.58f), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.PrimaryText, fontWeight = FontWeight.Medium)
+                        val rawValue = item.get(key)?.takeUnless { it.isJsonNull }?.let { element ->
+                            runCatching { if (element.isJsonPrimitive) element.asString else element.toString() }.getOrNull()
+                        }
+                        Text(localizeDetailValue(displayOrDash(rawValue)), Modifier.weight(0.58f), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.PrimaryText, fontWeight = FontWeight.Medium)
                     }
 
                     // Preserve the original masked Unit Access Key row and its Admin-only reveal action.
@@ -327,9 +335,10 @@ fun PremiumDataRecordCard(
                                     (unitMembers.value == null || unitMembers.value!!.size() == 0) -> Text(tx("No active residents found."), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
                                     else -> unitMembers.value!!.forEach { member ->
                                         if (member.isJsonObject) {
-                                            val memberName = member.asJsonObject.get("display_name")?.takeUnless { it.isJsonNull }?.asString
-                                                ?: member.asJsonObject.get("full_name")?.takeUnless { it.isJsonNull }?.asString
-                                                ?: "Resident"
+                                            val memberName = displayOrDash(
+                                                jsonDisplayText(member.asJsonObject, "display_name")
+                                                    ?: jsonDisplayText(member.asJsonObject, "full_name")
+                                            )
                                             val current = member.asJsonObject.get("is_current_user")?.asBoolean == true
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                                 Text(memberName, style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.PrimaryText, fontWeight = FontWeight.Medium)
@@ -343,7 +352,7 @@ fun PremiumDataRecordCard(
                                         item.get("key_status_unavailable")?.asBoolean == true -> "Key status unavailable"
                                         accessKeyStatus?.asBoolean == true -> "Available"
                                         accessKeyStatus != null -> "Not generated"
-                                        else -> "Unknown"
+                                        else -> "-"
                                     }
                                     DetailValueRow("Unit Access Key status", keyLabel)
                                 }
@@ -363,16 +372,16 @@ fun PremiumDataRecordCard(
                                     else -> parcelShareRows.value!!.forEach { share ->
                                         if (share.isJsonObject) {
                                             val row = share.asJsonObject
-                                            val name = row.get("display_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                                            val shareStatus = row.get("status")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                                            val createdAt = row.get("created_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                            val name = displayOrDash(jsonDisplayText(row, "display_name"))
+                                            val shareStatus = displayOrDash(jsonDisplayText(row, "status"))
+                                            val createdAt = displayOrDash(jsonDisplayText(row, "created_at"))
                                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                                 Text(name.ifBlank { "Resident" }, style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.PrimaryText, fontWeight = FontWeight.Medium)
                                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                                     Text(tx("Status"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                                                     Text(localizeDetailValue(shareStatus), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.PrimaryText)
                                                 }
-                                                if (createdAt.isNotBlank()) DetailValueRow("Shared at", createdAt)
+                                                DetailValueRow("Shared at", createdAt)
                                             }
                                         }
                                     }
@@ -453,7 +462,7 @@ private fun detailField(item: JsonObject, label: String, key: String): Pair<Stri
 private fun DetailValueRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Text(tx(label), Modifier.weight(0.42f), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
-        Text(localizeDetailValue(value), Modifier.weight(0.58f), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.PrimaryText, fontWeight = FontWeight.Medium)
+        Text(localizeDetailValue(displayOrDash(value)), Modifier.weight(0.58f), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.PrimaryText, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -463,7 +472,7 @@ private fun DetailSectionTitle(label: String) {
 }
 
 @Composable
-private fun localizeDetailValue(value: String): String = when (value.uppercase()) {
+private fun localizeDetailValue(value: String): String = if (value.isBlank()) "-" else when (value.uppercase()) {
     "ADMIN" -> tx("ADMIN")
     "GUARD" -> tx("GUARD")
     "RESIDENT" -> tx("RESIDENT")
