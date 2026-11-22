@@ -16,6 +16,8 @@ import retrofit2.converter.gson.GsonConverterFactory
 import java.io.IOException
 import java.util.Base64
 import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 
 /**
@@ -408,11 +410,24 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     }
 
     private suspend fun preApprovals(): JsonObject {
-        val rows = asArray(select("visitor_pre_approvals", mapOf("select" to "*,residential_units(block_name,floor_label,unit_number)", "order" to "created_at.desc")))
+        val currentUserId = string(currentAuthUser(), "id")
+        val rows = asArray(select("visitor_pre_approvals", mapOf(
+            "select" to "*,residential_units(block_name,floor_label,unit_number),visitor_passes(used_at,expires_at)",
+            "order" to "created_at.desc",
+        )))
         val data = JsonArray()
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
             val source = row.asJsonObject
+            val id = string(source, "id")
+            val rawStatus = string(source, "status")
+            val expiry = string(source, "expires_at")
+            val pass = firstObject(source.get("visitor_passes") ?: JsonNull.INSTANCE)
+            val used = pass?.get("used_at")?.takeUnless { it.isJsonNull } != null
+            val expired = runCatching { OffsetDateTime.parse(expiry).isBefore(OffsetDateTime.now()) }.getOrDefault(false)
+            val eligible = rawStatus == "approved" && !used && !expired
+            val savedToken = if (eligible) sessions.visitorPassToken(currentUserId, id) else null
+            if (!eligible) sessions.removeVisitorPassToken(currentUserId, id)
             data.add(JsonObject().apply {
                 add("id", source.get("id") ?: JsonNull.INSTANCE)
                 add("unit_id", source.get("unit_id") ?: JsonNull.INSTANCE)
@@ -421,19 +436,28 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 addProperty("visitor_phone", string(source, "visitor_phone"))
                 addProperty("vehicle_plate", string(source, "visitor_vehicle_no"))
                 addProperty("purpose", string(source, "notes"))
-                addProperty("status", when (string(source, "status")) {
-                    "approved" -> "ACTIVE"
-                    "cancelled" -> "CANCELLED"
-                    "expired" -> "EXPIRED"
-                    "rejected" -> "REJECTED"
-                    else -> upper(string(source, "status"))
+                addProperty("status", when {
+                    rawStatus == "cancelled" -> "CANCELLED"
+                    rawStatus == "rejected" -> "REJECTED"
+                    expired -> "EXPIRED"
+                    used -> "USED"
+                    rawStatus == "approved" -> "ACTIVE"
+                    else -> upper(rawStatus)
                 })
-                addProperty("expected_at", string(source, "expected_at"))
-                addProperty("expires_at", string(source, "expires_at"))
+                addProperty("expected_at", displayTimestamp(string(source, "expected_at")))
+                addProperty("expires_at", displayTimestamp(expiry))
+                addProperty("qr_available", !savedToken.isNullOrBlank())
+                addProperty("can_regenerate_qr", eligible && savedToken.isNullOrBlank())
+                if (!savedToken.isNullOrBlank()) addProperty("qr_payload", savedToken)
             })
         }
         return success(data, "Visitor passes loaded.")
     }
+
+    private fun displayTimestamp(value: String): String =
+        runCatching {
+            OffsetDateTime.parse(value).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+        }.getOrDefault(value)
 
     private suspend fun parcels(): JsonObject {
         val currentUserId = string(currentAuthUser(), "id")
@@ -534,20 +558,49 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     }
 
     private suspend fun notifications(): JsonObject {
-        val rows = asArray(select("parcel_notifications", mapOf("select" to "*,parcels(id,recipient_name_snapshot,courier_name)", "order" to "created_at.desc")))
-        val data = JsonArray()
-        rows.forEach { row ->
+        val parcelRows = asArray(select("parcel_notifications", mapOf(
+            "select" to "*,parcels(id,recipient_name_snapshot,courier_name)",
+            "order" to "created_at.desc",
+        )))
+        val userRows = asArray(select("user_notifications", mapOf(
+            "select" to "*",
+            "order" to "created_at.desc",
+        )))
+        val combined = mutableListOf<Pair<String, JsonObject>>()
+        parcelRows.forEach { row ->
             if (!row.isJsonObject) return@forEach
             val source = row.asJsonObject
-            data.add(JsonObject().apply {
+            val createdAt = string(source, "created_at")
+            combined += createdAt to JsonObject().apply {
                 add("id", source.get("id") ?: JsonNull.INSTANCE)
                 add("parcel_id", source.get("parcel_id") ?: JsonNull.INSTANCE)
+                add("related_entity_id", source.get("parcel_id") ?: JsonNull.INSTANCE)
+                addProperty("notification_type", string(source, "notification_type", "parcel_notification"))
+                addProperty("source", "PARCEL")
                 addProperty("title", string(source, "title"))
                 addProperty("message", string(source, "message"))
                 addProperty("status", if (source.get("read_at")?.isJsonNull == false) "READ" else "UNREAD")
-                addProperty("created_at", string(source, "created_at"))
-            })
+                addProperty("created_at", createdAt)
+            }
         }
+        userRows.forEach { row ->
+            if (!row.isJsonObject) return@forEach
+            val source = row.asJsonObject
+            val createdAt = string(source, "created_at")
+            combined += createdAt to JsonObject().apply {
+                add("id", source.get("id") ?: JsonNull.INSTANCE)
+                add("parcel_id", JsonNull.INSTANCE)
+                add("related_entity_id", source.get("related_entity_id") ?: JsonNull.INSTANCE)
+                addProperty("notification_type", string(source, "notification_type"))
+                addProperty("source", "USER")
+                addProperty("title", string(source, "title"))
+                addProperty("message", string(source, "message"))
+                addProperty("status", if (source.get("read_at")?.isJsonNull == false) "READ" else "UNREAD")
+                addProperty("created_at", createdAt)
+            }
+        }
+        val data = JsonArray()
+        combined.sortedByDescending { it.first }.forEach { data.add(it.second) }
         return success(data, "In-app notifications loaded.")
     }
 
@@ -798,15 +851,35 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     "p_notes" to string(payload, "purpose").ifBlank { null },
                 ))
                 val row = firstObject(result) ?: throw IOException("Visitor pass was not created.")
+                val preapprovalId = string(row, "preapproval_id")
+                val qrToken = string(row, "qr_token")
+                sessions.saveVisitorPassToken(userId, preapprovalId, qrToken)
                 success(JsonObject().apply {
                     add("id", row.get("preapproval_id") ?: JsonNull.INSTANCE)
                     add("pass_payload", row.get("qr_token") ?: JsonNull.INSTANCE)
+                    add("visitor_name", payload.get("visitor_name") ?: JsonNull.INSTANCE)
                     add("expires_at", row.get("qr_expires_at") ?: JsonNull.INSTANCE)
                 }, "Visitor pass created. Show the QR code to your visitor.")
+            }
+            clean.matches(Regex("visitor-pre-approvals/[^/]+/regenerate")) -> {
+                val preapprovalId = clean.split('/')[1]
+                val userId = required(currentAuthUser(), "id")
+                val result = rpc("resident_regenerate_visitor_pass", rpcArgs("p_preapproval_id" to preapprovalId))
+                val row = firstObject(result) ?: throw IOException("A replacement QR pass was not issued.")
+                val qrToken = string(row, "qr_token")
+                sessions.saveVisitorPassToken(userId, preapprovalId, qrToken)
+                success(JsonObject().apply {
+                    add("id", row.get("preapproval_id") ?: JsonNull.INSTANCE)
+                    add("pass_payload", row.get("qr_token") ?: JsonNull.INSTANCE)
+                    add("visitor_name", JsonNull.INSTANCE)
+                    add("expires_at", row.get("qr_expires_at") ?: JsonNull.INSTANCE)
+                }, "A new QR pass was issued. The previous QR code is now invalid.")
             }
             clean.matches(Regex("visitor-pre-approvals/[^/]+/cancel")) -> {
                 val preapprovalId = clean.split('/')[1]
                 rpc("resident_cancel_visitor_preapproval", rpcArgs("p_preapproval_id" to preapprovalId))
+                val userId = required(currentAuthUser(), "id")
+                sessions.removeVisitorPassToken(userId, preapprovalId)
                 success(message = "Visitor pass cancelled.")
             }
             clean.matches(Regex("visitors/[^/]+/check-out")) -> {
@@ -874,13 +947,14 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 success(message = "Parcel sharing and its unused delegate OTP have been revoked.")
             }
             clean == "notifications/read-all" -> {
-                val me = currentAuthUser()
-                val userId = required(me, "id")
-                val update = JsonObject().apply { addProperty("read_at", java.time.Instant.now().toString()) }
-                val response = authenticated { auth ->
-                    api.patch("parcel_notifications", mapOf("recipient_user_id" to "eq.$userId", "read_at" to "is.null"), apiKey, auth, "return=minimal", update)
+                val userId = required(currentAuthUser(), "id")
+                val update = JsonObject().apply { addProperty("read_at", Instant.now().toString()) }
+                listOf("parcel_notifications", "user_notifications").forEach { table ->
+                    val response = authenticated { auth ->
+                        api.patch(table, mapOf("recipient_user_id" to "eq.$userId", "read_at" to "is.null"), apiKey, auth, "return=minimal", update)
+                    }
+                    if (!response.isSuccessful) throw HttpException(response)
                 }
-                if (!response.isSuccessful) throw HttpException(response)
                 success(message = "Notifications marked as read.")
             }
             clean.matches(Regex("residents/[^/]+/remove-from-unit")) -> {
