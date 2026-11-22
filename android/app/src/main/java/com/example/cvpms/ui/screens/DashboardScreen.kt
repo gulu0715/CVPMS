@@ -174,8 +174,8 @@ fun DashboardScreen(
             )
         }
         val pending = actionItems.mapNotNull { item ->
-            val count = values?.get(item.first)?.asInt ?: 0
-            if (count > 0) Triple(item.first, count, item) else null
+            val count = values?.get(item.first)?.takeUnless { it.isJsonNull }?.asInt
+            if (count == null || count > 0) Triple(item.first, count, item) else null
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(tx("Action required", "待处理事项"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
@@ -201,7 +201,7 @@ fun DashboardScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(localizedMetricLabel(entry.first), fontWeight = FontWeight.SemiBold, color = CvpmsTokens.PrimaryText)
                             }
-                            Text(entry.second.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
+                            Text(displayOrDash(entry.second?.toString()), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
                         }
                     }
                 }
