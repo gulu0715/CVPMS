@@ -87,9 +87,9 @@ begin
     raise exception 'preapproval_not_reissuable';
   end if;
 
-  select * into v_pass
-  from public.visitor_passes
-  where preapproval_id = p_preapproval_id
+  select vp.* into v_pass
+  from public.visitor_passes as vp
+  where vp.preapproval_id = p_preapproval_id
   for update;
 
   if not found or v_pass.used_at is not null or v_pass.expires_at <= now() then
