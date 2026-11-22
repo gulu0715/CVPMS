@@ -1320,14 +1320,13 @@ private fun QrValidationContent(api: CvpmsApiClient, message: String, onMessage:
             launchScanner()
         } else {
             onMessage(
-                if (language == "zh") "相机权限被拒绝。你仍可手动输入一次性通行令牌；如需扫描，请到 Android 应用设置启用相机权限。"
-                else "Camera permission was denied. You can still enter the one-time pass token manually; enable Camera permission in Android app settings to scan."
+                if (language == "zh") "相机权限被拒绝。请手动输入代码，或到设置启用相机权限。"
+                else "Camera permission denied. Enter the code manually or enable Camera in Settings."
             )
         }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(tx("Validate visitor pass","验证访客通行证"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        Text(tx("Scan the resident's one-time QR pass. The server checks its status and expiry before recording entry.","扫描住户的一次性 QR 通行证。服务器会检查状态与有效期，然后记录访客入场。"), color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (message.isNotBlank()) PremiumMessageStrip(message)
         OutlinedTextField(token, { token = it }, label = { Text(tx("QR token / manual code","QR 令牌 / 手动输入代码")) }, modifier = Modifier.fillMaxWidth(), minLines = 2)
         OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
