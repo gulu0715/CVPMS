@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(16);
+select extensions.plan(19);
 select extensions.ok(to_regclass('public.household_invitations') is null,'household invitation table absent');
 select extensions.ok(to_regclass('public.parcel_credentials') is null and to_regclass('public.parcel_collection_credentials') is not null,'expired unit-wide OTP hashes are removed while personal credentials remain');
 select extensions.ok(to_regtype('public.invitation_status') is null,'invitation enum absent');
@@ -19,7 +19,13 @@ select extensions.ok(to_regprocedure('public.guard_list_unit_residents(uuid)') i
 select extensions.ok(to_regprocedure('public.admin_create_unit(text,text,text)') is null,'legacy Unit create RPC absent');
 select extensions.ok(to_regprocedure('public.validate_resident_registration_key(uuid,text)') is null,'legacy key validator absent');
 select extensions.ok(to_regprocedure('public.resident_create_visitor_preapproval(uuid,text,text,timestamptz,timestamptz,text)') is null,'six-argument visitor compatibility RPC absent');
-select extensions.ok(to_regprocedure('public.resident_create_visitor_preapproval(uuid,text,text,text,timestamptz,timestamptz,text)') is not null,'seven-argument visitor RPC remains');
+select extensions.ok(to_regprocedure('public.resident_create_visitor_preapproval(uuid,text,text,text,timestamptz,timestamptz,text)') is null
+ and to_regprocedure('public.resident_create_visitor_preapproval(uuid,text,timestamptz,timestamptz,text,text,text)') is not null,'one canonical visitor RPC signature remains');
+select extensions.ok((select pronargdefaults = 3 from pg_proc where oid = to_regprocedure('public.resident_create_visitor_preapproval(uuid,text,timestamptz,timestamptz,text,text,text)')),'visitor phone, vehicle and notes can be omitted');
+select extensions.ok((select count(*) = 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'resident_create_visitor_preapproval'),'only one visitor pre-approval RPC overload exists');
+select extensions.ok(has_function_privilege('authenticated','public.resident_create_visitor_preapproval(uuid,text,timestamptz,timestamptz,text,text,text)','EXECUTE')
+ and has_function_privilege('service_role','public.resident_create_visitor_preapproval(uuid,text,timestamptz,timestamptz,text,text,text)','EXECUTE')
+ and not has_function_privilege('anon','public.resident_create_visitor_preapproval(uuid,text,timestamptz,timestamptz,text,text,text)','EXECUTE'),'visitor pre-approval RPC has restricted execute grants');
 select extensions.ok(to_regprocedure('public.resolve_unit_access_key(text)') is not null
  and to_regprocedure('public.resident_assign_unit_after_registration(uuid,uuid)') is not null
  and to_regprocedure('public.resident_change_unit_after_key(uuid,uuid)') is not null,'Unit Key registration functions remain');
