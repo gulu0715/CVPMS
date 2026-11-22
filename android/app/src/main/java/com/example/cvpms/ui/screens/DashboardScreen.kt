@@ -78,11 +78,6 @@ fun DashboardScreen(
 
     val metrics = metricsFor(role)
     val values = data?.getAsJsonObject("data")
-    val subtitle = when (role) {
-        "ADMIN" -> tx("Your community, at a glance.","一览社区整体情况。")
-        "GUARD" -> tx("A clear view of today's gate operations.","清晰掌握今日门岗运作。")
-        else -> ""
-    }
     val greeting = displayOrDash(name).substringBefore(' ')
 
     Column(
@@ -116,32 +111,6 @@ fun DashboardScreen(
             }
         }
 
-        if (role != "RESIDENT") {
-        Surface(color = CvpmsTokens.Navy, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Surface(color = Color.White.copy(alpha = 0.12f), shape = RoundedCornerShape(14.dp), modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        imageVector = when (role) {
-                            "ADMIN" -> Icons.Outlined.Security
-                            "GUARD" -> Icons.Outlined.Badge
-                            else -> Icons.Outlined.HomeWork
-                        },
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.padding(12.dp),
-                    )
-                }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(roleTitle(role), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
-                    Text(roleMessage(role), color = Color.White.copy(alpha = 0.86f), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-        }
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
