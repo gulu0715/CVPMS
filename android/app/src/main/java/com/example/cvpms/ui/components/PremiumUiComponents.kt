@@ -52,7 +52,7 @@ fun PremiumStatusBadge(value:String) {
         state.contains("REJECT")||state.contains("FAIL")||state.contains("EXPIRED")||state.contains("CANCEL")||state=="SUSPENDED"->CvpmsTokens.SoftRed to CvpmsTokens.Error
         else->CvpmsTokens.SoftBlue to CvpmsTokens.Blue
     }
-    Surface(color=bg,contentColor=fg,shape=RoundedCornerShape(50)){Text(displayOrDash(value.takeIf { it.isNotBlank() }?.replace('_',' ')?.lowercase()?.replaceFirstChar{it.uppercase()}),Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold,maxLines=1)}
+    Surface(color=bg,contentColor=fg,shape=RoundedCornerShape(50)){Text(tx(displayOrDash(value.takeIf { it.isNotBlank() }?.lowercase()?.split('_')?.joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } })),Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold,maxLines=1)}
 }
 
 @Composable
