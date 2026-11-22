@@ -55,6 +55,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.cvpms.core.auth.SecureSessionStore
 import com.example.cvpms.core.auth.ResidentRegistrationValidator
 import com.example.cvpms.core.network.CvpmsApiClient
+import com.example.cvpms.core.network.SessionExpiredException
 import com.example.cvpms.core.network.jsonObject
 import com.example.cvpms.ui.CvpmsTheme
 import com.example.cvpms.ui.screens.DashboardScreen
@@ -1801,6 +1802,7 @@ private fun ParcelReceiveDialog(
             ?.contains(unitQuery.trim(), ignoreCase = true) == true
     }.take(10)
     val courierValue = if (courier == "Other") courierOther.trim() else courier
+    val unassignedRecipientLabel = tx("Unassigned (staff only)", "暂未分配（仅工作人员可见）")
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1901,7 +1903,7 @@ private fun ParcelReceiveDialog(
                             } },
                             onClick = {
                                 selectedResidentId = ""
-                                selectedResidentLabel = tx("Unassigned (staff only)", "暂未分配（仅工作人员可见）")
+                                selectedResidentLabel = unassignedRecipientLabel
                                 unassignedRecipient = true
                                 residentExpanded = false
                             },
