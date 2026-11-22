@@ -422,7 +422,13 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             val id = string(source, "id")
             val rawStatus = string(source, "status")
             val expiry = string(source, "expires_at")
-            val pass = firstObject(source.get("visitor_passes") ?: JsonNull.INSTANCE)
+            val passElement = source.get("visitor_passes")
+            val pass = when {
+                passElement == null || passElement.isJsonNull -> null
+                passElement.isJsonObject -> passElement.asJsonObject
+                passElement.isJsonArray -> firstObject(passElement)
+                else -> null
+            }
             val used = pass?.get("used_at")?.takeUnless { it.isJsonNull } != null
             val expired = runCatching { OffsetDateTime.parse(expiry).isBefore(OffsetDateTime.now()) }.getOrDefault(false)
             val eligible = rawStatus == "approved" && !used && !expired
