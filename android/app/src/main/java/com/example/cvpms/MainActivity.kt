@@ -509,7 +509,7 @@ internal fun FeatureScreen(
                 parcelTab = if (matching.get("is_owner")?.asBoolean == true) "my" else "shared"
             }
         } else {
-            message = tx("This record is no longer available.", "这条记录已不存在或你目前无权查看。")
+            message = "This record is no longer available. / 这条记录已不存在或你目前无权查看。"
         }
         onTargetEntityHandled()
     }
