@@ -208,7 +208,7 @@ fun PremiumDataRecordCard(
                     Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
                     Text(tx(recordContext(route, role)), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText, maxLines = 1)
                 }
-                if (!status.isNullOrBlank()) PremiumStatusBadge(status)
+                PremiumStatusBadge(displayOrDash(status))
             }
 
             val display = keys.filter { it != "status" }
@@ -273,8 +273,8 @@ fun PremiumDataRecordCard(
             if (route == "parcels" && role == "RESIDENT" && item.get("is_shared_with_me")?.asBoolean == true) {
                 Text(
                     tx(
-                        "Shared with you by a household member. You may collect this parcel using your own delegated OTP.",
-                        "家庭成员已与你共享此包裹。你可以使用自己的代领 OTP 领取。",
+                        "Shared by household · Use your own OTP.",
+                        "家庭成员共享 · 使用自己的 OTP。",
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = CvpmsTokens.Teal,
