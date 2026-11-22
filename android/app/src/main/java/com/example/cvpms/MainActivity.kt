@@ -660,7 +660,15 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                         val data = response?.get("data")
                         val rows = data?.takeIf { it.isJsonArray }?.asJsonArray ?: JsonArray()
                         if (route == "profile") ProfileContent(response, false, message, onEditProfile = { actionMode = "edit_profile"; actionItem = JsonObject() }, onChangePassword = { actionMode = "change_password"; actionItem = JsonObject() }, onChangeUnit = { actionMode = "change_unit"; actionItem = JsonObject() }, onLogout = onLogout)
-                        else if (rows.size() == 0) PremiumEmptyState("No records yet", emptyDescription(route, role), onRetry = { reload() })
+                        else if (rows.size() == 0) PremiumEmptyState(
+                            when {
+                                route == "collections" && role == "GUARD" -> "No parcels to verify"
+                                route == "collections" && role == "RESIDENT" -> "No collection history"
+                                else -> "No records yet"
+                            },
+                            emptyDescription(route, role),
+                            onRetry = { reload() },
+                        )
                         else {
                             OutlinedTextField(
                                 value = searchQuery,
