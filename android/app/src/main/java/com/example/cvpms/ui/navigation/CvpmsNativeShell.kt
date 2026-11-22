@@ -37,7 +37,11 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
         val useNavigationRail = shouldUseNavigationRail(maxWidth.value.toInt())
         Scaffold(
         topBar={
-            Surface(color=CvpmsTokens.Surface,shadowElevation=0.dp) {
+            Surface(
+                color=CvpmsTokens.Surface,
+                shadowElevation=0.dp,
+                modifier=Modifier.fillMaxWidth().statusBarsPadding(),
+            ) {
                 Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)) {
                     Surface(color=CvpmsTokens.Navy,shape=RoundedCornerShape(12.dp),modifier=Modifier.size(39.dp)){Icon(Icons.Outlined.HomeWork,null,tint=Color.White,modifier=Modifier.padding(10.dp))}
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)) {
