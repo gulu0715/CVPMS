@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material.icons.outlined.Inventory2
@@ -84,25 +83,18 @@ fun DashboardScreen(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        if (role == "RESIDENT") {
-            Surface(
-                color = CvpmsTokens.Navy,
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    tx("Good day, $greeting", "你好，$greeting"),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 19.dp),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                )
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(tx("Good day, $greeting","你好，$greeting"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
-                if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = CvpmsTokens.SecondaryText)
-            }
+        Surface(
+            color = CvpmsTokens.Navy,
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                tx("Good day, $greeting", "你好，$greeting"),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 19.dp),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+            )
         }
 
         if (message.isNotBlank()) {
@@ -113,11 +105,7 @@ fun DashboardScreen(
 
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tx("Your next actions","快速操作"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
-                Spacer(Modifier.weight(1f))
-                if (role != "RESIDENT") Text(roleTitle(role), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
-            }
+            Text(tx("Your next actions","快速操作"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
             quickLinks(role).chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(11.dp), modifier = Modifier.fillMaxWidth()) {
                     pair.forEach { link ->
@@ -129,54 +117,26 @@ fun DashboardScreen(
                             border = BorderStroke(1.dp, CvpmsTokens.Border),
                             elevation = CardDefaults.cardElevation(0.dp),
                         ) {
-                            if (role == "RESIDENT") {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().height(160.dp).padding(12.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.SpaceEvenly,
+                            Column(
+                                modifier = Modifier.fillMaxWidth().height(160.dp).padding(12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.SpaceEvenly,
+                            ) {
+                                Surface(
+                                    color = CvpmsTokens.SoftBlue,
+                                    shape = RoundedCornerShape(20.dp),
+                                    modifier = Modifier.size(72.dp),
                                 ) {
-                                    Surface(
-                                        color = CvpmsTokens.SoftBlue,
-                                        shape = RoundedCornerShape(20.dp),
-                                        modifier = Modifier.size(72.dp),
-                                    ) {
-                                        Icon(
-                                            link.icon,
-                                            contentDescription = null,
-                                            tint = CvpmsTokens.Blue,
-                                            modifier = Modifier.padding(15.dp),
-                                        )
-                                    }
-                                    Text(
-                                        localizedQuickTitle(link.title),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = CvpmsTokens.PrimaryText,
-                                        fontWeight = FontWeight.Bold,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 2,
-                                    )
+                                    Icon(link.icon, contentDescription = null, tint = CvpmsTokens.Blue, modifier = Modifier.padding(15.dp))
                                 }
-                            } else {
-                                Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Surface(
-                                            color = CvpmsTokens.SoftBlue,
-                                            shape = RoundedCornerShape(10.dp),
-                                            modifier = Modifier.size(34.dp),
-                                        ) {
-                                            Icon(
-                                                link.icon,
-                                                null,
-                                                tint = CvpmsTokens.Blue,
-                                                modifier = Modifier.padding(8.dp),
-                                            )
-                                        }
-                                        Spacer(Modifier.weight(1f))
-                                        Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, tint = CvpmsTokens.SecondaryText, modifier = Modifier.size(16.dp))
-                                    }
-                                    Text(localizedQuickTitle(link.title), style = MaterialTheme.typography.titleSmall, color = CvpmsTokens.PrimaryText, fontWeight = FontWeight.Bold)
-                                    Text(localizedQuickDetail(link.detail), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText, lineHeight = 15.sp)
-                                }
+                                Text(
+                                    localizedQuickTitle(link.title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = CvpmsTokens.PrimaryText,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                )
                             }
                         }
                     }
