@@ -95,7 +95,11 @@ fun PremiumDataRecordCard(
         "visitors" -> listOf("unit_code", "vehicle_plate", "purpose", "status", "checked_in_at", "checked_out_at")
         "preapprovals" -> listOf("unit_code", "visitor_phone", "purpose", "status", "expected_at", "expires_at")
         "parcels" -> listOf("unit_code", "courier_company", "tracking_number", "description", "status", "notification_status", "received_at")
-        "collections" -> listOf("parcel_id", "unit_code", "guard_name", "collected_at")
+        "collections" -> if (role == "GUARD") {
+            listOf("recipient_name", "unit_code", "courier_company", "tracking_number", "received_at")
+        } else {
+            listOf("parcel_label", "unit_code", "recipient_name", "courier_company", "tracking_number", "collected_at")
+        }
         "notifications" -> listOf("parcel_id", "message", "status", "created_at")
         else -> item.keySet().toList().take(5)
     }
@@ -423,7 +427,7 @@ fun PremiumDataRecordCard(
             if (route == "preapprovals" && role == "RESIDENT" && state == "ACTIVE" &&
                 item.get("is_owner")?.asBoolean == true
             ) actions += "Cancel pass" to "cancel_pass"
-            if (route == "collections" && role == "GUARD" && state == "AWAITING_COLLECTION") actions += "Verify OTP" to "verify_collection"
+            if (route == "collections" && role == "GUARD" && state == "AWAITING_COLLECTION") actions += "Start verification" to "verify_collection"
             if (route == "parcels" && role == "RESIDENT" && state == "AWAITING_COLLECTION") actions += "Generate my collection OTP" to "generate_parcel_otp"
             if (route == "parcels" && role in setOf("ADMIN", "GUARD") &&
                 item.get("recipient_user_id")?.asString.isNullOrBlank() && state == "AWAITING_COLLECTION"
@@ -436,14 +440,25 @@ fun PremiumDataRecordCard(
                 HorizontalDivider(color = CvpmsTokens.Border.copy(alpha = 0.75f))
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     actions.forEach { (label, action) ->
-                        TextButton(
-                            onClick = { onAction(action) },
-                            colors = ButtonDefaults.textButtonColors(
-                                contentColor = if (action in setOf("reject", "deactivate", "unit_deactivate", "revoke_unit_key", "cancel_pass", "revoke_parcel_share", "remove_resident_from_unit")) CvpmsTokens.Error else CvpmsTokens.Blue,
-                            ),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        ) {
-                            Text(tx(label), fontWeight = FontWeight.SemiBold)
+                        if (route == "collections" && role == "GUARD" && action == "verify_collection") {
+                            Button(
+                                onClick = { onAction(action) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(11.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
+                            ) {
+                                Text(tx(label), fontWeight = FontWeight.SemiBold)
+                            }
+                        } else {
+                            TextButton(
+                                onClick = { onAction(action) },
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = if (action in setOf("reject", "deactivate", "unit_deactivate", "revoke_unit_key", "cancel_pass", "revoke_parcel_share", "remove_resident_from_unit")) CvpmsTokens.Error else CvpmsTokens.Blue,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(tx(label), fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }
@@ -511,6 +526,7 @@ private fun localizeDetailValue(value: String): String = if (value.isBlank()) "-
 private fun recordContext(route:String,role:String)=when(route) {
     "accounts"->"Account access and roles";"residents"->"Resident membership";"units"->"Residential unit record"
     "household"->"Shared household access";"visitors"->if(role=="GUARD")"Gate visitor record" else "Visitor history for your unit"
-    "preapprovals"->"One-time visitor pass";"parcels"->"Parcel receiving record";"collections"->"Parcel handover history"
+    "preapprovals"->"One-time visitor pass";"parcels"->"Parcel receiving record"
+    "collections"->if (role == "GUARD") "Waiting for Resident pickup" else "Completed parcel collection"
     "notifications"->"Visitor and parcel notification";else->"Community record"
 }
