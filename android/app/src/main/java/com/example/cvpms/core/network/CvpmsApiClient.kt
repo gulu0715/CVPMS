@@ -670,6 +670,8 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     }
 
     private fun rpcArgs(vararg pairs: Pair<String, String?>): JsonObject = JsonObject().apply {
+        // Keep null-valued keys in the JSON body. PostgREST distinguishes an explicit null
+        // from an omitted argument when resolving a named RPC signature.
         pairs.forEach { (key, value) -> if (value == null) add(key, JsonNull.INSTANCE) else addProperty(key, value) }
     }
 
@@ -789,10 +791,10 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val result = rpc("resident_create_visitor_preapproval", rpcArgs(
                     "p_unit_id" to activeUnits.single(),
                     "p_visitor_name" to required(payload, "visitor_name"),
-                    "p_visitor_phone" to string(payload, "visitor_phone").ifBlank { null },
-                    "p_vehicle_no" to string(payload, "vehicle_plate").ifBlank { null },
                     "p_expected_at" to required(payload, "expected_at"),
                     "p_expires_at" to required(payload, "expires_at"),
+                    "p_visitor_phone" to string(payload, "visitor_phone").ifBlank { null },
+                    "p_vehicle_no" to string(payload, "vehicle_plate").ifBlank { null },
                     "p_notes" to string(payload, "purpose").ifBlank { null },
                 ))
                 val row = firstObject(result) ?: throw IOException("Visitor pass was not created.")
