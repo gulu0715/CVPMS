@@ -74,17 +74,17 @@ fun PremiumDataRecordCard(
     onClick: () -> Unit = {},
 ) {
     val title = when (route) {
-        "accounts" -> jsonDisplayText(item, "display_name") ?: jsonDisplayText(item, "email") ?: tx("Account")
-        "units" -> jsonDisplayText(item, "unit_code") ?: tx("Residential unit")
-        "residents" -> jsonDisplayText(item, "display_name") ?: jsonDisplayText(item, "email") ?: tx("Resident")
-        "household" -> jsonDisplayText(item, "display_name") ?: tx("Resident")
-        "visitors" -> jsonDisplayText(item, "visitor_name") ?: tx("Visitor")
-        "preapprovals" -> jsonDisplayText(item, "visitor_name") ?: tx("Visitor pass")
-        "parcels" -> jsonDisplayText(item, "parcel_label") ?: jsonDisplayText(item, "recipient_name")
-            ?: jsonDisplayText(item, "courier_company") ?: jsonDisplayText(item, "tracking_number") ?: tx("Parcel")
-        "collections" -> jsonDisplayText(item, "parcel_label") ?: jsonDisplayText(item, "recipient_name") ?: tx("Collection")
-        "notifications" -> jsonDisplayText(item, "title") ?: tx("Parcel notification")
-        else -> jsonDisplayText(item, "display_name") ?: tx("Record")
+        "accounts" -> displayOrDash(jsonDisplayText(item, "display_name") ?: jsonDisplayText(item, "email"))
+        "units" -> displayOrDash(jsonDisplayText(item, "unit_code"))
+        "residents" -> displayOrDash(jsonDisplayText(item, "display_name") ?: jsonDisplayText(item, "email"))
+        "household" -> displayOrDash(jsonDisplayText(item, "display_name"))
+        "visitors" -> displayOrDash(jsonDisplayText(item, "visitor_name"))
+        "preapprovals" -> displayOrDash(jsonDisplayText(item, "visitor_name"))
+        "parcels" -> displayOrDash(jsonDisplayText(item, "parcel_label") ?: jsonDisplayText(item, "recipient_name")
+            ?: jsonDisplayText(item, "courier_company") ?: jsonDisplayText(item, "tracking_number"))
+        "collections" -> displayOrDash(jsonDisplayText(item, "parcel_label") ?: jsonDisplayText(item, "recipient_name"))
+        "notifications" -> displayOrDash(jsonDisplayText(item, "title"))
+        else -> displayOrDash(jsonDisplayText(item, "display_name"))
     }
     val keys = when (route) {
         "accounts" -> listOf("email", "role", "status")
