@@ -449,8 +449,8 @@ fun PremiumAuthScreen(
                     text = {
                         Text(
                             tx(
-                                "CVPMS does not send password reset emails or SMS codes. Visit your community management office and verify your identity in person. An authorised administrator can then assist with account recovery. Never share your current password or parcel collection OTP.",
-                                "CVPMS 不发送密码重置邮件或短信验证码。请亲自前往社区管理处核实身份，再由获授权的管理员协助恢复账号。切勿向任何人透露当前密码或包裹领取 OTP。"
+                                "No reset email or SMS is sent. Visit the management office for in-person verification. Never share your password or parcel OTP.",
+                                "系统不会发送重置邮件或短信。请亲自到管理处核实身份。切勿透露密码或包裹 OTP。"
                             )
                         )
                     },
