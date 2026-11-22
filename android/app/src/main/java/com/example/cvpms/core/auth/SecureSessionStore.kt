@@ -25,6 +25,30 @@ class SecureSessionStore(context: Context) {
     fun accessToken(): String? = prefs.getString("access", null)?.let(::decrypt)
     fun refreshToken(): String? = prefs.getString("refresh", null)?.let(::decrypt)
 
+    /**
+     * A Visitor QR token is recoverable only by the Resident who created the pass on
+     * this device. Store it encrypted with the Android Keystore key, scoped by user + pass.
+     */
+    fun saveVisitorPassToken(userId: String, preapprovalId: String, token: String) {
+        if (userId.isBlank() || preapprovalId.isBlank() || token.isBlank()) return
+        prefs.edit()
+            .putString(visitorPassKey(userId, preapprovalId), encrypt(token))
+            .apply()
+    }
+
+    fun visitorPassToken(userId: String, preapprovalId: String): String? {
+        if (userId.isBlank() || preapprovalId.isBlank()) return null
+        return prefs.getString(visitorPassKey(userId, preapprovalId), null)?.let(::decrypt)
+    }
+
+    fun removeVisitorPassToken(userId: String, preapprovalId: String) {
+        if (userId.isBlank() || preapprovalId.isBlank()) return
+        prefs.edit().remove(visitorPassKey(userId, preapprovalId)).apply()
+    }
+
+    private fun visitorPassKey(userId: String, preapprovalId: String) =
+        "visitor_pass.$userId.$preapprovalId"
+
     fun language(): String = prefs.getString("language", "en")?.takeIf { it == "zh" } ?: "en"
 
     fun saveLanguage(language: String) {
