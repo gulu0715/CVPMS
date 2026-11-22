@@ -2289,11 +2289,13 @@ private fun VisitorPassFormDialog(
     var visitorPhone by remember { mutableStateOf("") }
     var vehiclePlate by remember { mutableStateOf("") }
     var purpose by remember { mutableStateOf("") }
+    var showOptionalDetails by remember { mutableStateOf(false) }
     var expectedAt by remember { mutableStateOf(LocalDateTime.now().plusMinutes(30).withSecond(0).withNano(0)) }
     var durationMinutes by remember { mutableIntStateOf(120) }
     val displayFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
     val expiryAt = expectedAt.plusMinutes(durationMinutes.toLong())
     val expectedIsValid = !expectedAt.isBefore(LocalDateTime.now().minusMinutes(1))
+
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
@@ -2301,115 +2303,194 @@ private fun VisitorPassFormDialog(
         titleContentColor = CvpmsTokens.Navy,
         textContentColor = CvpmsTokens.SecondaryText,
         title = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(tx("VISITOR PRE-APPROVAL"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
-                Text(tx("Create visitor pass", "建立访客通行证"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            }
+            Text(
+                tx("Create visitor pass", "建立访客通行证"),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
         },
         text = {
             Column(
-                Modifier.heightIn(max = 450.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
+                Modifier.heightIn(max = 470.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (errorMessage.isNotBlank()) Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                if (errorMessage.isNotBlank()) {
+                    Text(
+                        errorMessage,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+
                 OutlinedTextField(
                     value = visitorName,
                     onValueChange = { visitorName = it },
-                    label = { Text(tx("Visitor name", "访客姓名")) },
+                    label = { Text(tx("Visitor name *", "访客姓名 *")) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    shape = RoundedCornerShape(13.dp),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = visitorPhone,
-                        onValueChange = { visitorPhone = it },
-                        label = { Text(tx("Phone (optional)", "电话（选填）")) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
+
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(
+                        tx("Expected arrival", "预计抵达时间"),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CvpmsTokens.PrimaryText,
                     )
-                    OutlinedTextField(
-                        value = vehiclePlate,
-                        onValueChange = { vehiclePlate = it },
-                        label = { Text(tx("Plate (optional)", "车牌（选填）")) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                    )
-                }
-                OutlinedTextField(
-                    value = purpose,
-                    onValueChange = { purpose = it },
-                    label = { Text(tx("Purpose (optional)", "来访目的（选填）")) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
-                Text(tx("Expected arrival", "预计抵达时间"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        modifier = Modifier.weight(1f).height(44.dp),
-                        onClick = {
-                            DatePickerDialog(
-                                context,
-                                { _, year, month, day -> expectedAt = expectedAt.withDate(LocalDate.of(year, month + 1, day)) },
-                                expectedAt.year, expectedAt.monthValue - 1, expectedAt.dayOfMonth,
-                            ).show()
-                        },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
-                        Icon(Icons.Outlined.CalendarMonth, null, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text(expectedAt.format(DateTimeFormatter.ofPattern("yyyy-MM-dd")), maxLines = 1)
-                    }
-                    OutlinedButton(
-                        modifier = Modifier.weight(1f).height(44.dp),
-                        onClick = {
-                            TimePickerDialog(
-                                context,
-                                { _, hour, minute -> expectedAt = expectedAt.withTime(LocalTime.of(hour, minute)) },
-                                expectedAt.hour, expectedAt.minute, true,
-                            ).show()
-                        },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    ) {
-                        Icon(Icons.Outlined.Schedule, null, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text(expectedAt.format(DateTimeFormatter.ofPattern("HH:mm")), maxLines = 1)
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(tx("Pass validity", "通行证有效时长"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.weight(1f))
-                    Text(tx("Expires at", "有效至"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    listOf(30, 60, 120, 240).forEach { minutes ->
-                        FilterChip(
-                            selected = durationMinutes == minutes,
-                            onClick = { durationMinutes = minutes },
-                            label = {
-                                Text(
-                                    when (minutes) {
-                                        30 -> tx("30 min", "半小时")
-                                        60 -> tx("1 hour", "1 小时")
-                                        120 -> tx("2 hours", "2 小时")
-                                        else -> tx("4 hours", "4 小时")
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f).height(46.dp),
+                            onClick = {
+                                DatePickerDialog(
+                                    context,
+                                    { _, year, month, day ->
+                                        expectedAt = expectedAt.withDate(LocalDate.of(year, month + 1, day))
                                     },
-                                    maxLines = 1,
-                                )
+                                    expectedAt.year,
+                                    expectedAt.monthValue - 1,
+                                    expectedAt.dayOfMonth,
+                                ).show()
                             },
-                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 7.dp, vertical = 4.dp),
+                        ) {
+                            Icon(Icons.Outlined.CalendarMonth, null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(expectedAt.format(DateTimeFormatter.ofPattern("yyyy-MM-dd")), maxLines = 1)
+                        }
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f).height(46.dp),
+                            onClick = {
+                                TimePickerDialog(
+                                    context,
+                                    { _, hour, minute ->
+                                        expectedAt = expectedAt.withTime(LocalTime.of(hour, minute))
+                                    },
+                                    expectedAt.hour,
+                                    expectedAt.minute,
+                                    true,
+                                ).show()
+                            },
+                            contentPadding = PaddingValues(horizontal = 7.dp, vertical = 4.dp),
+                        ) {
+                            Icon(Icons.Outlined.Schedule, null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(expectedAt.format(DateTimeFormatter.ofPattern("HH:mm")), maxLines = 1)
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        tx("Pass validity", "通行证有效时长"),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CvpmsTokens.PrimaryText,
+                    )
+                    listOf(listOf(30, 60), listOf(120, 240)).forEach { optionRow ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        ) {
+                            optionRow.forEach { minutes ->
+                                FilterChip(
+                                    selected = durationMinutes == minutes,
+                                    onClick = { durationMinutes = minutes },
+                                    label = {
+                                        Text(
+                                            when (minutes) {
+                                                30 -> tx("30 min", "30 分钟")
+                                                60 -> tx("1 hour", "1 小时")
+                                                120 -> tx("2 hours", "2 小时")
+                                                else -> tx("4 hours", "4 小时")
+                                            },
+                                            maxLines = 1,
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Surface(
+                    color = CvpmsTokens.SoftBlue,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            tx("Expires at", "有效至"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CvpmsTokens.SecondaryText,
+                        )
+                        Text(
+                            expiryAt.format(displayFormat),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = CvpmsTokens.Navy,
+                            fontWeight = FontWeight.Bold,
                         )
                     }
                 }
-                Surface(color = CvpmsTokens.SoftBlue, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+
+                TextButton(
+                    onClick = { showOptionalDetails = !showOptionalDetails },
+                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp),
+                ) {
                     Text(
-                        expiryAt.format(displayFormat),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = CvpmsTokens.Navy,
-                        fontWeight = FontWeight.Bold,
+                        if (showOptionalDetails) {
+                            tx("Hide optional details", "收起选填资料")
+                        } else {
+                            tx("Add optional details", "添加选填资料")
+                        },
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
-                if (!expectedIsValid) Text(tx("Expected arrival cannot be in the past.", "预计抵达时间不能早于现在。"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+
+                if (showOptionalDetails) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = visitorPhone,
+                            onValueChange = { visitorPhone = it },
+                            label = { Text(tx("Visitor phone (optional)", "访客电话（选填）")) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(13.dp),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        )
+                        OutlinedTextField(
+                            value = vehiclePlate,
+                            onValueChange = { vehiclePlate = it },
+                            label = { Text(tx("Vehicle plate (optional)", "车牌（选填）")) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(13.dp),
+                        )
+                        OutlinedTextField(
+                            value = purpose,
+                            onValueChange = { purpose = it },
+                            label = { Text(tx("Visit purpose (optional)", "来访目的（选填）")) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(13.dp),
+                        )
+                    }
+                }
+
+                if (!expectedIsValid) {
+                    Text(
+                        tx("Expected arrival cannot be in the past.", "预计抵达时间不能早于现在。"),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         },
         confirmButton = {
@@ -2438,7 +2519,6 @@ private fun VisitorPassFormDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel", "取消")) } },
     )
 }
-
 private fun LocalDateTime.withDate(date: LocalDate): LocalDateTime =
     LocalDateTime.of(date, toLocalTime())
 
