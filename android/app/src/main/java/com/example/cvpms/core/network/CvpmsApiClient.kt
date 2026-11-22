@@ -967,8 +967,8 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
  * A parcel is notified only when it has an Owner and the canonical notified_at
  * timestamp was written by the receiving or assignment workflow.
  */
-internal fun parcelNotificationStatus(hasRecipient: Boolean, notifiedAt: String): String =
-    if (hasRecipient && notifiedAt.isNotBlank()) "IN_APP" else "NOT_SENT"
+internal fun parcelNotificationStatus(hasRecipient: Boolean, notifiedAt: String?): String =
+    if (hasRecipient && !notifiedAt.isNullOrBlank()) "IN_APP" else "NOT_SENT"
 
 fun jsonObject(vararg pairs: Pair<String, String>): JsonObject = JsonObject().apply {
     pairs.forEach { (key, value) -> addProperty(key, value) }
