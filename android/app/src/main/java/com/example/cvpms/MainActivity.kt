@@ -1123,8 +1123,6 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                     Text(displayOrDash(notification.get("message")?.takeUnless { it.isJsonNull }?.asString))
                     val createdAt = notification.get("created_at")?.takeUnless { it.isJsonNull }?.asString
                     Text(tx("Received at", "接收时间") + ": " + formatVisitorDateTime(createdAt.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (visitorPassNotification) {
-                    }
                     if (notificationQrLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             },
@@ -1235,8 +1233,9 @@ private fun DataRecordCard(item: JsonObject, route: String, role: String, onActi
         Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                val statusValue = item.get("status")?.asString ?: item.get("notification_status")?.asString
-                if (!statusValue.isNullOrBlank()) PremiumStatusBadge(statusValue)
+                val statusValue = item.get("status")?.takeUnless { it.isJsonNull }?.asString
+                    ?: item.get("notification_status")?.takeUnless { it.isJsonNull }?.asString
+                PremiumStatusBadge(displayOrDash(statusValue))
             }
             keys.filter { it != "status" }.forEach { key ->
                 Row(Modifier.fillMaxWidth()) {
@@ -1580,8 +1579,7 @@ private fun ProfileContent(
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(tx("ACCOUNT SETTINGS"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Text(tx("My profile","我的个人资料"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
-            Text(tx("Review your account details and security settings.","查看账号资料与安全设置。"), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
-        }
+            }
         Card(colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Navy), shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(0.dp)) {
             Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
                 Surface(color = Color.White.copy(alpha = 0.13f), shape = RoundedCornerShape(15.dp), modifier = Modifier.size(52.dp)) {
@@ -1719,7 +1717,6 @@ private fun ShareParcelDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                Text(tx("The selected member uses their own OTP.", "获授权成员使用自己的 OTP。"), style = MaterialTheme.typography.bodySmall)
                 Box {
                     OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
                         Text(selectedLabel.ifBlank { tx("Select household member","选择家庭成员") }, modifier = Modifier.weight(1f))
@@ -2498,7 +2495,7 @@ private fun VerifyCollectionDialog(
                                     if (element.isJsonObject) {
                                         val collector = element.asJsonObject
                                         val id = collector.get("user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                                        val label = "${collector.get("full_name")?.takeUnless { it.isJsonNull }?.asString ?: "Resident"} · ${collector.get("authorization_type")?.takeUnless { it.isJsonNull }?.asString ?: "owner"}"
+                                        val label = "${displayOrDash(collector.get("full_name")?.takeUnless { it.isJsonNull }?.asString)} · ${displayOrDash(collector.get("authorization_type")?.takeUnless { it.isJsonNull }?.asString)}"
                                         DropdownMenuItem(text = { Text(label) }, onClick = {
                                             selectedCollectorId = id
                                             selectedCollectorLabel = label
@@ -3171,10 +3168,10 @@ private fun AssignParcelOwnerDialog(
                             if (element.isJsonObject) {
                                 val resident = element.asJsonObject
                                 DropdownMenuItem(
-                                    text = { Text(resident.get("full_name")?.asString ?: "Resident") },
+                                    text = { Text(displayOrDash(resident.get("full_name")?.takeUnless { it.isJsonNull }?.asString)) },
                                     onClick = {
                                         selectedId = resident.get("user_id")?.asString.orEmpty()
-                                        selectedName = resident.get("full_name")?.asString ?: "Resident"
+                                        selectedName = displayOrDash(resident.get("full_name")?.takeUnless { it.isJsonNull }?.asString)
                                         expanded = false
                                     },
                                 )
@@ -3295,7 +3292,7 @@ private fun showVisitorPassPhoneNotification(context: Context, visitorName: Stri
         openIntent,
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
-    val displayName = visitorName.ifBlank { "Visitor" }
+    val displayName = displayOrDash(visitorName)
     val notification = Notification.Builder(context, channelId)
         .setSmallIcon(android.R.drawable.ic_dialog_info)
         .setContentTitle("Visitor QR pass created")
