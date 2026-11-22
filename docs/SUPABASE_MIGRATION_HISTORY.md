@@ -35,6 +35,7 @@ The migration ledger is immutable. Never rewrite or delete a version already app
 | 20261121171626 | complete_community_sample_fixtures |
 | 20261121171836 | seed_private_grace_parcel |
 | 20261122081717 | standardize_visitor_preapproval_optional_arguments |
+| 20261122083406 | visitor_pass_recovery_and_notifications |
 | 20261122150000 | retire_household_invitation_primary_member_model |
 
 ## Final retirement migration
@@ -50,6 +51,10 @@ The migration ledger is immutable. Never rewrite or delete a version already app
 ## Visitor pre-approval RPC standardization
 
 20261122081717 keeps one Resident pre-approval RPC signature. Unit, visitor name, expected time and expiry are required; phone, vehicle plate and notes have trailing `DEFAULT NULL` values so clients may omit optional fields without creating a second overload. The previous parameter ordering is removed, the API schema cache is reloaded, and execution remains restricted to authenticated/service-role callers.
+
+## Visitor QR recovery and notifications
+
+20261122083406 adds encrypted-on-device QR recovery support through the `resident_regenerate_visitor_pass(uuid)` RPC, invalidates the prior token on reissue, and creates Resident in-app notifications for visitor-pass creation/reissue. The `user_notifications` table is owner-readable and owner-updatable under RLS.
 
 ## Rules
 
