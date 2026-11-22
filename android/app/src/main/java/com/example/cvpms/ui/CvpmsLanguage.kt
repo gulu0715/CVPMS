@@ -375,6 +375,9 @@ private val chineseUiText = mapOf(
     "Visitor-pass and parcel notifications appear here. External push, email and SMS are not enabled." to "访客通行证与包裹通知会显示在这里。目前尚未启用外部推送、电子邮件或短信通知。"
 )
 
+internal fun displayOrDash(value: String?): String =
+    value?.trim()?.takeIf { it.isNotEmpty() } ?: "-"
+
 @Composable
 internal fun tx(english: String): String =
     if (LocalCvpmsLanguage.current == "zh") chineseUiText[english] ?: english else english
