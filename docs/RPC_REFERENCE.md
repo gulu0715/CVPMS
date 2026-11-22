@@ -23,6 +23,7 @@ This lists the supported application interfaces after the final legacy-retiremen
 | resident_get_household_overview() | Read-only Unit and same-Unit Resident list |
 | resident_create_visitor_preapproval(p_unit_id,p_visitor_name,p_expected_at,p_expires_at,p_visitor_phone DEFAULT NULL,p_vehicle_no DEFAULT NULL,p_notes DEFAULT NULL) | Create pre-approval and one-time QR pass; Unit, visitor name, expected time and expiry are required; phone, vehicle plate and notes are optional |
 | resident_cancel_visitor_preapproval(p_preapproval_id) | Cancel own pending pre-approval |
+| resident_regenerate_visitor_pass(p_preapproval_id) | Reissue a missing QR for an unused, unexpired pass created by the caller; invalidates the prior token |
 | resident_generate_parcel_collection_otp(p_parcel_id) | Generate the caller's own Owner/Delegate OTP |
 | resident_share_parcel(p_parcel_id,p_shared_with_user_id) | Explicitly share one parcel with an active same-Unit Resident |
 | resident_list_parcel_shares(p_parcel_id) | Read shares for a parcel owned by caller |
