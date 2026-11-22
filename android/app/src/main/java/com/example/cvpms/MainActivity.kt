@@ -786,14 +786,11 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                     }
                 }
                 if (route == "accounts" && role == "ADMIN") {
-                    Text(tx("Manage account roles and access status. New Resident accounts become active automatically after a valid Unit Access Key is accepted."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                    }
                 if (route == "parcels" && role == "GUARD") {
-                    Text(tx("Parcel Receiving records the selected Owner and creates an in-app notification. The Owner generates their personal collection code inside CVPMS; Guard never receives the Owner's OTP."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                    }
                         if (route == "notifications") {
-                    Text(tx("Visitor-pass and parcel notifications appear here. External push, email and SMS are not enabled."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                    }
             }
         }
     }
@@ -1385,7 +1382,6 @@ private fun HouseholdContent(
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(tx("RESIDENT SERVICES","住户服务"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Text(tx("Your household","我的家庭"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
-                Text(tx("Each household member has an independent account. The Unit Access Key links accounts to the same home without sharing sign-in credentials.","每位家庭成员拥有独立账号。Unit Access Key 将账号关联到同一住宅，不会共用登录资料。"), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
             }
         }
         if (message.isNotBlank()) item { PremiumMessageStrip(message) }
@@ -1493,9 +1489,6 @@ private fun ChangeUnitDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                Text(tx("Enter and verify the Unit Access Key for your new home. The server will identify the exact Unit before you confirm the change.",
-                    "输入并验证新住宅的 Unit Access Key。确认更改前，服务器会先识别对应的住宅单位。"),
-                    style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
                     value = key,
                     onValueChange = { key = it; resolvedUnitLabel = ""; message = "" },
@@ -1623,9 +1616,6 @@ private fun ProfileContent(
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(tx("Residential unit","住宅单位"), style = MaterialTheme.typography.labelMedium, color = CvpmsTokens.SecondaryText)
                     Text(displayOrDash(field("unit_code")), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
-                    Text(tx("You can update your registered unit by confirming the development registration key.",
-                        "你可以再次验证开发注册密钥，以更改已登记的住宅单位。"),
-                        style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
                     OutlinedButton(onClick = onChangeUnit, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                         Icon(Icons.Outlined.HomeWork, null)
                         Spacer(Modifier.width(7.dp))
@@ -1729,8 +1719,7 @@ private fun ShareParcelDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                Text(tx("Only the selected Resident can view and collect this parcel. Other Residents remain unable to access it. The selected person must sign in to CVPMS and generate their own OTP; you will never see their code.",
-                    "只有你选择的住户可以查看及领取此包裹。其他住户仍然无法访问。被授权者必须登录 CVPMS 自行生成 OTP，你不会看到对方的验证码。"), style = MaterialTheme.typography.bodySmall)
+                Text(tx("The selected member uses their own OTP.", "获授权成员使用自己的 OTP。"), style = MaterialTheme.typography.bodySmall)
                 Box {
                     OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
                         Text(selectedLabel.ifBlank { tx("Select household member","选择家庭成员") }, modifier = Modifier.weight(1f))
@@ -1740,7 +1729,7 @@ private fun ShareParcelDialog(
                         eligible.forEach { element ->
                             val member = element.asJsonObject
                             val id = member.get("user_id")?.asString.orEmpty()
-                            val label = member.get("display_name")?.asString ?: "Resident"
+                            val label = displayOrDash(member.get("display_name")?.takeUnless { it.isJsonNull }?.asString)
                             DropdownMenuItem(text = { Text(label) }, onClick = {
                                 selectedId = id
                                 selectedLabel = label
@@ -2051,8 +2040,6 @@ private fun ParcelReceiveDialog(
         },
         text = {
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                Text(tx("Choose the exact Unit and actual Resident. Use a short parcel name so Guard and Resident can identify the correct package. When the recipient is unknown, choose Unassigned.",
-                    "选择正确的住宅单位及实际收件住户。请填写简短的包裹名称，方便保安和住户识别。收件人未知时可选择暂未分配。"), style = MaterialTheme.typography.bodySmall)
                 if (errorMessage.isNotBlank()) {
                     Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
@@ -2117,7 +2104,7 @@ private fun ParcelReceiveDialog(
                         DropdownMenuItem(
                             text = { Column {
                                 Text(tx("Unassigned — staff only", "暂未分配 — 仅工作人员可见"))
-                                Text(tx("No Resident notification until an Owner is assigned", "分配 Owner 前不会通知住户"),
+                                Text(tx("Resident notified after assignment", "指定收件人后通知住户"),
                                     style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                             } },
                             onClick = {
@@ -2243,7 +2230,6 @@ private fun VisitorPassFormDialog(
                 Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(11.dp),
             ) {
-                Text(tx("Choose the visitor's expected arrival and how long the pass remains valid.", "选择访客预计抵达日期与时间，以及通行证有效时长。"), style = MaterialTheme.typography.bodySmall)
                 if (errorMessage.isNotBlank()) Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(visitorName, { visitorName = it }, label = { Text(tx("Visitor name", "访客姓名")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(visitorPhone, { visitorPhone = it }, label = { Text(tx("Phone (optional)", "电话（选填）")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -2341,7 +2327,6 @@ private fun CvpmsFormDialog(title: String, fields: List<FieldSpec>, busy: Boolea
         },
         text = {
             Column(Modifier.heightIn(max = 500.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                Text(tx("Complete the details below. The server validates your role and permissions before saving."), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
                 if (errorMessage.isNotBlank()) {
                     Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
@@ -2433,8 +2418,8 @@ private fun VerifyCollectionDialog(
 ) {
     val soleCollector = if (collectors.size() == 1 && collectors[0].isJsonObject) collectors[0].asJsonObject else null
     val soleCollectorId = soleCollector?.get("user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-    val soleCollectorName = soleCollector?.get("full_name")?.takeUnless { it.isJsonNull }?.asString ?: "Resident"
-    val soleCollectorType = soleCollector?.get("authorization_type")?.takeUnless { it.isJsonNull }?.asString ?: "owner"
+    val soleCollectorName = displayOrDash(soleCollector?.get("full_name")?.takeUnless { it.isJsonNull }?.asString)
+    val soleCollectorType = displayOrDash(soleCollector?.get("authorization_type")?.takeUnless { it.isJsonNull }?.asString)
     var selectedCollectorId by remember(collectors) { mutableStateOf(soleCollectorId) }
     var selectedCollectorLabel by remember(collectors) {
         mutableStateOf(if (soleCollector != null) "$soleCollectorName · $soleCollectorType" else "")
@@ -2442,16 +2427,17 @@ private fun VerifyCollectionDialog(
     var menuExpanded by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
 
-    val parcelLabel = parcel?.get("parcel_label")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
-        ?: parcel?.get("description")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
-        ?: parcel?.get("tracking_number")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
-        ?: parcel?.get("courier_company")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
-        ?: tx("Parcel identity unavailable", "包裹资料不可用")
-    val unitCode = parcel?.get("unit_code")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-    val recipientName = parcel?.get("recipient_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-    val courier = parcel?.get("courier_company")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-    val tracking = parcel?.get("tracking_number")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-    val description = parcel?.get("description")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+    val parcelLabel = displayOrDash(
+        parcel?.get("parcel_label")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
+            ?: parcel?.get("description")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
+            ?: parcel?.get("tracking_number")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
+            ?: parcel?.get("courier_company")?.takeUnless { it.isJsonNull }?.asString,
+    )
+    val unitCode = displayOrDash(parcel?.get("unit_code")?.takeUnless { it.isJsonNull }?.asString)
+    val recipientName = displayOrDash(parcel?.get("recipient_name")?.takeUnless { it.isJsonNull }?.asString)
+    val courier = displayOrDash(parcel?.get("courier_company")?.takeUnless { it.isJsonNull }?.asString)
+    val tracking = displayOrDash(parcel?.get("tracking_number")?.takeUnless { it.isJsonNull }?.asString)
+    val description = displayOrDash(parcel?.get("description")?.takeUnless { it.isJsonNull }?.asString)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2475,20 +2461,14 @@ private fun VerifyCollectionDialog(
                 ) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(parcelLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
-                        Text(listOf(recipientName, unitCode).filter { it.isNotBlank() }.joinToString(" · "),
+                        Text(listOf(recipientName, unitCode).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
-                        if (courier.isNotBlank() || tracking.isNotBlank()) {
-                            Text(listOf(courier, tracking.takeIf { it.isNotBlank() }?.let { "Tracking: $it" })
-                                .filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
-                                style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
-                        }
-                        if (description.isNotBlank() && description != parcelLabel) {
-                            Text(description, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
-                        }
+                        Text("$courier · Tracking: $tracking",
+                            style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                        Text(if (description == parcelLabel) "-" else description,
+                            style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                     }
                 }
-                Text(tx("Select the person physically collecting the parcel. The selected Resident is recorded as collected_by; your Guard account is recorded as verified_by.",
-                    "选择实际前来领取包裹的人。系统会将该住户记录为 collected_by，并将当前保安记录为 verified_by。"), style = MaterialTheme.typography.bodySmall)
                 when {
                     collectors.size() == 1 && selectedCollectorId.isNotBlank() -> {
                         Card(
@@ -2501,7 +2481,7 @@ private fun VerifyCollectionDialog(
                                 Spacer(Modifier.width(8.dp))
                                 Column {
                                     Text(selectedCollectorLabel, fontWeight = FontWeight.SemiBold)
-                                    Text(tx("Automatically selected (only one authorized collector)", "已自动选择（只有一位获授权领取人）"),
+                                    Text(tx("Auto-selected", "已自动选择"),
                                         style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                                 }
                             }
@@ -2542,8 +2522,6 @@ private fun VerifyCollectionDialog(
                     shape = RoundedCornerShape(13.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 )
-                Text(tx("The backend checks the selected person's active authorization, OTP expiry, one-time use and failed-attempt lockout.",
-                    "后端会检查领取人的有效授权、OTP 有效期、一次性使用状态及错误次数锁定。"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
             }
         },
         confirmButton = {
@@ -2620,7 +2598,7 @@ private fun OneTimeSecretDialog(title: String, description: String, value: Strin
                 Surface(color = CvpmsTokens.SoftBlue, shape = RoundedCornerShape(16.dp)) {
                     Text(value, modifier = Modifier.fillMaxWidth().padding(18.dp), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
                 }
-                Text(tx("For security, this value is shown only after creation. Share it securely before closing this screen."), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                Text(tx("Shown once. Save it before closing.", "此代码只显示一次，关闭前请保存。"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
             }
         },
         confirmButton = {
@@ -2658,10 +2636,9 @@ private fun QrPassDialog(
                         Image(bitmap.asImageBitmap(), contentDescription = tx("One-time visitor QR pass"), modifier = Modifier.padding(10.dp).size(208.dp))
                     }
                 }
-                Text(tx("Show this QR at the security gate. The pass is validated by the backend and can be used only once before expiry.","请在保安岗亭出示此 QR。通行证由后端验证，并且只能在有效期内使用一次。"), style = MaterialTheme.typography.bodySmall)
-                if (visitorName.isNotBlank()) Text(visitorName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
-                if (expiresAt.isNotBlank()) Text(tx("Valid until: ", "有效至：") + expiresAt, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
-                Text(tx("Keep the QR private. Anyone holding it may attempt to present it before it expires."), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Warning)
+                Text(displayOrDash(visitorName), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
+                Text(tx("Valid until: ", "有效至：") + displayOrDash(expiresAt), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                Text(tx("Keep this QR private.", "请勿公开此 QR。"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Warning)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
@@ -2685,9 +2662,9 @@ private fun QrPassDialog(
 }
 
 private fun formatVisitorDateTime(value: String): String =
-    runCatching {
+    if (value.isBlank()) "-" else runCatching {
         OffsetDateTime.parse(value).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
-    }.getOrDefault(value)
+    }.getOrDefault(value).ifBlank { "-" }
 
 private fun saveVisitorQrImage(context: Context, bitmap: Bitmap, visitorName: String) {
     val fileName = "CVPMS_Visitor_QR_${System.currentTimeMillis()}.png"
@@ -2933,11 +2910,6 @@ private fun WalkInVisitorDialog(
                 Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(11.dp),
             ) {
-                Text(
-                    tx("Choose the resident's Unit, then record the visitor details. The Unit is selected by its readable address, not by entering an ID.",
-                        "选择住户的住宅单位，然后填写访客资料。通过可读的单位地址选择，不需要输入任何 ID。"),
-                    style = MaterialTheme.typography.bodySmall,
-                )
                 if (errorMessage.isNotBlank()) {
                     Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
@@ -3089,7 +3061,7 @@ private fun PendingCollectionPickerDialog(
                         val label = parcel.get("parcel_label")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
                             ?: parcel.get("description")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
                             ?: parcel.get("tracking_number")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
-                            ?: tx("Parcel")
+                            ?: "-"
                         val courier = parcel.get("courier_company")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                         val tracking = parcel.get("tracking_number")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                         val recipient = parcel.get("recipient_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
@@ -3126,30 +3098,26 @@ private fun PendingCollectionPickerDialog(
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(label, style = MaterialTheme.typography.titleSmall, color = CvpmsTokens.Navy, fontWeight = FontWeight.Bold)
-                                    if (recipient.isNotBlank() || unit.isNotBlank()) {
-                                        Text(
-                                            listOf(recipient, unit).filter { it.isNotBlank() }.joinToString(" · "),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = CvpmsTokens.PrimaryText,
-                                        )
-                                    }
-                                    if (courier.isNotBlank() || tracking.isNotBlank()) {
-                                        Text(
-                                            listOf(courier, tracking).filter { it.isNotBlank() }.joinToString(" · "),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = CvpmsTokens.SecondaryText,
-                                        )
-                                    }
-                                    if (description.isNotBlank() && description != label) {
-                                        Text(description, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
-                                    }
-                                    if (receivedAt.isNotBlank()) {
-                                        Text(
-                                            tx("Received: ") + formatVisitorDateTime(receivedAt),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = CvpmsTokens.SecondaryText,
-                                        )
-                                    }
+                                    Text(
+                                        "${displayOrDash(recipient)} · ${displayOrDash(unit)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = CvpmsTokens.PrimaryText,
+                                    )
+                                    Text(
+                                        "${displayOrDash(courier)} · ${tx("Tracking")}: ${displayOrDash(tracking)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = CvpmsTokens.SecondaryText,
+                                    )
+                                    Text(
+                                        if (description.isNotBlank() && description != label) description else "-",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = CvpmsTokens.SecondaryText,
+                                    )
+                                    Text(
+                                        tx("Received: ") + formatVisitorDateTime(receivedAt),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = CvpmsTokens.SecondaryText,
+                                    )
                                 }
                                 Icon(Icons.Outlined.ArrowForward, contentDescription = tx("Select parcel", "选择包裹"), tint = CvpmsTokens.Teal)
                             }
@@ -3189,9 +3157,6 @@ private fun AssignParcelOwnerDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(tx("Only assign this parcel after confirming the actual recipient. The selected Resident will be the only household user notified."),
-                    style = MaterialTheme.typography.bodySmall,
-                )
                 Box {
                     OutlinedButton(
                         onClick = { expanded = true },
@@ -3283,8 +3248,8 @@ private fun ManageParcelSharesDialog(
                                 horizontalArrangement = Arrangement.spacedBy(9.dp),
                             ) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(share.get("display_name")?.asString ?: tx("Resident"), fontWeight = FontWeight.SemiBold)
-                                    Text(status, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                                    Text(displayOrDash(share.get("display_name")?.takeUnless { it.isJsonNull }?.asString), fontWeight = FontWeight.SemiBold)
+                                    Text(displayOrDash(status), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                                 }
                                 if (status == "ACTIVE" && shareId.isNotBlank()) {
                                     TextButton(onClick = { onRevoke(shareId) }) {
@@ -3295,10 +3260,6 @@ private fun ManageParcelSharesDialog(
                         }
                     }
                 }
-                Text(tx("Revoking access immediately blocks parcel viewing and collection, and cancels any unused OTP for that Resident."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = CvpmsTokens.SecondaryText,
-                )
             }
         },
         confirmButton = {
