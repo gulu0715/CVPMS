@@ -20,6 +20,11 @@ import androidx.compose.ui.unit.dp
 import com.example.cvpms.ui.theme.CvpmsTokens
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import androidx.compose.ui.text.style.TextOverflow
 
 @Composable
 fun PremiumMessageStrip(message:String) {
@@ -94,13 +99,17 @@ fun PremiumDataRecordCard(
         "household" -> listOf("unit_code")
         "visitors" -> listOf("unit_code", "vehicle_plate", "purpose", "status", "checked_in_at", "checked_out_at")
         "preapprovals" -> listOf("unit_code", "visitor_phone", "purpose", "status", "expected_at", "expires_at")
-        "parcels" -> listOf("unit_code", "courier_company", "tracking_number", "description", "status", "notification_status", "received_at")
+        "parcels" -> if (role == "RESIDENT") {
+            listOf("courier_company", "received_at")
+        } else {
+            listOf("unit_code", "courier_company", "tracking_number", "description", "status", "notification_status", "received_at")
+        }
         "collections" -> if (role == "GUARD") {
             listOf("recipient_name", "unit_code", "courier_company", "tracking_number", "received_at")
         } else {
             listOf("parcel_label", "unit_code", "recipient_name", "courier_company", "tracking_number", "collected_at")
         }
-        "notifications" -> listOf("parcel_id", "message", "status", "created_at")
+        "notifications" -> listOf("message", "created_at")
         else -> item.keySet().toList().take(5)
     }
     val status = item.get("status")?.takeUnless { it.isJsonNull }?.asString
@@ -179,19 +188,33 @@ fun PremiumDataRecordCard(
             detailField(item, "Checked in at", "checked_in_at"),
             detailField(item, "Checked out at", "checked_out_at"),
         )
-        "parcels" -> listOfNotNull(
-            detailField(item, "Unit", "unit_code"),
-            detailField(item, "Recipient", "recipient_name"),
-            detailField(item, "Courier company", "courier_company"),
-            detailField(item, "Tracking number", "tracking_number"),
-            detailField(item, "Description", "description"),
-            detailField(item, "Status", "status"),
-            detailField(item, "Notification status", "notification_status"),
-            detailField(item, "Notification created at", "notification_created_at"),
-            detailField(item, "Received at", "received_at"),
-            detailField(item, "Collected at", "collected_at"),
-            detailField(item, "Access type", "access_type"),
-        )
+        "parcels" -> if (role == "RESIDENT") {
+            listOfNotNull(
+                detailField(item, "Unit", "unit_code"),
+                detailField(item, "Recipient", "recipient_name"),
+                detailField(item, "Courier company", "courier_company"),
+                detailField(item, "Tracking number", "tracking_number"),
+                detailField(item, "Description", "description"),
+                detailField(item, "Status", "status"),
+                detailField(item, "Received at", "received_at"),
+                detailField(item, "Collected at", "collected_at"),
+                detailField(item, "Access type", "access_type"),
+            )
+        } else {
+            listOfNotNull(
+                detailField(item, "Unit", "unit_code"),
+                detailField(item, "Recipient", "recipient_name"),
+                detailField(item, "Courier company", "courier_company"),
+                detailField(item, "Tracking number", "tracking_number"),
+                detailField(item, "Description", "description"),
+                detailField(item, "Status", "status"),
+                detailField(item, "Notification status", "notification_status"),
+                detailField(item, "Notification created at", "notification_created_at"),
+                detailField(item, "Received at", "received_at"),
+                detailField(item, "Collected at", "collected_at"),
+                detailField(item, "Access type", "access_type"),
+            )
+        }
         else -> emptyList()
     }
 
@@ -211,7 +234,9 @@ fun PremiumDataRecordCard(
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
-                    Text(tx(recordContext(route, role)), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText, maxLines = 1)
+                    recordContext(route, role).takeIf { it.isNotBlank() }?.let {
+                        Text(tx(it), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText, maxLines = 1)
+                    }
                 }
                 PremiumStatusBadge(displayOrDash(status))
             }
@@ -221,11 +246,25 @@ fun PremiumDataRecordCard(
                 HorizontalDivider(color = CvpmsTokens.Border.copy(alpha = 0.75f))
                 display.forEach { key ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                        Text(tx(key.replace('_', ' ').replaceFirstChar { it.uppercase() }), Modifier.weight(0.42f), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                        val fieldLabel = if (route == "notifications" && key == "created_at") {
+                            tx("Notification time", "通知时间")
+                        } else {
+                            tx(key.replace('_', ' ').replaceFirstChar { it.uppercase() })
+                        }
+                        Text(fieldLabel, Modifier.weight(0.42f), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                         val rawValue = item.get(key)?.takeUnless { it.isJsonNull }?.let { element ->
                             runCatching { if (element.isJsonPrimitive) element.asString else element.toString() }.getOrNull()
                         }
-                        Text(localizeDetailValue(displayOrDash(rawValue)), Modifier.weight(0.58f), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.PrimaryText, fontWeight = FontWeight.Medium)
+                        val displayValue = if (key.endsWith("_at")) formatRecordDateTime(rawValue) else displayOrDash(rawValue)
+                        Text(
+                            localizeDetailValue(displayValue),
+                            Modifier.weight(0.58f),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CvpmsTokens.PrimaryText,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = if (route == "notifications" && key == "message") 3 else 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
 
                     // Preserve the original masked Unit Access Key row and its Admin-only reveal action.
@@ -467,10 +506,23 @@ fun PremiumDataRecordCard(
     }
 }
 
+private fun formatRecordDateTime(value: String?): String {
+    val raw = value?.trim().orEmpty()
+    if (raw.isBlank()) return "-"
+    val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+    return runCatching {
+        OffsetDateTime.parse(raw).atZoneSameInstant(ZoneId.systemDefault()).format(formatter)
+    }.recoverCatching {
+        LocalDateTime.parse(raw.replace(' ', 'T')).format(formatter)
+    }.getOrElse {
+        raw.replace('T', ' ').take(16).ifBlank { "-" }
+    }
+}
+
 private fun detailField(item: JsonObject, label: String, key: String): Pair<String, String> {
     val element = item.get(key)?.takeUnless { it.isJsonNull }
     val value = element?.let { runCatching { if (it.isJsonPrimitive) it.asString else it.toString() }.getOrNull() }
-    return label to displayOrDash(value)
+    return label to if (key.endsWith("_at")) formatRecordDateTime(value) else displayOrDash(value)
 }
 
 @Composable
@@ -526,7 +578,7 @@ private fun localizeDetailValue(value: String): String = if (value.isBlank()) "-
 private fun recordContext(route:String,role:String)=when(route) {
     "accounts"->"Account access and roles";"residents"->"Resident membership";"units"->"Residential unit record"
     "household"->"Shared household access";"visitors"->if(role=="GUARD")"Gate visitor record" else "Visitor history for your unit"
-    "preapprovals"->"One-time visitor pass";"parcels"->"Parcel receiving record"
+    "preapprovals"->"One-time visitor pass";"parcels"->if (role == "RESIDENT") "" else "Parcel receiving record"
     "collections"->if (role == "GUARD") "Waiting for Resident pickup" else "Completed parcel collection"
-    "notifications"->"Visitor and parcel notification";else->"Community record"
+    "notifications"->"";else->"Community record"
 }

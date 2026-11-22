@@ -325,7 +325,7 @@ private fun navigationFor(role: String): List<NavItem> = when (role) {
         NavItem("preapprovals", "Visitor Pre-Approval", "Invite your visitors", Icons.Outlined.QrCode2),
         NavItem("visitors", "Visitor Record Management", "My visitor history", Icons.Outlined.Badge),
         NavItem("parcels", "Parcel Receiving Management", "My parcels", Icons.Outlined.Inventory2),
-        NavItem("collections", "Parcel Collection Management", "My collection history", Icons.Outlined.Verified),
+        NavItem("collections", "My Collection Records", "Completed parcel collections", Icons.Outlined.Verified),
         NavItem("notifications", "Notifications", "Visitor and parcel alerts", Icons.Outlined.Notifications),
         NavItem("profile", "Profile", "Account settings", Icons.Outlined.AccountCircle),
     )
@@ -338,7 +338,20 @@ private fun roleLabel(role: String) = when (role) {
 }
 
 @Composable
-internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, displayName: String, modifier: Modifier = Modifier, onNavigate: (String) -> Unit = {}, onLogout: () -> Unit = {}, initialNotificationEntityId: String = "") {
+internal fun FeatureScreen(
+    api: CvpmsApiClient,
+    route: String,
+    role: String,
+    displayName: String,
+    modifier: Modifier = Modifier,
+    onNavigate: (String) -> Unit = {},
+    onLogout: () -> Unit = {},
+    initialNotificationEntityId: String = "",
+    targetEntityRoute: String = "",
+    targetEntityId: String = "",
+    onTargetEntityHandled: () -> Unit = {},
+    onNavigateToEntity: (String, String) -> Unit = { _, _ -> },
+) {
     var response by remember(route) { mutableStateOf<JsonObject?>(null) }
     var loading by remember(route) { mutableStateOf(true) }
     var message by remember(route) { mutableStateOf("") }
@@ -346,6 +359,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     var statusFilter by remember(route) { mutableStateOf("All") }
     var parcelTab by remember(route) { mutableStateOf("my") }
     var expandedDetailsRecordId by remember(route) { mutableStateOf("") }
+    var focusRecordId by remember(route) { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var refreshKey by remember { mutableIntStateOf(0) }
     var showForm by remember { mutableStateOf(false) }
@@ -479,6 +493,25 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             null
         }
         loading = false
+    }
+
+    LaunchedEffect(route, loading, response, targetEntityRoute, targetEntityId) {
+        if (route != targetEntityRoute || loading || targetEntityId.isBlank()) return@LaunchedEffect
+        val rows = response?.get("data")?.takeIf { it.isJsonArray }?.asJsonArray
+        val matching = rows?.firstOrNull { row ->
+            row.isJsonObject && row.asJsonObject.get("id")?.takeUnless { it.isJsonNull }?.asString == targetEntityId
+        }?.takeIf { it.isJsonObject }?.asJsonObject
+        if (matching != null) {
+            focusRecordId = targetEntityId
+            expandedDetailsRecordId = targetEntityId
+            statusFilter = "All"
+            if (route == "parcels" && role == "RESIDENT") {
+                parcelTab = if (matching.get("is_owner")?.asBoolean == true) "my" else "shared"
+            }
+        } else {
+            message = tx("This record is no longer available.", "这条记录已不存在或你目前无权查看。")
+        }
+        onTargetEntityHandled()
     }
 
     LaunchedEffect(route, loading, response, initialNotificationEntityId) {
@@ -631,7 +664,9 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(routeTitle(route, role), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
-                        Text(routeSubtitle(route, role), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
+                        routeSubtitle(route, role).takeIf { it.isNotBlank() }?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
+                        }
                     }
                     if (role == "ADMIN" && route in setOf("units", "residents")) {
                         val targetRoute = if (route == "units") "residents" else "units"
@@ -664,6 +699,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                             when {
                                 route == "collections" && role == "GUARD" -> "No parcels to verify"
                                 route == "collections" && role == "RESIDENT" -> "No collection history"
+                                route == "notifications" -> "No notifications yet"
                                 else -> "No records yet"
                             },
                             emptyDescription(route, role),
@@ -672,7 +708,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                         else {
                             OutlinedTextField(
                                 value = searchQuery,
-                                onValueChange = { searchQuery = it },
+                                onValueChange = { searchQuery = it; focusRecordId = "" },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
                                 shape = RoundedCornerShape(13.dp),
@@ -693,13 +729,19 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                                     unfocusedContainerColor = CvpmsTokens.Surface,
                                 ),
                             )
-                            if (route != "collections") {
+                            val filterOptions = when {
+                                route == "notifications" -> listOf("All", "Unread", "Read")
+                                route == "parcels" && role == "RESIDENT" -> listOf("All", "Awaiting Collection", "Collected")
+                                route != "collections" -> listOf("All", "Pending", "Active", "Completed")
+                                else -> emptyList()
+                            }
+                            if (filterOptions.isNotEmpty()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    listOf("All", "Pending", "Active", "Completed").forEach { option ->
+                                    filterOptions.forEach { option ->
                                         FilterChip(
                                             selected = statusFilter == option,
                                             onClick = { statusFilter = option },
@@ -712,6 +754,12 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                                         )
                                     }
                                 }
+                            }
+                            if (focusRecordId.isNotBlank()) {
+                                TextButton(
+                                    onClick = { focusRecordId = ""; expandedDetailsRecordId = "" },
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                ) { Text(tx("Show all records", "显示全部记录")) }
                             }
                             if (route == "parcels" && role == "RESIDENT") {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -733,27 +781,40 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                                 if (!element.isJsonObject) false
                                 else {
                                     val item = element.asJsonObject
-                                    val matchesQuery = searchQuery.isBlank() || item.toString().contains(searchQuery.trim(), ignoreCase = true)
+                                    val searchableText = when {
+                                        route == "notifications" ->
+                                            listOf("title", "message", "created_at").mapNotNull(item::displayText).joinToString(" ")
+                                        route == "parcels" && role == "RESIDENT" ->
+                                            listOf("parcel_label", "courier_company", "tracking_number", "description", "unit_code", "status")
+                                                .mapNotNull(item::displayText).joinToString(" ")
+                                        else -> item.toString()
+                                    }
+                                    val matchesQuery = if (focusRecordId.isNotBlank()) {
+                                        item.get("id")?.takeUnless { it.isJsonNull }?.asString == focusRecordId
+                                    } else {
+                                        searchQuery.isBlank() || searchableText.contains(searchQuery.trim(), ignoreCase = true)
+                                    }
                                     val matchesParcelTab = route != "parcels" || role != "RESIDENT" ||
                                         if (parcelTab == "my") item.get("is_owner")?.asBoolean == true
                                         else item.get("is_shared_with_me")?.asBoolean == true
-                                    val status = item.get("status")?.takeUnless { it.isJsonNull }?.asString.orEmpty().uppercase()
-                                    val matchesStatus = when (statusFilter) {
-                                        "Pending" -> status.contains("PENDING") || status.contains("AWAITING")
-                                        "Active" -> status == "ACTIVE" || status == "CHECKED_IN"
-                                        "Completed" -> status in setOf("CHECKED_OUT", "COLLECTED", "USED")
-                                        else -> true
-                                    }
+                                    val status = item.get("status")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                    val matchesStatus = matchesRecordStatusFilter(route, role, statusFilter, status)
                                     matchesQuery && matchesStatus && matchesParcelTab
                                 }
                             }
                             if (filteredRows.isEmpty()) {
                                 PremiumEmptyState(
-                                    if (route == "collections") "No matching parcels" else "No matching records",
-                                    if (route == "collections")
-                                        "Try another parcel name, Resident, Unit or tracking number."
-                                    else "Try a different search term or select another status filter.",
-                                    onRetry = { searchQuery = ""; statusFilter = "All" },
+                                    when {
+                                        route == "collections" -> "No matching parcels"
+                                        route == "notifications" -> "No matching notifications"
+                                        else -> "No matching records"
+                                    },
+                                    when {
+                                        route == "collections" -> "Try another parcel name, Resident, Unit or tracking number."
+                                        route == "notifications" -> "Try another notification title or message."
+                                        else -> "Try a different search term or select another status filter."
+                                    },
+                                    onRetry = { searchQuery = ""; statusFilter = "All"; focusRecordId = "" },
                                 )
                             } else LazyColumn(
                                 Modifier.weight(1f),
@@ -1133,6 +1194,8 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
         val notification = selectedNotification!!
         val notificationType = notification.get("notification_type")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
         val relatedEntityId = notification.get("related_entity_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+        val notificationSource = notification.get("source")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+        val destinationRoute = notificationDestination(notificationSource, notificationType)
         val visitorPassNotification = notificationType.startsWith("visitor_pass_")
         val qrUnavailableMessage = tx("This QR pass is no longer available or cannot be recovered.", "此二维码已不可用或无法恢复。")
         AlertDialog(
@@ -1142,57 +1205,68 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(displayOrDash(notification.get("message")?.takeUnless { it.isJsonNull }?.asString))
                     val createdAt = notification.get("created_at")?.takeUnless { it.isJsonNull }?.asString
-                    Text(tx("Received at", "接收时间") + ": " + formatVisitorDateTime(createdAt.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val status = notification.get("status")?.takeUnless { it.isJsonNull }?.asString
+                    Text(tx("Notification time", "通知时间") + ": " + displayOrDash(createdAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tx("Status", "状态") + ": " + displayOrDash(status), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (notificationQrLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
-                if (visitorPassNotification && relatedEntityId.isNotBlank()) {
-                    TextButton(
-                        enabled = !notificationQrLoading,
-                        onClick = {
-                            scope.launch {
-                                notificationQrLoading = true
-                                try {
-                                    val passResponse = api.get("visitor-pre-approvals/")
-                                    val passes = passResponse.get("data")?.takeIf { it.isJsonArray }?.asJsonArray ?: JsonArray()
-                                    val pass = passes.firstOrNull { row ->
-                                        row.isJsonObject && row.asJsonObject.get("id")?.takeUnless { it.isJsonNull }?.asString == relatedEntityId
-                                    }?.takeIf { it.isJsonObject }?.asJsonObject
-                                    var token = pass?.get("qr_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                                    val visitorName = pass?.get("visitor_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                                    var expiry = pass?.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                                    if (token.isBlank() && pass?.get("can_regenerate_qr")?.asBoolean == true) {
-                                        val refreshed = api.post("visitor-pre-approvals/$relatedEntityId/regenerate/")
-                                        val data = refreshed.get("data")?.takeIf { it.isJsonObject }?.asJsonObject
-                                        token = data?.get("pass_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                                        if (expiry.isBlank()) expiry = data?.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (visitorPassNotification && relatedEntityId.isNotBlank()) {
+                        TextButton(
+                            enabled = !notificationQrLoading,
+                            onClick = {
+                                scope.launch {
+                                    notificationQrLoading = true
+                                    try {
+                                        val passResponse = api.get("visitor-pre-approvals/")
+                                        val passes = passResponse.get("data")?.takeIf { it.isJsonArray }?.asJsonArray ?: JsonArray()
+                                        val pass = passes.firstOrNull { row ->
+                                            row.isJsonObject && row.asJsonObject.get("id")?.takeUnless { it.isJsonNull }?.asString == relatedEntityId
+                                        }?.takeIf { it.isJsonObject }?.asJsonObject
+                                        var token = pass?.get("qr_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                        val visitorName = pass?.get("visitor_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                        var expiry = pass?.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                        if (token.isBlank() && pass?.get("can_regenerate_qr")?.asBoolean == true) {
+                                            val refreshed = api.post("visitor-pre-approvals/$relatedEntityId/regenerate/")
+                                            val data = refreshed.get("data")?.takeIf { it.isJsonObject }?.asJsonObject
+                                            token = data?.get("pass_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                            if (expiry.isBlank()) expiry = data?.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                        }
+                                        if (token.isBlank()) {
+                                            message = qrUnavailableMessage
+                                        } else {
+                                            qrPayload = token
+                                            qrVisitorName = visitorName
+                                            qrExpiresAt = formatVisitorDateTime(expiry)
+                                            selectedNotification = null
+                                        }
+                                    } catch (error: Exception) {
+                                        message = friendlyError(error)
+                                    } finally {
+                                        notificationQrLoading = false
                                     }
-                                    if (token.isBlank()) {
-                                        message = qrUnavailableMessage
-                                    } else {
-                                        qrPayload = token
-                                        qrVisitorName = visitorName
-                                        qrExpiresAt = formatVisitorDateTime(expiry)
-                                        selectedNotification = null
-                                    }
-                                } catch (error: Exception) {
-                                    message = friendlyError(error)
-                                } finally {
-                                    notificationQrLoading = false
                                 }
-                            }
-                        },
-                    ) { Text(tx("Show QR code", "显示二维码")) }
-                } else {
-                    TextButton(onClick = { selectedNotification = null }) { Text(tx("Close", "关闭")) }
+                            },
+                        ) { Text(tx("Show QR code", "显示二维码")) }
+                    }
+                    if (destinationRoute != null && relatedEntityId.isNotBlank()) {
+                        TextButton(
+                            onClick = {
+                                selectedNotification = null
+                                onNavigateToEntity(destinationRoute, relatedEntityId)
+                            },
+                        ) {
+                            Text(tx(
+                                if (destinationRoute == "parcels") "Open parcel" else "Open related record",
+                                if (destinationRoute == "parcels") "打开包裹" else "查看相关记录",
+                            ))
+                        }
+                    }
                 }
             },
-            dismissButton = {
-                if (visitorPassNotification) {
-                    TextButton(onClick = { selectedNotification = null }) { Text(tx("Close", "关闭")) }
-                }
-            },
+            dismissButton = { TextButton(onClick = { selectedNotification = null }) { Text(tx("Close", "关闭")) } },
         )
     }
 
@@ -1421,15 +1495,6 @@ private fun HouseholdContent(
                             Text(tx("Household members","家庭成员"), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.82f))
                         }
                     }
-                }
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = onRetry, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                    Icon(Icons.Outlined.Refresh, null)
-                    Spacer(Modifier.width(7.dp))
-                    Text(tx("Refresh household","刷新家庭成员"))
                 }
             }
         }
@@ -2236,57 +2301,113 @@ private fun VisitorPassFormDialog(
         titleContentColor = CvpmsTokens.Navy,
         textContentColor = CvpmsTokens.SecondaryText,
         title = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(tx("VISITOR PRE-APPROVAL"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
                 Text(tx("Create visitor pass", "建立访客通行证"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         },
         text = {
             Column(
-                Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(11.dp),
+                Modifier.heightIn(max = 450.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 if (errorMessage.isNotBlank()) Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(visitorName, { visitorName = it }, label = { Text(tx("Visitor name", "访客姓名")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(visitorPhone, { visitorPhone = it }, label = { Text(tx("Phone (optional)", "电话（选填）")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(vehiclePlate, { vehiclePlate = it }, label = { Text(tx("Vehicle plate (optional)", "车牌号码（选填）")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(purpose, { purpose = it }, label = { Text(tx("Purpose (optional)", "来访目的（选填）")) }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                OutlinedTextField(
+                    value = visitorName,
+                    onValueChange = { visitorName = it },
+                    label = { Text(tx("Visitor name", "访客姓名")) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = visitorPhone,
+                        onValueChange = { visitorPhone = it },
+                        label = { Text(tx("Phone (optional)", "电话（选填）")) },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = vehiclePlate,
+                        onValueChange = { vehiclePlate = it },
+                        label = { Text(tx("Plate (optional)", "车牌（选填）")) },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                    )
+                }
+                OutlinedTextField(
+                    value = purpose,
+                    onValueChange = { purpose = it },
+                    label = { Text(tx("Purpose (optional)", "来访目的（选填）")) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
                 Text(tx("Expected arrival", "预计抵达时间"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                OutlinedButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        DatePickerDialog(
-                            context,
-                            { _, year, month, day -> expectedAt = expectedAt.withDate(LocalDate.of(year, month + 1, day)) },
-                            expectedAt.year, expectedAt.monthValue - 1, expectedAt.dayOfMonth,
-                        ).show()
-                    },
-                ) { Icon(Icons.Outlined.CalendarMonth, null); Spacer(Modifier.width(8.dp)); Text(expectedAt.format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))) }
-                OutlinedButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        TimePickerDialog(
-                            context,
-                            { _, hour, minute -> expectedAt = expectedAt.withTime(LocalTime.of(hour, minute)) },
-                            expectedAt.hour, expectedAt.minute, true,
-                        ).show()
-                    },
-                ) { Icon(Icons.Outlined.Schedule, null); Spacer(Modifier.width(8.dp)); Text(expectedAt.format(DateTimeFormatter.ofPattern("HH:mm"))) }
-                Text(tx("Pass validity", "通行证有效时长"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        onClick = {
+                            DatePickerDialog(
+                                context,
+                                { _, year, month, day -> expectedAt = expectedAt.withDate(LocalDate.of(year, month + 1, day)) },
+                                expectedAt.year, expectedAt.monthValue - 1, expectedAt.dayOfMonth,
+                            ).show()
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Icon(Icons.Outlined.CalendarMonth, null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(expectedAt.format(DateTimeFormatter.ofPattern("yyyy-MM-dd")), maxLines = 1)
+                    }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        onClick = {
+                            TimePickerDialog(
+                                context,
+                                { _, hour, minute -> expectedAt = expectedAt.withTime(LocalTime.of(hour, minute)) },
+                                expectedAt.hour, expectedAt.minute, true,
+                            ).show()
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Icon(Icons.Outlined.Schedule, null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(expectedAt.format(DateTimeFormatter.ofPattern("HH:mm")), maxLines = 1)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(tx("Pass validity", "通行证有效时长"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.weight(1f))
+                    Text(tx("Expires at", "有效至"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     listOf(30, 60, 120, 240).forEach { minutes ->
                         FilterChip(
                             selected = durationMinutes == minutes,
                             onClick = { durationMinutes = minutes },
-                            label = { Text(when (minutes) { 30 -> tx("30 min", "半小时"); 60 -> tx("1 hour", "1 小时"); 120 -> tx("2 hours", "2 小时"); else -> tx("4 hours", "4 小时") }) },
+                            label = {
+                                Text(
+                                    when (minutes) {
+                                        30 -> tx("30 min", "半小时")
+                                        60 -> tx("1 hour", "1 小时")
+                                        120 -> tx("2 hours", "2 小时")
+                                        else -> tx("4 hours", "4 小时")
+                                    },
+                                    maxLines = 1,
+                                )
+                            },
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
-                Surface(color = CvpmsTokens.SoftBlue, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(tx("Expires at", "过期时间"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
-                        Text(expiryAt.format(displayFormat), style = MaterialTheme.typography.titleMedium, color = CvpmsTokens.Navy, fontWeight = FontWeight.Bold)
-                    }
+                Surface(color = CvpmsTokens.SoftBlue, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        expiryAt.format(displayFormat),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = CvpmsTokens.Navy,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
                 if (!expectedIsValid) Text(tx("Expected arrival cannot be in the past.", "预计抵达时间不能早于现在。"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
@@ -2762,7 +2883,7 @@ private fun routeTitle(route: String, role: String) = tx(
         "parcels" -> "Parcel Receiving Management"
         "collections" -> when (role) {
             "GUARD" -> "Parcel Collection Verification"
-            "RESIDENT" -> "My Collection History"
+            "RESIDENT" -> "My Collection Records"
             else -> "Parcel Collection Management"
         }
         "notifications" -> "In-App Notifications"
@@ -2777,7 +2898,7 @@ private fun routeTitle(route: String, role: String) = tx(
         "parcels" -> "包裹接收管理"
         "collections" -> when (role) {
             "GUARD" -> "包裹领取核验"
-            "RESIDENT" -> "我的领取记录"
+            "RESIDENT" -> "我的包裹领取记录"
             else -> "包裹领取管理"
         }
         "notifications" -> "应用内通知"
@@ -2800,6 +2921,7 @@ private fun routeSubtitle(route: String, role: String) = tx(
             "RESIDENT" -> "View completed parcel collection records."
             else -> "Review parcel collection records."
         }
+        "notifications" -> ""
         else -> "Review current records and status."
     },
     when (route) {
@@ -2815,6 +2937,7 @@ private fun routeSubtitle(route: String, role: String) = tx(
             "RESIDENT" -> "查看已完成的包裹领取记录。"
             else -> "查看包裹领取记录。"
         }
+        "notifications" -> ""
         else -> "查看当前记录与状态。"
     }
 )

@@ -30,6 +30,7 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
     // Every role starts at Dashboard. Pending work is surfaced there rather than forcing navigation.
     var selected by remember(role,initialNotificationEntityId){mutableStateOf(if(initialNotificationEntityId.isNotBlank() && items.any{it.route=="notifications"}) "notifications" else "dashboard")}
     var showMore by remember{mutableStateOf(false)}
+    var pendingEntityNavigation by remember { mutableStateOf<Pair<String, String>?>(null) }
     val pinned=when(role){"ADMIN"->listOf("dashboard","accounts","units");"GUARD"->listOf("dashboard","qrvalidate","parcels");else->listOf("dashboard","preapprovals","parcels")}
     val pinnedItems=pinned.mapNotNull{r->items.firstOrNull{it.route==r}}
     val overflow=items.filter{it.route !in pinned}
@@ -120,6 +121,15 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
                     Modifier.weight(1f).fillMaxHeight(),
                     onNavigate = { target -> if (items.any { it.route == target } || target == "residents") selected = target },
                     initialNotificationEntityId = initialNotificationEntityId,
+                    targetEntityRoute = pendingEntityNavigation?.first.orEmpty(),
+                    targetEntityId = pendingEntityNavigation?.second.orEmpty(),
+                    onTargetEntityHandled = { pendingEntityNavigation = null },
+                    onNavigateToEntity = { targetRoute, entityId ->
+                        if (items.any { it.route == targetRoute }) {
+                            pendingEntityNavigation = targetRoute to entityId
+                            selected = targetRoute
+                        }
+                    },
                 )
             }
         }
@@ -128,7 +138,7 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=18.dp).padding(bottom=18.dp)) {
             Text(tx("Workspace menu","工作区菜单"),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy)
             Text(tx("More tools for ${roleLabel(role).lowercase()}","更多${if(role=="ADMIN") "管理员" else if(role=="GUARD") "保安" else "住户"}工具"),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.SecondaryText,modifier=Modifier.padding(top=3.dp,bottom=12.dp))
-            overflow.forEach{item->NavigationDrawerItem(label={Column{Text(localizedRouteTitle(item.route),fontWeight=FontWeight.SemiBold);Text(localizedRouteSubtitle(item.route),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.SecondaryText)}},selected=selected==item.route,onClick={selected=item.route;showMore=false},icon={Icon(item.icon,null)},modifier=Modifier.padding(vertical=2.dp),colors=NavigationDrawerItemDefaults.colors(selectedContainerColor=CvpmsTokens.SoftBlue,selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.PrimaryText))}
+            overflow.forEach{item->NavigationDrawerItem(label={Column{Text(localizedRouteTitle(item.route, role),fontWeight=FontWeight.SemiBold);Text(localizedRouteSubtitle(item.route, role),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.SecondaryText)}},selected=selected==item.route,onClick={selected=item.route;showMore=false},icon={Icon(item.icon,null)},modifier=Modifier.padding(vertical=2.dp),colors=NavigationDrawerItemDefaults.colors(selectedContainerColor=CvpmsTokens.SoftBlue,selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.PrimaryText))}
             HorizontalDivider(Modifier.padding(vertical=10.dp),color=CvpmsTokens.Border)
             NavigationDrawerItem(label={Text(tx("Sign out","退出登录"),fontWeight=FontWeight.SemiBold)},selected=false,onClick={showMore=false;onLogout()},icon={Icon(Icons.AutoMirrored.Outlined.Logout,null)},colors=NavigationDrawerItemDefaults.colors(unselectedIconColor=CvpmsTokens.Error,unselectedTextColor=CvpmsTokens.Error))
         }
@@ -160,7 +170,7 @@ private fun nativeNavigationFor(role:String):List<NativeNavItem> = when(role) {
         NativeNavItem("preapprovals","Visitor Pre-Approval Management","Invite your visitors",Icons.Outlined.QrCode2),
         NativeNavItem("visitors","Visitor Record Management","My visitor history",Icons.Outlined.Badge),
         NativeNavItem("parcels","Parcel Receiving Management","My parcels",Icons.Outlined.Inventory2),
-        NativeNavItem("collections","Parcel Collection Management","My collection history",Icons.Outlined.Verified),
+        NativeNavItem("collections","My Collection Records","Completed parcel collections",Icons.Outlined.Verified),
         NativeNavItem("notifications","Notifications","Your personal updates",Icons.Outlined.Notifications),
         NativeNavItem("profile","Profile","Account settings",Icons.Outlined.AccountCircle))
 }
@@ -168,14 +178,72 @@ private fun bottomLabel(route:String)=when(route){"dashboard"->"Home";"accounts"
 private fun roleLabel(role:String)=when(role){"ADMIN"->"ADMINISTRATOR";"GUARD"->"SECURITY GUARD";else->"RESIDENT"}
 
 @Composable
-private fun localizedRouteTitle(route:String):String = tx(
-    when(route){"dashboard"->"Dashboard";"accounts"->"User Account Management";"residents"->"Residents";"units"->"Resident & Unit Management";"household"->"Household Members";"visitors"->"Visitor Record Management";"preapprovals"->"Visitor Pre-Approval Management";"parcels"->"Parcel Receiving Management";"collections"->"Parcel Collection Management";"notifications"->"In-App Notifications";"qrvalidate"->"Visitor QR Validation";"profile"->"Profile";else->"Dashboard"},
-    when(route){"dashboard"->"控制台";"accounts"->"用户账号管理";"residents"->"住户";"units"->"住户与单位管理";"household"->"家庭成员";"visitors"->"访客记录管理";"preapprovals"->"访客预先批准管理";"parcels"->"包裹接收管理";"collections"->"包裹领取管理";"notifications"->"应用内通知";"qrvalidate"->"访客二维码验证";"profile"->"个人资料";else->"控制台"}
+private fun localizedRouteTitle(route:String, role:String):String = tx(
+    when {
+        route == "collections" && role == "RESIDENT" -> "My Collection Records"
+        route == "dashboard" -> "Dashboard"
+        route == "accounts" -> "User Account Management"
+        route == "residents" -> "Residents"
+        route == "units" -> "Resident & Unit Management"
+        route == "household" -> "Household Members"
+        route == "visitors" -> "Visitor Record Management"
+        route == "preapprovals" -> "Visitor Pre-Approval Management"
+        route == "parcels" -> "Parcel Receiving Management"
+        route == "collections" -> "Parcel Collection Management"
+        route == "notifications" -> "In-App Notifications"
+        route == "qrvalidate" -> "Visitor QR Validation"
+        route == "profile" -> "Profile"
+        else -> "Dashboard"
+    },
+    when {
+        route == "collections" && role == "RESIDENT" -> "我的包裹领取记录"
+        route == "dashboard" -> "控制台"
+        route == "accounts" -> "用户账号管理"
+        route == "residents" -> "住户"
+        route == "units" -> "住户与单位管理"
+        route == "household" -> "家庭成员"
+        route == "visitors" -> "访客记录管理"
+        route == "preapprovals" -> "访客预先批准管理"
+        route == "parcels" -> "包裹接收管理"
+        route == "collections" -> "包裹领取管理"
+        route == "notifications" -> "应用内通知"
+        route == "qrvalidate" -> "访客二维码验证"
+        route == "profile" -> "个人资料"
+        else -> "控制台"
+    }
 )
 @Composable
-private fun localizedRouteSubtitle(route:String):String = tx(
-    when(route){"dashboard"->"Community overview";"accounts"->"Account access and roles";"residents"->"Resident records under Resident & Unit Management";"units"->"Residential units";"household"->"Independent household accounts";"visitors"->"Check-in and check-out";"preapprovals"->"Visitor passes";"parcels"->"Received parcels";"collections"->"Verified collections";"notifications"->"Parcel notifications";"qrvalidate"->"Scan one-time pass";else->"Account settings"},
-    when(route){"dashboard"->"社区概览";"accounts"->"账号与权限";"residents"->"住户与单位管理中的住户资料";"units"->"住宅单位";"household"->"独立家庭账号";"visitors"->"访客登记与离场";"preapprovals"->"访客通行证";"parcels"->"已接收的包裹";"collections"->"已验证的领取记录";"notifications"->"包裹通知";"qrvalidate"->"扫描一次性通行证";else->"账号设置"}
+private fun localizedRouteSubtitle(route:String, role:String):String = tx(
+    when {
+        route == "collections" && role == "RESIDENT" -> "Your completed parcel collection records"
+        route == "dashboard" -> "Community overview"
+        route == "accounts" -> "Account access and roles"
+        route == "residents" -> "Resident records under Resident & Unit Management"
+        route == "units" -> "Residential units"
+        route == "household" -> "Independent household accounts"
+        route == "visitors" -> "Check-in and check-out"
+        route == "preapprovals" -> "Visitor passes"
+        route == "parcels" -> "Received parcels"
+        route == "collections" -> "Verified collections"
+        route == "notifications" -> "Parcel notifications"
+        route == "qrvalidate" -> "Scan one-time pass"
+        else -> "Account settings"
+    },
+    when {
+        route == "collections" && role == "RESIDENT" -> "已完成的包裹领取记录"
+        route == "dashboard" -> "社区概览"
+        route == "accounts" -> "账号与权限"
+        route == "residents" -> "住户与单位管理中的住户资料"
+        route == "units" -> "住宅单位"
+        route == "household" -> "独立家庭账号"
+        route == "visitors" -> "访客登记与离场"
+        route == "preapprovals" -> "访客通行证"
+        route == "parcels" -> "已接收的包裹"
+        route == "collections" -> "已验证的领取记录"
+        route == "notifications" -> "包裹通知"
+        route == "qrvalidate" -> "扫描一次性通行证"
+        else -> "账号设置"
+    }
 )
 @Composable
 private fun localizedBottomLabel(route:String):String = tx(bottomLabel(route), when(route){"dashboard"->"主页";"accounts"->"账号";"units"->"单位";"visitors"->"访客";"qrvalidate"->"二维码";"preapprovals"->"通行证";else->"更多"})

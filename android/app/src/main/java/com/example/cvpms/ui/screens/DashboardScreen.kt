@@ -81,7 +81,7 @@ fun DashboardScreen(
     val subtitle = when (role) {
         "ADMIN" -> tx("Your community, at a glance.","一览社区整体情况。")
         "GUARD" -> tx("A clear view of today's gate operations.","清晰掌握今日门岗运作。")
-        else -> tx("Your home and community, in one place.","在一个地方掌握你的住家与社区资讯。")
+        else -> ""
     }
     val greeting = displayOrDash(name).substringBefore(' ')
 
@@ -91,7 +91,7 @@ fun DashboardScreen(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(tx("Good day, $greeting","你好，$greeting"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = CvpmsTokens.SecondaryText)
+            if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = CvpmsTokens.SecondaryText)
         }
 
         if (message.isNotBlank()) {
@@ -100,6 +100,7 @@ fun DashboardScreen(
             }
         }
 
+        if (role != "RESIDENT") {
         Surface(color = CvpmsTokens.Navy, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(20.dp),
@@ -124,6 +125,7 @@ fun DashboardScreen(
                 }
             }
         }
+        }
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -144,8 +146,17 @@ fun DashboardScreen(
                         ) {
                             Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(color = CvpmsTokens.SoftBlue, shape = RoundedCornerShape(10.dp), modifier = Modifier.size(34.dp)) {
-                                        Icon(link.icon, null, tint = CvpmsTokens.Blue, modifier = Modifier.padding(8.dp))
+                                    Surface(
+                                        color = CvpmsTokens.SoftBlue,
+                                        shape = RoundedCornerShape(if (role == "RESIDENT") 14.dp else 10.dp),
+                                        modifier = Modifier.size(if (role == "RESIDENT") 52.dp else 34.dp),
+                                    ) {
+                                        Icon(
+                                            link.icon,
+                                            null,
+                                            tint = CvpmsTokens.Blue,
+                                            modifier = Modifier.padding(if (role == "RESIDENT") 13.dp else 8.dp),
+                                        )
                                     }
                                     Spacer(Modifier.weight(1f))
                                     Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, tint = CvpmsTokens.SecondaryText, modifier = Modifier.size(16.dp))
