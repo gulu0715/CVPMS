@@ -67,7 +67,7 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
         bottomBar={
             if (!useNavigationRail) {
             NavigationBar(containerColor=CvpmsTokens.Surface,tonalElevation=0.dp) {
-                pinnedItems.forEach{item->NavigationBarItem(selected=selected==item.route,onClick={selected=item.route},icon={Icon(item.icon,item.title)},label={Text(localizedBottomLabel(item.route),maxLines=1)},colors=NavigationBarItemDefaults.colors(selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,indicatorColor=CvpmsTokens.SoftBlue,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.SecondaryText))}
+                pinnedItems.forEach{item->NavigationBarItem(selected=selected==item.route,onClick={selected=item.route},icon={Icon(item.icon,item.title)},label={Text(localizedBottomLabel(item.route, role),maxLines=1)},colors=NavigationBarItemDefaults.colors(selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,indicatorColor=CvpmsTokens.SoftBlue,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.SecondaryText))}
                 NavigationBarItem(selected=selected !in pinned,onClick={showMore=true},icon={Icon(Icons.Outlined.MoreHoriz,"More options")},label={Text(tx("More","更多"))},colors=NavigationBarItemDefaults.colors(selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,indicatorColor=CvpmsTokens.SoftBlue,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.SecondaryText))
             }
             }
@@ -85,7 +85,7 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
                                 selected = selected == item.route,
                                 onClick = { selected = item.route },
                                 icon = { Icon(item.icon, item.title) },
-                                label = { Text(localizedBottomLabel(item.route)) },
+                                label = { Text(localizedBottomLabel(item.route, role)) },
                                 alwaysShowLabel = true,
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = CvpmsTokens.Navy,
@@ -174,7 +174,16 @@ private fun nativeNavigationFor(role:String):List<NativeNavItem> = when(role) {
         NativeNavItem("notifications","Notifications","Your personal updates",Icons.Outlined.Notifications),
         NativeNavItem("profile","Profile","Account settings",Icons.Outlined.AccountCircle))
 }
-private fun bottomLabel(route:String)=when(route){"dashboard"->"Home";"accounts"->"Accounts";"units"->"Units";"visitors"->"Visitors";"qrvalidate"->"QR scan";"preapprovals"->"Passes";else->route}
+private fun bottomLabel(route:String, role:String)=when(route){
+    "dashboard" -> "Home"
+    "accounts" -> "Accounts"
+    "units" -> "Units"
+    "visitors" -> if (role == "RESIDENT") "Visitors" else "Visitors"
+    "qrvalidate" -> "QR scan"
+    "preapprovals" -> if (role == "RESIDENT") "Passes" else "Passes"
+    "parcels" -> if (role == "RESIDENT") "Parcels" else "Parcels"
+    else -> route
+}
 private fun roleLabel(role:String)=when(role){"ADMIN"->"ADMINISTRATOR";"GUARD"->"SECURITY GUARD";else->"RESIDENT"}
 
 @Composable
@@ -258,4 +267,16 @@ private fun localizedRouteSubtitle(route:String, role:String):String = tx(
     }
 )
 @Composable
-private fun localizedBottomLabel(route:String):String = tx(bottomLabel(route), when(route){"dashboard"->"主页";"accounts"->"账号";"units"->"单位";"visitors"->"访客";"qrvalidate"->"二维码";"preapprovals"->"通行证";else->"更多"})
+private fun localizedBottomLabel(route:String, role:String):String = tx(
+    bottomLabel(route, role),
+    when (route) {
+        "dashboard" -> "主页"
+        "accounts" -> "账号"
+        "units" -> "单位"
+        "visitors" -> "访客"
+        "qrvalidate" -> "二维码"
+        "preapprovals" -> "通行证"
+        "parcels" -> "包裹"
+        else -> route
+    },
+)
