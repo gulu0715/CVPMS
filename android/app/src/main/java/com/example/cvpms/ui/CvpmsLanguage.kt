@@ -154,6 +154,8 @@ private val chineseUiText = mapOf(
     "No parcels to verify" to "目前没有待核验包裹",
     "No collection history" to "目前没有领取记录",
     "No matching records" to "没有符合条件的资料",
+    "No matching parcels" to "没有符合条件的包裹",
+    "Try another parcel name, Resident, Unit or tracking number." to "请尝试其他包裹名称、住户、单位或物流单号。",
     "Try a different search term or select another status filter." to "请尝试其他搜索关键字或切换状态筛选。",
     "Refresh data" to "刷新资料",
     "Account access and roles" to "账号访问权限与角色",
