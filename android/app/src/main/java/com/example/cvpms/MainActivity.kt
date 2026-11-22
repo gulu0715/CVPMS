@@ -882,7 +882,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                         submit("visitor-pre-approvals/$passId/regenerate/", JsonObject()) { data ->
                             qrPayload = data.get("pass_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                             qrVisitorName = visitorName
-                            qrExpiresAt = data.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                            qrExpiresAt = formatVisitorDateTime(data.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty())
                         }
                     }
                     actionItem = null
@@ -2177,7 +2177,6 @@ private fun QrPassDialog(
     )
 }
 
-@Composable
 private fun formatVisitorDateTime(value: String): String =
     runCatching {
         OffsetDateTime.parse(value).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
