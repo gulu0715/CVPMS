@@ -366,7 +366,13 @@ private val chineseUiText = mapOf(
     "Parcel notification" to "包裹通知",
     "Record" to "记录",
     "Scan the resident's one-time QR pass. The server checks its approval status, expiry and usage before recording entry." to "扫描住户的一次性 QR 通行证。服务器会在登记入场前检查批准状态、有效期限及是否已使用。",
-    "Only a successful server validation can approve entry. Expired or previously used passes are rejected." to "只有服务器验证成功才可批准入场。已过期或已使用过的通行证会被拒绝。"
+    "Only a successful server validation can approve entry. Expired or previously used passes are rejected." to "只有服务器验证成功才可批准入场。已过期或已使用过的通行证会被拒绝。",
+    "Show QR" to "显示 QR",
+    "Get QR again" to "重新取得 QR",
+    "Cancel pass" to "取消通行证",
+    "Notifications" to "通知",
+    "Visitor and parcel alerts" to "访客与包裹通知",
+    "Visitor-pass and parcel notifications appear here. External push, email and SMS are not enabled." to "访客通行证与包裹通知会显示在这里。目前尚未启用外部推送、电子邮件或短信通知。"
 )
 
 @Composable
