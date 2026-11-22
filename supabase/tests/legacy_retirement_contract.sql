@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(19);
+select extensions.plan(24);
 select extensions.ok(to_regclass('public.household_invitations') is null,'household invitation table absent');
 select extensions.ok(to_regclass('public.parcel_credentials') is null and to_regclass('public.parcel_collection_credentials') is not null,'expired unit-wide OTP hashes are removed while personal credentials remain');
 select extensions.ok(to_regtype('public.invitation_status') is null,'invitation enum absent');
@@ -34,5 +34,12 @@ select extensions.ok(to_regprocedure('public.resident_get_household_overview()')
  and position('can_accept_household_invitation' in lower(pg_get_functiondef('public.resident_get_household_overview()'::regprocedure)))=0,'Household read model has no invitation contract');
 select extensions.ok(has_function_privilege('authenticated','public.resident_get_household_overview()','EXECUTE')
  and not has_function_privilege('anon','public.resident_get_household_overview()','EXECUTE'),'Household overview authenticated-only');
+select extensions.ok(to_regclass('public.user_notifications') is not null,'general in-app notifications table exists');
+select extensions.ok(to_regprocedure('public.resident_regenerate_visitor_pass(uuid)') is not null
+ and has_function_privilege('authenticated','public.resident_regenerate_visitor_pass(uuid)','EXECUTE')
+ and not has_function_privilege('anon','public.resident_regenerate_visitor_pass(uuid)','EXECUTE'),'visitor QR reissue is authenticated-only');
+select extensions.ok(exists(select 1 from pg_trigger where tgname='visitor_preapproval_created_notification' and not tgisinternal),'visitor pass creation emits an in-app notification');
+select extensions.ok((select count(*) = 2 from pg_policies where schemaname='public' and tablename='user_notifications'),'user notifications have owner-scoped read and update policies');
+select extensions.ok((select count(*) = 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='app_private' and p.proname='notify_visitor_preapproval_created'),'visitor notification trigger function is singular');
 select * from extensions.finish();
 rollback;
