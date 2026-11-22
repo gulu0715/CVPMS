@@ -774,7 +774,23 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
         )
     }
 
-    if (showForm) {
+    if (showForm && formEndpoint == "visitor-pre-approvals/") {
+        VisitorPassFormDialog(
+            busy = busy,
+            errorMessage = message,
+            onDismiss = { showForm = false; message = "" },
+            onSubmit = { payload ->
+                scope.launch {
+                    val submitted = submit(formEndpoint, payload) { data ->
+                        qrPayload = data.get("pass_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                        qrVisitorName = data.get("visitor_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                        qrExpiresAt = data.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                    }
+                    if (submitted) { showForm = false; message = "" }
+                }
+            },
+        )
+    } else if (showForm) {
         CvpmsFormDialog(title = formTitle, fields = formSpec, busy = busy, errorMessage = message, onDismiss = { showForm = false; message = "" }, onSubmit = { payload ->
             scope.launch {
                 val submitted = submit(formEndpoint, payload) { data ->
@@ -782,11 +798,6 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                         secretTitle = "New Unit Access Key"
                         secretDescription = "The key is verified by its bcrypt hash and can be shown again from Unit Management. Share it only with the Residents who belong to this Unit."
                         secretValue = data.get("unit_access_key").asString
-                    }
-                    if (formEndpoint == "visitor-pre-approvals/" && data.has("pass_payload")) {
-                        qrPayload = data.get("pass_payload").asString
-                        qrVisitorName = data.get("visitor_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                        qrExpiresAt = data.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     }
                     if (formEndpoint == "parcels/" && data.get("collection_otp")?.takeUnless { it.isJsonNull } != null) {
                         secretTitle = "Parcel collection OTP"
@@ -1723,6 +1734,119 @@ private fun ParcelReceiveDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel","取消")) } },
     )
 }
+
+@Composable
+private fun VisitorPassFormDialog(
+    busy: Boolean,
+    errorMessage: String,
+    onDismiss: () -> Unit,
+    onSubmit: (JsonObject) -> Unit,
+) {
+    val context = LocalContext.current
+    var visitorName by remember { mutableStateOf("") }
+    var visitorPhone by remember { mutableStateOf("") }
+    var vehiclePlate by remember { mutableStateOf("") }
+    var purpose by remember { mutableStateOf("") }
+    var expectedAt by remember { mutableStateOf(LocalDateTime.now().plusMinutes(30).withSecond(0).withNano(0)) }
+    var durationMinutes by remember { mutableIntStateOf(120) }
+    val displayFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+    val expiryAt = expectedAt.plusMinutes(durationMinutes.toLong())
+    val expectedIsValid = !expectedAt.isBefore(LocalDateTime.now().minusMinutes(1))
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = CvpmsTokens.Surface,
+        titleContentColor = CvpmsTokens.Navy,
+        textContentColor = CvpmsTokens.SecondaryText,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(tx("VISITOR PRE-APPROVAL"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
+                Text(tx("Create visitor pass", "建立访客通行证"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(
+                Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(11.dp),
+            ) {
+                Text(tx("Choose the visitor's expected arrival and how long the pass remains valid.", "选择访客预计抵达日期与时间，以及通行证有效时长。"), style = MaterialTheme.typography.bodySmall)
+                if (errorMessage.isNotBlank()) Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(visitorName, { visitorName = it }, label = { Text(tx("Visitor name", "访客姓名")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(visitorPhone, { visitorPhone = it }, label = { Text(tx("Phone (optional)", "电话（选填）")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(vehiclePlate, { vehiclePlate = it }, label = { Text(tx("Vehicle plate (optional)", "车牌号码（选填）")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(purpose, { purpose = it }, label = { Text(tx("Purpose (optional)", "来访目的（选填）")) }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                Text(tx("Expected arrival", "预计抵达时间"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        DatePickerDialog(
+                            context,
+                            { _, year, month, day -> expectedAt = expectedAt.withDate(LocalDate.of(year, month + 1, day)) },
+                            expectedAt.year, expectedAt.monthValue - 1, expectedAt.dayOfMonth,
+                        ).show()
+                    },
+                ) { Icon(Icons.Outlined.CalendarMonth, null); Spacer(Modifier.width(8.dp)); Text(expectedAt.format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))) }
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        TimePickerDialog(
+                            context,
+                            { _, hour, minute -> expectedAt = expectedAt.withTime(LocalTime.of(hour, minute)) },
+                            expectedAt.hour, expectedAt.minute, true,
+                        ).show()
+                    },
+                ) { Icon(Icons.Outlined.Schedule, null); Spacer(Modifier.width(8.dp)); Text(expectedAt.format(DateTimeFormatter.ofPattern("HH:mm"))) }
+                Text(tx("Pass validity", "通行证有效时长"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(30, 60, 120, 240).forEach { minutes ->
+                        FilterChip(
+                            selected = durationMinutes == minutes,
+                            onClick = { durationMinutes = minutes },
+                            label = { Text(when (minutes) { 30 -> tx("30 min", "半小时"); 60 -> tx("1 hour", "1 小时"); 120 -> tx("2 hours", "2 小时"); else -> tx("4 hours", "4 小时") }) },
+                        )
+                    }
+                }
+                Surface(color = CvpmsTokens.SoftBlue, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(tx("Expires at", "过期时间"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                        Text(expiryAt.format(displayFormat), style = MaterialTheme.typography.titleMedium, color = CvpmsTokens.Navy, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (!expectedIsValid) Text(tx("Expected arrival cannot be in the past.", "预计抵达时间不能早于现在。"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !busy && visitorName.isNotBlank() && expectedIsValid,
+                onClick = {
+                    val zone = ZoneId.systemDefault()
+                    val expectedIso = expectedAt.atZone(zone).toOffsetDateTime().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                    val expiryIso = expiryAt.atZone(zone).toOffsetDateTime().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                    onSubmit(JsonObject().apply {
+                        addProperty("visitor_name", visitorName.trim())
+                        if (visitorPhone.isNotBlank()) addProperty("visitor_phone", visitorPhone.trim())
+                        if (vehiclePlate.isNotBlank()) addProperty("vehicle_plate", vehiclePlate.trim())
+                        if (purpose.isNotBlank()) addProperty("purpose", purpose.trim())
+                        addProperty("expected_at", expectedIso)
+                        addProperty("expires_at", expiryIso)
+                    })
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                else Text(tx("Create visitor pass", "建立通行证"))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel", "取消")) } },
+    )
+}
+
+private fun LocalDateTime.withDate(date: LocalDate): LocalDateTime =
+    LocalDateTime.of(date, toLocalTime())
+
+private fun LocalDateTime.withTime(time: LocalTime): LocalDateTime =
+    LocalDateTime.of(toLocalDate(), time)
 
 @Composable
 private fun CvpmsFormDialog(title: String, fields: List<FieldSpec>, busy: Boolean, errorMessage: String, onDismiss: () -> Unit, onSubmit: (JsonObject) -> Unit) {
