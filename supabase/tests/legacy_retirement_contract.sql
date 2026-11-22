@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(25);
+select extensions.plan(26);
 select extensions.ok(to_regclass('public.household_invitations') is null,'household invitation table absent');
 select extensions.ok(to_regclass('public.parcel_credentials') is null and to_regclass('public.parcel_collection_credentials') is not null,'expired unit-wide OTP hashes are removed while personal credentials remain');
 select extensions.ok(to_regtype('public.invitation_status') is null,'invitation enum absent');
@@ -43,5 +43,6 @@ select extensions.ok((select count(*) = 2 from pg_policies where schemaname='pub
 select extensions.ok((select count(*) = 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='app_private' and p.proname='notify_visitor_preapproval_created'),'visitor notification trigger function is singular');
 select extensions.ok(has_column_privilege('authenticated','public.user_notifications','read_at','UPDATE')
  and not has_table_privilege('authenticated','public.user_notifications','UPDATE'),'residents can update read status but not notification content');
+select extensions.ok(position('vp.preapproval_id = p_preapproval_id' in pg_get_functiondef('public.resident_regenerate_visitor_pass(uuid)'::regprocedure)) > 0,'visitor QR reissue qualifies the pass foreign-key column');
 select * from extensions.finish();
 rollback;
