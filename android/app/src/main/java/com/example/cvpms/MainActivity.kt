@@ -288,6 +288,7 @@ private fun CvpmsShell(api: CvpmsApiClient, store: SecureSessionStore, user: Jso
                 role = role,
                 displayName = displayName,
                 modifier = Modifier.padding(padding).fillMaxSize(),
+                onLogout = onLogout,
             )
         }
     }
@@ -443,6 +444,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             }
         } catch (e: Exception) {
             message = localized(friendlyError(e))
+            if (e is SessionExpiredException) onLogout()
             false
         } finally {
             busy = false
@@ -455,7 +457,10 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             val res = api.patch(path, payload)
             message = responseMessage(res)
             if (isSuccess(res)) reload()
-        } catch (e: Exception) { message = friendlyError(e) }
+        } catch (e: Exception) {
+            message = friendlyError(e)
+            if (e is SessionExpiredException) onLogout()
+        }
         busy = false
     }
 
@@ -468,6 +473,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             api.get(endpoint)
         } catch (e: Exception) {
             message = friendlyError(e)
+            if (e is SessionExpiredException) onLogout()
             null
         }
         loading = false
@@ -1060,6 +1066,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                 }
             }
             "verify_collection" -> VerifyCollectionDialog(
+                parcel = actionItem,
                 collectors = availableCollectors,
                 busy = busy,
                 message = message,
@@ -1209,8 +1216,12 @@ private fun DataRecordCard(item: JsonObject, route: String, role: String, onActi
         "household" -> item.get("display_name")?.asString ?: "Resident"
         "visitors" -> item.get("visitor_name")?.asString ?: "Visitor"
         "preapprovals" -> item.get("visitor_name")?.asString ?: "Visitor pass"
-        "parcels" -> item.get("courier_company")?.asString ?: "Parcel"
-        "collections" -> item.get("recipient_name")?.asString ?: "Collection"
+        "parcels" -> item.get("parcel_label")?.asString?.takeIf { it.isNotBlank() }
+            ?: item.get("description")?.asString?.takeIf { it.isNotBlank() }
+            ?: item.get("tracking_number")?.asString?.takeIf { it.isNotBlank() }
+            ?: item.get("courier_company")?.asString ?: "Parcel"
+        "collections" -> item.get("parcel_label")?.asString?.takeIf { it.isNotBlank() }
+            ?: item.get("recipient_name")?.asString ?: "Collection"
         "notifications" -> item.get("title")?.asString ?: "Parcel notification"
         else -> item.get("display_name")?.asString ?: "Record"
     }
@@ -1221,8 +1232,8 @@ private fun DataRecordCard(item: JsonObject, route: String, role: String, onActi
         "household" -> listOf("unit_code")
         "visitors" -> listOf("unit_code", "vehicle_plate", "purpose", "status", "checked_in_at", "checked_out_at")
         "preapprovals" -> listOf("unit_code", "visitor_phone", "purpose", "status", "expected_at", "expires_at")
-        "parcels" -> listOf("unit_code", "tracking_number", "description", "status", "notification_status", "received_at")
-        "collections" -> listOf("parcel_id", "unit_code", "guard_name", "collected_at")
+        "parcels" -> listOf("recipient_name", "unit_code", "courier_company", "tracking_number", "status", "notification_status", "received_at")
+        "collections" -> listOf("unit_code", "recipient_name", "courier_company", "tracking_number", "guard_name", "collected_at")
         "notifications" -> listOf("parcel_id", "message", "status", "created_at")
         else -> item.keySet().toList().take(5)
     }
@@ -1769,17 +1780,27 @@ private fun ParcelReceiveDialog(
 ) {
     var selectedUnitId by remember { mutableStateOf("") }
     var selectedUnitLabel by remember { mutableStateOf("") }
+    var unitQuery by remember { mutableStateOf("") }
     var selectedResidentId by remember { mutableStateOf("") }
     var selectedResidentLabel by remember { mutableStateOf("") }
     var unassignedRecipient by remember { mutableStateOf(false) }
     var residents by remember { mutableStateOf(JsonArray()) }
     var unitExpanded by remember { mutableStateOf(false) }
     var residentExpanded by remember { mutableStateOf(false) }
+    var courierExpanded by remember { mutableStateOf(false) }
     var courier by remember { mutableStateOf("") }
+    var courierOther by remember { mutableStateOf("") }
+    var parcelLabel by remember { mutableStateOf("") }
     var tracking by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var loadingResidents by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val courierOptions = listOf("J&T Express", "DHL eCommerce", "Ninja Van", "Shopee Xpress", "Pos Laju", "Flash Express", "City-Link Express", "FedEx", "UPS", "Other")
+    val matchingUnits = units.filter { element ->
+        element.isJsonObject && element.asJsonObject.get("unit_code")?.takeUnless { it.isJsonNull }?.asString
+            ?.contains(unitQuery.trim(), ignoreCase = true) == true
+    }.take(10)
+    val courierValue = if (courier == "Other") courierOther.trim() else courier
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1790,49 +1811,68 @@ private fun ParcelReceiveDialog(
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(tx("PARCEL RECEIVING"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
-                Text(tx("Receive a parcel","登记收到包裹"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(tx("Receive a parcel", "登记收到包裹"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         },
         text = {
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                Text(tx("Choose the exact Unit and actual Resident. When the recipient is unknown or not registered, choose Unassigned; only staff can see it until an Owner is assigned.",
-                    "选择正确的住宅单位及实际收件住户。如果收件人未知或尚未注册，可选择暂未分配；在指定 Owner 前只有工作人员能查看。"), style = MaterialTheme.typography.bodySmall)
+                Text(tx("Choose the exact Unit and actual Resident. Use a short parcel name so Guard and Resident can identify the correct package. When the recipient is unknown, choose Unassigned.",
+                    "选择正确的住宅单位及实际收件住户。请填写简短的包裹名称，方便保安和住户识别。收件人未知时可选择暂未分配。"), style = MaterialTheme.typography.bodySmall)
                 if (errorMessage.isNotBlank()) {
                     Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
                 Box {
-                    OutlinedButton(onClick = { unitExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
-                        Text(selectedUnitLabel.ifBlank { tx("Select residential unit","选择住宅单位") }, modifier = Modifier.weight(1f))
-                        Text(tx("⌄"))
-                    }
-                    DropdownMenu(expanded = unitExpanded, onDismissRequest = { unitExpanded = false }) {
-                        units.forEach { element ->
-                            if (element.isJsonObject) {
-                                val unit = element.asJsonObject
-                                DropdownMenuItem(
-                                    text = { Text(unit.get("unit_code")?.asString ?: tx("Unit")) },
-                                    onClick = {
-                                        selectedUnitId = unit.get("id")?.asString.orEmpty()
-                                        selectedUnitLabel = unit.get("unit_code")?.asString.orEmpty()
-                                        selectedResidentId = ""
-                                        selectedResidentLabel = ""
-                                        unassignedRecipient = false
-                                        residents = JsonArray()
-                                        unitExpanded = false
-                                        loadingResidents = true
-                                        val requestedUnitId = selectedUnitId
-                                        scope.launch {
-                                            val loadedResidents = try { loadResidents(requestedUnitId) } catch (_: Exception) { JsonArray() }
-                                            if (selectedUnitId == requestedUnitId) {
-                                                residents = loadedResidents
-                                                loadingResidents = false
-                                            }
+                    OutlinedTextField(
+                        value = unitQuery,
+                        onValueChange = {
+                            unitQuery = it
+                            selectedUnitId = ""
+                            selectedUnitLabel = ""
+                            unitExpanded = it.isNotBlank()
+                        },
+                        label = { Text(tx("Search Unit (Block / Floor / Unit)", "搜索住宅单位（楼栋 / 楼层 / 单位）")) },
+                        placeholder = { Text(tx("e.g. Block B F1-U2", "例如 Block B F1-U2")) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(13.dp),
+                    )
+                    DropdownMenu(
+                        expanded = unitExpanded && matchingUnits.isNotEmpty(),
+                        onDismissRequest = { unitExpanded = false },
+                        modifier = Modifier.heightIn(max = 260.dp),
+                    ) {
+                        matchingUnits.forEach { element ->
+                            val unit = element.asJsonObject
+                            val code = unit.get("unit_code")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                            DropdownMenuItem(text = { Text(code) }, onClick = {
+                                selectedUnitId = unit.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                selectedUnitLabel = code
+                                unitQuery = code
+                                selectedResidentId = ""
+                                selectedResidentLabel = ""
+                                unassignedRecipient = false
+                                residents = JsonArray()
+                                unitExpanded = false
+                                loadingResidents = true
+                                val requestedUnitId = selectedUnitId
+                                scope.launch {
+                                    val loadedResidents = try { loadResidents(requestedUnitId) } catch (_: Exception) { JsonArray() }
+                                    if (selectedUnitId == requestedUnitId) {
+                                        residents = loadedResidents
+                                        loadingResidents = false
+                                        if (loadedResidents.size() == 1 && loadedResidents[0].isJsonObject) {
+                                            val onlyResident = loadedResidents[0].asJsonObject
+                                            selectedResidentId = onlyResident.get("user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                            selectedResidentLabel = onlyResident.get("full_name")?.takeUnless { it.isJsonNull }?.asString ?: "Resident"
                                         }
-                                    },
-                                )
-                            }
+                                    }
+                                }
+                            })
                         }
                     }
+                }
+                if (selectedUnitLabel.isNotBlank()) {
+                    Text(tx("Selected Unit: ", "已选择单位：") + selectedUnitLabel, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal)
                 }
                 Box {
                     OutlinedButton(
@@ -1843,10 +1883,10 @@ private fun ParcelReceiveDialog(
                     ) {
                         Text(
                             when {
-                                loadingResidents -> tx("Loading Residents…","正在加载住户…")
+                                loadingResidents -> tx("Loading Residents…", "正在加载住户…")
                                 selectedResidentLabel.isNotBlank() -> selectedResidentLabel
-                                unassignedRecipient -> tx("Unassigned (staff only)","暂未分配（仅工作人员可见）")
-                                else -> tx("Select parcel Owner","选择包裹 Owner")
+                                unassignedRecipient -> tx("Unassigned (staff only)", "暂未分配（仅工作人员可见）")
+                                else -> tx("Select parcel recipient", "选择包裹收件人")
                             },
                             modifier = Modifier.weight(1f),
                         )
@@ -1854,10 +1894,14 @@ private fun ParcelReceiveDialog(
                     }
                     DropdownMenu(expanded = residentExpanded, onDismissRequest = { residentExpanded = false }) {
                         DropdownMenuItem(
-                            text = { Column { Text(tx("Unassigned — staff only","暂未分配 — 仅工作人员可见")); Text(tx("No Resident notification until an Owner is assigned","分配 Owner 前不会通知住户"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText) } },
+                            text = { Column {
+                                Text(tx("Unassigned — staff only", "暂未分配 — 仅工作人员可见"))
+                                Text(tx("No Resident notification until an Owner is assigned", "分配 Owner 前不会通知住户"),
+                                    style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                            } },
                             onClick = {
                                 selectedResidentId = ""
-                                selectedResidentLabel = "Unassigned (staff only) / 暂未分配（仅工作人员可见）"
+                                selectedResidentLabel = tx("Unassigned (staff only)", "暂未分配（仅工作人员可见）")
                                 unassignedRecipient = true
                                 residentExpanded = false
                             },
@@ -1866,10 +1910,10 @@ private fun ParcelReceiveDialog(
                             if (element.isJsonObject) {
                                 val resident = element.asJsonObject
                                 DropdownMenuItem(
-                                    text = { Text(resident.get("full_name")?.asString ?: tx("Resident")) },
+                                    text = { Text(resident.get("full_name")?.takeUnless { it.isJsonNull }?.asString ?: tx("Resident")) },
                                     onClick = {
-                                        selectedResidentId = resident.get("user_id")?.asString.orEmpty()
-                                        selectedResidentLabel = resident.get("full_name")?.asString ?: "Resident"
+                                        selectedResidentId = resident.get("user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                        selectedResidentLabel = resident.get("full_name")?.takeUnless { it.isJsonNull }?.asString ?: "Resident"
                                         unassignedRecipient = false
                                         residentExpanded = false
                                     },
@@ -1878,21 +1922,57 @@ private fun ParcelReceiveDialog(
                         }
                     }
                 }
-                OutlinedTextField(courier, { courier = it }, label = { Text(tx("Courier company","快递公司")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(tracking, { tracking = it }, label = { Text(tx("Tracking number (optional)","物流单号（选填）")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(description, { description = it }, label = { Text(tx("Description / condition notes (optional)","包裹描述 / 状况（选填）")) }, modifier = Modifier.fillMaxWidth(), minLines = 2, shape = RoundedCornerShape(13.dp))
+                Box {
+                    OutlinedButton(onClick = { courierExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
+                        Text(courier.ifBlank { tx("Select courier company", "选择快递公司") }, modifier = Modifier.weight(1f))
+                        Text(tx("⌄"))
+                    }
+                    DropdownMenu(expanded = courierExpanded, onDismissRequest = { courierExpanded = false }) {
+                        courierOptions.forEach { option ->
+                            DropdownMenuItem(text = { Text(option) }, onClick = {
+                                courier = option
+                                courierExpanded = false
+                            })
+                        }
+                    }
+                }
+                if (courier == "Other") {
+                    OutlinedTextField(
+                        value = courierOther,
+                        onValueChange = { courierOther = it },
+                        label = { Text(tx("Enter courier company", "输入快递公司名称")) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(13.dp),
+                    )
+                }
+                OutlinedTextField(
+                    value = parcelLabel,
+                    onValueChange = { parcelLabel = it },
+                    label = { Text(tx("Parcel name / identifier *", "包裹名称 / 识别名称 *")) },
+                    placeholder = { Text(tx("e.g. Black backpack / Document envelope", "例如：黑色背包 / 文件信封")) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(13.dp),
+                )
+                OutlinedTextField(tracking, { tracking = it }, label = { Text(tx("Tracking number (optional)", "物流单号（选填）")) },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(13.dp))
+                OutlinedTextField(description, { description = it }, label = { Text(tx("Description / condition notes (optional)", "包裹说明 / 状况（选填）")) },
+                    modifier = Modifier.fillMaxWidth(), minLines = 2, shape = RoundedCornerShape(13.dp))
             }
         },
         confirmButton = {
             Button(
                 enabled = !busy && !loadingResidents && selectedUnitId.isNotBlank() &&
-                    (selectedResidentId.isNotBlank() || unassignedRecipient),
+                    (selectedResidentId.isNotBlank() || unassignedRecipient) &&
+                    courierValue.isNotBlank() && parcelLabel.isNotBlank(),
                 onClick = {
                     onSubmit(JsonObject().apply {
                         addProperty("unit_id", selectedUnitId)
                         if (unassignedRecipient) add("recipient_user_id", JsonNull.INSTANCE)
                         else addProperty("recipient_user_id", selectedResidentId)
-                        if (courier.isNotBlank()) addProperty("courier_company", courier.trim())
+                        addProperty("courier_company", courierValue)
+                        addProperty("parcel_label", parcelLabel.trim())
                         if (tracking.isNotBlank()) addProperty("tracking_number", tracking.trim())
                         if (description.isNotBlank()) addProperty("description", description.trim())
                     })
@@ -1901,10 +1981,10 @@ private fun ParcelReceiveDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
             ) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
-                else Text(tx("Register parcel","登记包裹"))
+                else Text(tx("Register parcel", "登记包裹"))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel","取消")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel")) } },
     )
 }
 
@@ -2123,16 +2203,35 @@ private fun ConfirmActionDialog(title: String, description: String, onDismiss: (
 
 @Composable
 private fun VerifyCollectionDialog(
+    parcel: JsonObject?,
     collectors: JsonArray,
     busy: Boolean,
     message: String,
     onDismiss: () -> Unit,
     onConfirm: (String, String) -> Unit,
 ) {
-    var selectedCollectorId by remember(collectors) { mutableStateOf("") }
-    var selectedCollectorLabel by remember(collectors) { mutableStateOf("") }
+    val soleCollector = if (collectors.size() == 1 && collectors[0].isJsonObject) collectors[0].asJsonObject else null
+    val soleCollectorId = soleCollector?.get("user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+    val soleCollectorName = soleCollector?.get("full_name")?.takeUnless { it.isJsonNull }?.asString ?: "Resident"
+    val soleCollectorType = soleCollector?.get("authorization_type")?.takeUnless { it.isJsonNull }?.asString ?: "owner"
+    var selectedCollectorId by remember(collectors) { mutableStateOf(soleCollectorId) }
+    var selectedCollectorLabel by remember(collectors) {
+        mutableStateOf(if (soleCollector != null) "$soleCollectorName · $soleCollectorType" else "")
+    }
     var menuExpanded by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
+
+    val parcelLabel = parcel?.get("parcel_label")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
+        ?: parcel?.get("description")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
+        ?: parcel?.get("tracking_number")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
+        ?: parcel?.get("courier_company")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
+        ?: tx("Parcel identity unavailable", "包裹资料不可用")
+    val unitCode = parcel?.get("unit_code")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+    val recipientName = parcel?.get("recipient_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+    val courier = parcel?.get("courier_company")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+    val tracking = parcel?.get("tracking_number")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+    val description = parcel?.get("description")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
@@ -2142,38 +2241,81 @@ private fun VerifyCollectionDialog(
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(tx("PARCEL COLLECTION"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Text(tx("Verify collection","验证包裹领取"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(tx("Verify collection", "验证包裹领取"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Navy.copy(alpha = 0.04f)),
+                    shape = RoundedCornerShape(14.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, CvpmsTokens.Border),
+                    elevation = CardDefaults.cardElevation(0.dp),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(parcelLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
+                        Text(listOf(recipientName, unitCode).filter { it.isNotBlank() }.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
+                        if (courier.isNotBlank() || tracking.isNotBlank()) {
+                            Text(listOf(courier, tracking.takeIf { it.isNotBlank() }?.let { "Tracking: $it" })
+                                .filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
+                                style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                        }
+                        if (description.isNotBlank() && description != parcelLabel) {
+                            Text(description, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                        }
+                    }
+                }
                 Text(tx("Select the person physically collecting the parcel. The selected Resident is recorded as collected_by; your Guard account is recorded as verified_by.",
                     "选择实际前来领取包裹的人。系统会将该住户记录为 collected_by，并将当前保安记录为 verified_by。"), style = MaterialTheme.typography.bodySmall)
-                Box {
-                    OutlinedButton(onClick = { menuExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
-                        Text(selectedCollectorLabel.ifBlank { tx("Select authorized collector","选择获授权的领取人") }, modifier = Modifier.weight(1f))
-                        Text(tx("⌄"))
-                    }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        collectors.forEach { element ->
-                            if (element.isJsonObject) {
-                                val collector = element.asJsonObject
-                                val id = collector.get("user_id")?.asString.orEmpty()
-                                val label = "${collector.get("full_name")?.asString ?: "Resident"} · ${collector.get("authorization_type")?.asString ?: "owner"}"
-                                DropdownMenuItem(text = { Text(label) }, onClick = {
-                                    selectedCollectorId = id
-                                    selectedCollectorLabel = label
-                                    menuExpanded = false
-                                })
+                when {
+                    collectors.size() == 1 && selectedCollectorId.isNotBlank() -> {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Navy.copy(alpha = 0.04f)),
+                            shape = RoundedCornerShape(12.dp),
+                            elevation = CardDefaults.cardElevation(0.dp),
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.Person, null, tint = CvpmsTokens.Teal)
+                                Spacer(Modifier.width(8.dp))
+                                Column {
+                                    Text(selectedCollectorLabel, fontWeight = FontWeight.SemiBold)
+                                    Text(tx("Automatically selected (only one authorized collector)", "已自动选择（只有一位获授权领取人）"),
+                                        style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                                }
                             }
                         }
                     }
+                    collectors.size() > 1 -> {
+                        Box {
+                            OutlinedButton(onClick = { menuExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
+                                Text(selectedCollectorLabel.ifBlank { tx("Select authorized collector", "选择获授权的领取人") }, modifier = Modifier.weight(1f))
+                                Text(tx("⌄"))
+                            }
+                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                collectors.forEach { element ->
+                                    if (element.isJsonObject) {
+                                        val collector = element.asJsonObject
+                                        val id = collector.get("user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                        val label = "${collector.get("full_name")?.takeUnless { it.isJsonNull }?.asString ?: "Resident"} · ${collector.get("authorization_type")?.takeUnless { it.isJsonNull }?.asString ?: "owner"}"
+                                        DropdownMenuItem(text = { Text(label) }, onClick = {
+                                            selectedCollectorId = id
+                                            selectedCollectorLabel = label
+                                            menuExpanded = false
+                                        })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    else -> Text(tx("No active authorized collector is available for this parcel.", "此包裹目前没有有效的获授权领取人。"),
+                        color = CvpmsTokens.Warning, style = MaterialTheme.typography.bodySmall)
                 }
                 if (message.isNotBlank()) PremiumMessageStrip(message)
                 OutlinedTextField(
                     value = code,
                     onValueChange = { code = normalizeOtpInput(it) },
-                    label = { Text(tx("6-digit OTP","六位 OTP")) },
+                    label = { Text(tx("6-digit OTP", "6 位 OTP")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(13.dp),
@@ -2184,8 +2326,10 @@ private fun VerifyCollectionDialog(
             }
         },
         confirmButton = {
-            Button(enabled = !busy && selectedCollectorId.isNotBlank() && isCompleteOtp(code), onClick = { onConfirm(selectedCollectorId, code) }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) {
-                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text(tx("Verify and collect","验证并完成领取"))
+            Button(enabled = !busy && selectedCollectorId.isNotBlank() && isCompleteOtp(code), onClick = { onConfirm(selectedCollectorId, code) },
+                shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                else Text(tx("Verify and collect", "验证并完成领取"))
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel")) } }
@@ -2494,6 +2638,7 @@ private fun readable(key: String): String = tx(
         "visitor_phone" -> "访客电话"
         "expected_at" -> "预计到访时间"
         "expires_at" -> "有效期限"
+        "parcel_label" -> "包裹识别名称"
         "courier_company" -> "快递公司"
         "tracking_number" -> "物流单号"
         "description" -> "说明"
@@ -2520,6 +2665,7 @@ private fun friendlyError(error: Exception): String = when (error) {
         } catch (_: Exception) { "Server returned HTTP ${error.code()}." }
         else "Server returned HTTP ${error.code()}."
     }
+    is SessionExpiredException -> error.message ?: "Your session has expired. Please sign in again."
     is IOException -> "Cannot reach Supabase. Check your internet connection and Supabase project status."
     else -> error.message ?: "Unexpected error."
 }
@@ -2542,7 +2688,12 @@ private fun WalkInVisitorDialog(
 ) {
     var selectedUnitId by remember { mutableStateOf("") }
     var selectedUnitLabel by remember { mutableStateOf("") }
+    var unitQuery by remember { mutableStateOf("") }
     var unitExpanded by remember { mutableStateOf(false) }
+    val matchingUnits = units.filter { element ->
+        element.isJsonObject && element.asJsonObject.get("unit_code")?.takeUnless { it.isJsonNull }?.asString
+            ?.contains(unitQuery.trim(), ignoreCase = true) == true
+    }.take(10)
     var visitorName by remember { mutableStateOf("") }
     var visitorPhone by remember { mutableStateOf("") }
     var vehiclePlate by remember { mutableStateOf("") }
@@ -2574,29 +2725,39 @@ private fun WalkInVisitorDialog(
                     Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
                 Box {
-                    OutlinedButton(
-                        onClick = { unitExpanded = true },
+                    OutlinedTextField(
+                        value = unitQuery,
+                        onValueChange = {
+                            unitQuery = it
+                            selectedUnitId = ""
+                            selectedUnitLabel = ""
+                            unitExpanded = it.isNotBlank()
+                        },
+                        label = { Text(tx("Search Unit (Block / Floor / Unit)", "搜索住宅单位（楼栋 / 楼层 / 单位）")) },
+                        placeholder = { Text(tx("e.g. Block A F4-U2", "例如 Block A F4-U2")) },
                         modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
                         shape = RoundedCornerShape(13.dp),
+                    )
+                    DropdownMenu(
+                        expanded = unitExpanded && matchingUnits.isNotEmpty(),
+                        onDismissRequest = { unitExpanded = false },
+                        modifier = Modifier.heightIn(max = 260.dp),
                     ) {
-                        Text(selectedUnitLabel.ifBlank { tx("Select residential unit", "选择住宅单位") }, modifier = Modifier.weight(1f))
-                        Text(tx("⌄"))
-                    }
-                    DropdownMenu(expanded = unitExpanded, onDismissRequest = { unitExpanded = false }) {
-                        units.forEach { element ->
-                            if (element.isJsonObject) {
-                                val unit = element.asJsonObject
-                                DropdownMenuItem(
-                                    text = { Text(unit.get("unit_code")?.asString ?: tx("Residential unit")) },
-                                    onClick = {
-                                        selectedUnitId = unit.get("id")?.asString.orEmpty()
-                                        selectedUnitLabel = unit.get("unit_code")?.asString.orEmpty()
-                                        unitExpanded = false
-                                    },
-                                )
-                            }
+                        matchingUnits.forEach { element ->
+                            val unit = element.asJsonObject
+                            val code = unit.get("unit_code")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                            DropdownMenuItem(text = { Text(code) }, onClick = {
+                                selectedUnitId = unit.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                selectedUnitLabel = code
+                                unitQuery = code
+                                unitExpanded = false
+                            })
                         }
                     }
+                }
+                if (selectedUnitLabel.isNotBlank()) {
+                    Text(tx("Selected Unit: ", "已选择单位：") + selectedUnitLabel, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal)
                 }
                 OutlinedTextField(
                     value = visitorName,
@@ -2672,7 +2833,7 @@ private fun PendingCollectionPickerDialog(
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(tx("PARCEL COLLECTION"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
-                Text(tx("Select parcel to verify"), style = MaterialTheme.typography.titleLarge, color = CvpmsTokens.Navy, fontWeight = FontWeight.Bold)
+                Text(tx("Select parcel to verify", "选择要核验的包裹"), style = MaterialTheme.typography.titleLarge, color = CvpmsTokens.Navy, fontWeight = FontWeight.Bold)
             }
         },
         text = {
@@ -2680,13 +2841,21 @@ private fun PendingCollectionPickerDialog(
                 Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                Text(tx("Choose the parcel presented at the guardhouse. The next screen verifies the OTP against the actual Owner or active Delegate."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = CvpmsTokens.SecondaryText,
-                )
+                Text(tx("Choose the exact parcel presented at the guardhouse. Each item shows its parcel name, courier, tracking reference and Resident destination.",
+                    "请根据门岗实际收到的包裹选择。每项会显示包裹名称、快递公司、物流编号及收件住户单位。"),
+                    style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
                 parcels.forEach { element ->
                     if (element.isJsonObject) {
                         val parcel = element.asJsonObject
+                        val label = parcel.get("parcel_label")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
+                            ?: parcel.get("description")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
+                            ?: parcel.get("tracking_number")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
+                            ?: tx("Parcel")
+                        val courier = parcel.get("courier_company")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                        val tracking = parcel.get("tracking_number")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                        val recipient = parcel.get("recipient_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                        val unit = parcel.get("unit_code")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                        val description = parcel.get("description")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                         Card(
                             onClick = { onSelect(parcel) },
                             modifier = Modifier.fillMaxWidth(),
@@ -2695,22 +2864,20 @@ private fun PendingCollectionPickerDialog(
                             border = androidx.compose.foundation.BorderStroke(1.dp, CvpmsTokens.Border),
                             elevation = CardDefaults.cardElevation(0.dp),
                         ) {
-                            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(
-                                    parcel.get("recipient_name")?.asString ?: "Resident",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = CvpmsTokens.PrimaryText,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Text(
-                                    parcel.get("unit_code")?.asString ?: "Residential Unit",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = CvpmsTokens.SecondaryText,
-                                )
-                                Text(tx("Received: ") + (parcel.get("received_at")?.asString ?: "—"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = CvpmsTokens.SecondaryText,
-                                )
+                            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(label, style = MaterialTheme.typography.titleSmall, color = CvpmsTokens.Navy, fontWeight = FontWeight.Bold)
+                                Text(listOf(recipient, unit).filter { it.isNotBlank() }.joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.PrimaryText)
+                                if (courier.isNotBlank() || tracking.isNotBlank()) {
+                                    Text(listOf(courier, tracking.takeIf { it.isNotBlank() }?.let { "Tracking: $it" })
+                                        .filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
+                                        style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                                }
+                                if (description.isNotBlank() && description != label) {
+                                    Text(description, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                                }
+                                Text(tx("Received: ") + (parcel.get("received_at")?.takeUnless { it.isJsonNull }?.asString ?: "—"),
+                                    style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                             }
                         }
                     }
@@ -2718,9 +2885,7 @@ private fun PendingCollectionPickerDialog(
             }
         },
         confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tx("Cancel")) }
-        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel")) } },
     )
 }
 

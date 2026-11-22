@@ -24,6 +24,8 @@ import java.util.concurrent.TimeUnit
  * Keeps the existing Compose screen API stable while replacing the old Django routes
  * with Supabase Auth, PostgREST reads, and the project's security-checked RPC functions.
  */
+internal class SessionExpiredException(message: String) : IOException(message)
+
 class CvpmsApiClient(private val sessions: SecureSessionStore) {
     private val api: SupabaseApi
     private val apiKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY.trim()
@@ -80,6 +82,28 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         return expiresAt <= Instant.now().epochSecond + 90
     }
 
+    private fun hasMissingSessionClaim(response: Response<*>): Boolean {
+        if (response.code() !in setOf(400, 401, 403)) return false
+        val body = try {
+            val errorBody = response.errorBody() ?: return false
+            val source = errorBody.source()
+            source.request(Long.MAX_VALUE)
+            source.buffer.clone().readUtf8().lowercase()
+        } catch (_: Exception) {
+            return false
+        }
+        return body.contains("session from session_id claim in jwt does not exist") ||
+            (body.contains("session_id claim") && body.contains("does not exist")) ||
+            body.contains("session_not_found")
+    }
+
+    private fun throwIfSessionMissing(response: Response<*>) {
+        if (hasMissingSessionClaim(response)) {
+            sessions.clear()
+            throw SessionExpiredException("Your CVPMS session is no longer valid. Please sign in again.")
+        }
+    }
+
     private suspend fun refreshAfterUnauthorized(previousToken: String): String = refreshMutex.withLock {
         val latest = sessions.accessToken()
         if (!latest.isNullOrBlank() && latest != previousToken && !tokenNeedsRefresh(latest)) {
@@ -89,21 +113,17 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         val refresh = sessions.refreshToken()
         if (refresh.isNullOrBlank()) {
             sessions.clear()
-            throw IOException("Your session has expired. Please sign in again.")
+            throw SessionExpiredException("Your session has expired. Please sign in again.")
         }
 
         val response = try {
             api.token(apiKey, "refresh_token", jsonObject("refresh_token" to refresh))
         } catch (e: Exception) {
-            // A temporary network failure must not destroy a valid refresh token.
             throw e
         }
+        throwIfSessionMissing(response)
         if (!response.isSuccessful) {
-            if (response.code() in setOf(400, 401, 403)) {
-                // These statuses from the refresh endpoint mean the stored refresh token
-                // has been rejected or revoked. Preserve it for all other server failures.
-                sessions.clear()
-            }
+            if (response.code() in setOf(400, 401, 403)) sessions.clear()
             throw HttpException(response)
         }
 
@@ -118,14 +138,15 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     private suspend fun <T> authenticated(call: suspend (String) -> Response<T>): Response<T> {
         ensureConfigured()
         val initial = sessions.accessToken()
-        if (initial.isNullOrBlank()) throw IOException("Please sign in to continue.")
+        if (initial.isNullOrBlank()) throw SessionExpiredException("Please sign in again.")
 
-        // Proactively rotate the access token before it reaches expiry.
         var activeToken = if (tokenNeedsRefresh(initial)) refreshAfterUnauthorized(initial) else initial
         var response = call(bearer(activeToken))
+        throwIfSessionMissing(response)
         if (response.code() == 401) {
             activeToken = refreshAfterUnauthorized(activeToken)
             response = call(bearer(activeToken))
+            throwIfSessionMissing(response)
         }
         if (!response.isSuccessful) throw HttpException(response)
         return response
@@ -494,6 +515,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 addProperty("share_id", shared?.asJsonObject?.let { string(it, "id") } ?: "")
                 addProperty("shared_with_user_id", shared?.asJsonObject?.let { string(it, "shared_with_user_id") } ?: "")
                 addProperty("active_share_count", parcelShares.size)
+                addProperty("parcel_label", string(source, "parcel_label"))
                 addProperty("courier_company", string(source, "courier_name"))
                 addProperty("tracking_number", string(source, "tracking_reference"))
                 addProperty("description", string(source, "description"))
@@ -528,7 +550,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         val data = JsonArray()
         if (role == "GUARD") {
             val rows = asArray(select("parcels", mapOf(
-                "select" to "id,unit_id,recipient_user_id,recipient_name_snapshot,status,received_at,residential_units(block_name,floor_label,unit_number)",
+                "select" to "id,unit_id,recipient_user_id,recipient_name_snapshot,parcel_label,courier_name,tracking_reference,description,status,received_at,residential_units(block_name,floor_label,unit_number)",
                 "status" to "in.(received,notified)",
                 "recipient_user_id" to "not.is.null",
                 "order" to "received_at.asc",
@@ -543,6 +565,10 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     add("recipient_user_id", source.get("recipient_user_id") ?: JsonNull.INSTANCE)
                     addProperty("unit_code", unitCode(unit))
                     addProperty("recipient_name", string(source, "recipient_name_snapshot").ifBlank { "Resident" })
+                    addProperty("parcel_label", string(source, "parcel_label"))
+                    addProperty("courier_company", string(source, "courier_name"))
+                    addProperty("tracking_number", string(source, "tracking_reference"))
+                    addProperty("description", string(source, "description"))
                     addProperty("collected_at", "")
                     addProperty("received_at", string(source, "received_at"))
                     addProperty("status", "AWAITING_COLLECTION")
@@ -550,7 +576,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             }
             return success(data, "Parcels awaiting secure handover loaded.")
         }
-        val rows = asArray(select("parcel_collections", mapOf("select" to "*,parcels(id,unit_id,recipient_name_snapshot,residential_units(block_name,floor_label,unit_number))", "order" to "verified_at.desc")))
+        val rows = asArray(select("parcel_collections", mapOf("select" to "*,parcels(id,unit_id,recipient_name_snapshot,parcel_label,courier_name,tracking_reference,description,residential_units(block_name,floor_label,unit_number))", "order" to "verified_at.desc")))
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
             val source = row.asJsonObject
@@ -560,6 +586,10 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 add("parcel_id", source.get("parcel_id") ?: JsonNull.INSTANCE)
                 addProperty("unit_code", unitCode(parcel?.getAsJsonObject("residential_units")))
                 addProperty("recipient_name", string(parcel ?: JsonObject(), "recipient_name_snapshot"))
+                addProperty("parcel_label", string(parcel ?: JsonObject(), "parcel_label"))
+                addProperty("courier_company", string(parcel ?: JsonObject(), "courier_name"))
+                addProperty("tracking_number", string(parcel ?: JsonObject(), "tracking_reference"))
+                addProperty("description", string(parcel ?: JsonObject(), "description"))
                 addProperty("collected_at", string(source, "verified_at"))
                 addProperty("status", "COLLECTED")
             })
@@ -902,9 +932,10 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val result = rpc("guard_register_parcel_for_resident", rpcArgs(
                     "p_unit_id" to required(payload, "unit_id"),
                     "p_recipient_user_id" to string(payload, "recipient_user_id").ifBlank { null },
-                    "p_courier_name" to string(payload, "courier_company").ifBlank { null },
+                    "p_courier_name" to required(payload, "courier_company"),
                     "p_tracking_reference" to string(payload, "tracking_number").ifBlank { null },
                     "p_description" to notes,
+                    "p_parcel_label" to required(payload, "parcel_label"),
                 ))
                 val row = firstObject(result) ?: throw IOException("Parcel was not registered.")
                 success(JsonObject().apply {

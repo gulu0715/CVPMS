@@ -23,8 +23,13 @@ internal fun localizeQrValidationMessage(message: String, language: String): Str
 }
 
 internal fun localizeParcelOtpMessage(message: String, language: String): String {
-    if (!language.equals("zh", ignoreCase = true)) return message
+    val chinese = language.equals("zh", ignoreCase = true)
     val value = message.lowercase()
+    if (value.contains("credential_not_found") || value.contains("incorrect otp")) {
+        return if (chinese) "OTP 错误，请核对包裹及验证码后重试。"
+        else "Incorrect OTP. Check the selected parcel and collection code."
+    }
+    if (!chinese) return message
     return when {
         value.contains("otp_temporarily_locked") ->
             "验证码已暂时锁定。请等待 15 分钟后再尝试。"
@@ -34,10 +39,6 @@ internal fun localizeParcelOtpMessage(message: String, language: String): String
             "此验证码已经使用，不能重复领取。"
         value.contains("credential_revoked") ->
             "此验证码已被撤销。请确认包裹共享授权或重新生成验证码。"
-        value.contains("credential_not_found") ->
-            "尚未为所选领取人生成有效验证码。请先在 CVPMS 生成个人领取验证码。"
-        value.contains("incorrect otp") ->
-            "验证码错误，失败次数已记录；连续错误 5 次将暂时锁定 15 分钟。"
         value.contains("collector_account_not_active") ->
             "所选领取人的账号尚未启用。"
         value.contains("collector_not_owner_or_active_delegate") ->

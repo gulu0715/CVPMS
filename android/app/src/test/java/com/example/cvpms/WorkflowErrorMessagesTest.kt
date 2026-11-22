@@ -31,7 +31,7 @@ class WorkflowErrorMessagesTest {
     @Test
     fun localizesWrongExpiredAndLockedOtp() {
         assertEquals(
-            "验证码错误，失败次数已记录；连续错误 5 次将暂时锁定 15 分钟。",
+            "OTP 错误，请核对包裹及验证码后重试。",
             localizeParcelOtpMessage("Incorrect OTP. The failed attempt has been recorded.", "zh"),
         )
         assertEquals(
@@ -41,6 +41,18 @@ class WorkflowErrorMessagesTest {
         assertEquals(
             "验证码已暂时锁定。请等待 15 分钟后再尝试。",
             localizeParcelOtpMessage("otp_temporarily_locked", "zh"),
+        )
+    }
+
+    @Test
+    fun mapsMissingCredentialAndWrongParcelToAnOperatorFriendlyOtpError() {
+        assertEquals(
+            "OTP 错误，请核对包裹及验证码后重试。",
+            localizeParcelOtpMessage("credential_not_found", "zh"),
+        )
+        assertEquals(
+            "Incorrect OTP. Check the selected parcel and collection code.",
+            localizeParcelOtpMessage("credential_not_found", "en"),
         )
     }
 
@@ -79,6 +91,10 @@ class WorkflowErrorMessagesTest {
     @Test
     fun preservesEnglishAndUnknownServerMessages() {
         assertEquals("otp_expired", localizeParcelOtpMessage("otp_expired", "en"))
+        assertEquals(
+            "Incorrect OTP. Check the selected parcel and collection code.",
+            localizeParcelOtpMessage("Incorrect OTP. Raw server response", "en"),
+        )
         assertEquals("unexpected_backend_error", localizeQrValidationMessage("unexpected_backend_error", "zh"))
     }
 }
