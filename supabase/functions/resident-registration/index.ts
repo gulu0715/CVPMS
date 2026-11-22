@@ -380,7 +380,7 @@ async function changeResidentUnit(req: Request, input: Record<string, unknown>) 
   return json(200, {
     success: true,
     data: {
-      membership_role: data,
+      membership_status: data,
       unit: {
         block_name: unit.block_name,
         floor_label: unit.floor_label,

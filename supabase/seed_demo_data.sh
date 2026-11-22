@@ -57,7 +57,15 @@ ensure_demo_user() {
     '.users[]? | select((.email // "" | ascii_downcase) == ($email | ascii_downcase)) | .id' | head -n 1)"
 
   if [[ -n "$user_id" && "$user_id" != "null" ]]; then
-    echo "Auth account already exists: $email ($user_id)"
+    # Keep credentials deterministic in this disposable local environment.
+    # This endpoint uses the local Supabase Auth Admin API; the script rejects hosted URLs above.
+    payload="$(jq -n --arg password "$CVPMS_DEMO_PASSWORD" \
+      '{password:$password,email_confirm:true}')"
+    curl --fail --silent --show-error -X PUT \
+      "${auth_headers[@]}" \
+      -d "$payload" \
+      "$SUPABASE_URL/auth/v1/admin/users/$user_id" >/dev/null
+    echo "Reset local demo Auth password: $email ($user_id)"
     return
   fi
 

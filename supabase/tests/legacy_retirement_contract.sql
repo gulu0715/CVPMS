@@ -1,0 +1,30 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+select extensions.plan(14);
+select extensions.ok(to_regclass('public.household_invitations') is null,'household invitation table absent');
+select extensions.ok(to_regtype('public.invitation_status') is null,'invitation enum absent');
+select extensions.ok(not exists(select 1 from information_schema.columns where table_schema='public' and table_name='unit_memberships' and column_name='membership_role'),'membership has no rank column');
+select extensions.ok(to_regtype('public.membership_role') is null,'membership rank enum absent');
+select extensions.ok(to_regprocedure('public.resident_invite_household_member(uuid,text,integer)') is null
+ and to_regprocedure('public.resident_accept_household_invitation(text)') is null
+ and to_regprocedure('public.resident_revoke_household_invitation(uuid)') is null
+ and to_regprocedure('public.resident_revoke_household_member(uuid,uuid)') is null,'invitation and Resident member-management RPCs absent');
+select extensions.ok(to_regprocedure('public.admin_approve_existing_household_member(uuid)') is null
+ and to_regprocedure('public.admin_approve_resident_to_unit(uuid,uuid)') is null
+ and to_regprocedure('public.admin_assign_primary_resident(uuid,uuid)') is null
+ and to_regprocedure('public.admin_change_primary_resident(uuid,uuid)') is null,'Primary and approval RPCs absent');
+select extensions.ok(to_regprocedure('app_private.is_unit_primary(uuid)') is null,'Primary authorization helper absent');
+select extensions.ok(to_regprocedure('public.admin_create_unit(text,text,text)') is null,'legacy Unit create RPC absent');
+select extensions.ok(to_regprocedure('public.validate_resident_registration_key(uuid,text)') is null,'legacy key validator absent');
+select extensions.ok(to_regprocedure('public.resident_create_visitor_preapproval(uuid,text,text,timestamptz,timestamptz,text)') is null,'six-argument visitor compatibility RPC absent');
+select extensions.ok(to_regprocedure('public.resident_create_visitor_preapproval(uuid,text,text,text,timestamptz,timestamptz,text)') is not null,'seven-argument visitor RPC remains');
+select extensions.ok(to_regprocedure('public.resolve_unit_access_key(text)') is not null
+ and to_regprocedure('public.resident_assign_unit_after_registration(uuid,uuid)') is not null
+ and to_regprocedure('public.resident_change_unit_after_key(uuid,uuid)') is not null,'Unit Key registration functions remain');
+select extensions.ok(to_regprocedure('public.resident_get_household_overview()') is not null
+ and position('invitations' in lower(pg_get_functiondef('public.resident_get_household_overview()'::regprocedure)))=0
+ and position('can_accept_household_invitation' in lower(pg_get_functiondef('public.resident_get_household_overview()'::regprocedure)))=0,'Household read model has no invitation contract');
+select extensions.ok(has_function_privilege('authenticated','public.resident_get_household_overview()','EXECUTE')
+ and not has_function_privilege('anon','public.resident_get_household_overview()','EXECUTE'),'Household overview authenticated-only');
+select * from extensions.finish();
+rollback;

@@ -1029,7 +1029,7 @@ private fun DataRecordCard(item: JsonObject, route: String, role: String, onActi
         "accounts" -> listOf("id", "email", "role", "status")
         "units" -> listOf("id", "block", "unit_number", "status", "member_count")
         "residents" -> listOf("id", "email", "phone", "status", "units")
-        "household" -> listOf("unit_code", "membership_role")
+        "household" -> listOf("unit_code")
         "visitors" -> listOf("unit_code", "vehicle_plate", "purpose", "status", "checked_in_at", "checked_out_at")
         "preapprovals" -> listOf("unit_code", "visitor_phone", "purpose", "status", "expected_at", "expires_at")
         "parcels" -> listOf("unit_code", "tracking_number", "description", "status", "notification_status", "received_at")
@@ -1677,12 +1677,7 @@ private fun ParcelReceiveDialog(
                             if (element.isJsonObject) {
                                 val resident = element.asJsonObject
                                 DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text(resident.get("full_name")?.asString ?: tx("Resident"))
-                                            Text(tx(resident.get("membership_role")?.asString?.uppercase() ?: "MEMBER"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
-                                        }
-                                    },
+                                    text = { Text(resident.get("full_name")?.asString ?: tx("Resident")) },
                                     onClick = {
                                         selectedResidentId = resident.get("user_id")?.asString.orEmpty()
                                         selectedResidentLabel = resident.get("full_name")?.asString ?: "Resident"

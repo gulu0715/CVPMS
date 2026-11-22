@@ -4,15 +4,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ParcelNotificationStatusTest {
-    @Test
-    fun unassignedParcelIsNeverReportedAsNotified() {
-        assertEquals("NOT_SENT", parcelNotificationStatus(hasRecipient = false, notifiedAt = ""))
-        assertEquals("NOT_SENT", parcelNotificationStatus(hasRecipient = false, notifiedAt = "2026-11-20T10:00:00Z"))
+    @Test fun unassignedParcelDoesNotAppearAsNotified() {
+        assertEquals("NOT_SENT", parcelNotificationStatus(hasRecipient = false, notifiedAt = null))
+        assertEquals("NOT_SENT", parcelNotificationStatus(hasRecipient = false, notifiedAt = "2026-11-22T00:00:00Z"))
     }
 
-    @Test
-    fun assignedParcelNeedsCanonicalNotificationTimestamp() {
+    @Test fun assignedParcelWithoutNotificationTimestampIsNotSent() {
+        assertEquals("NOT_SENT", parcelNotificationStatus(hasRecipient = true, notifiedAt = null))
         assertEquals("NOT_SENT", parcelNotificationStatus(hasRecipient = true, notifiedAt = ""))
-        assertEquals("IN_APP", parcelNotificationStatus(hasRecipient = true, notifiedAt = "2026-11-20T10:00:00Z"))
+    }
+
+    @Test fun assignedParcelWithNotificationTimestampIsInApp() {
+        assertEquals("IN_APP", parcelNotificationStatus(hasRecipient = true, notifiedAt = "2026-11-22T00:00:00Z"))
     }
 }

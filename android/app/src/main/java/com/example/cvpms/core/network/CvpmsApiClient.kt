@@ -217,8 +217,6 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             addProperty("email", string(authUser, "email"))
             addProperty("role", role)
             addProperty("status", status)
-            addProperty("can_manage_members", false)
-            addProperty("can_accept_household_invitation", false)
         }
         if (role == "RESIDENT") {
             val activeMembership = memberships.firstOrNull { it.isJsonObject }
@@ -232,11 +230,6 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     data.addProperty("unit_id", unitId)
                     data.addProperty("unit_code", unitCode(unit))
                 }
-            }
-            val household = try { rpc("resident_get_household_overview") } catch (_: Exception) { JsonNull.INSTANCE }
-            if (household.isJsonObject) {
-                data.addProperty("can_manage_members", false)
-                data.addProperty("can_accept_household_invitation", household.asJsonObject.get("can_accept_household_invitation")?.asBoolean == true)
             }
         }
         return data
@@ -380,16 +373,12 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 add("unit_id", member.get("unit_id") ?: JsonNull.INSTANCE)
                 addProperty("display_name", string(member, "display_name", "Resident"))
                 addProperty("role", "Resident")
-                addProperty("membership_role", "member")
                 addProperty("unit_code", string(member, "unit_code"))
             })
         }
         val data = JsonObject().apply {
             add("units", original.get("units") ?: JsonArray())
             add("members", members)
-            add("invitations", JsonArray())
-            addProperty("can_manage_members", false)
-            addProperty("can_accept_household_invitation", false)
         }
         return success(data, "Independent household accounts loaded.")
     }
@@ -571,16 +560,8 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         return asArray(rpc("guard_list_parcel_collectors", rpcArgs("p_parcel_id" to parcelId)))
     }
 
-    suspend fun unitResidents(unitId: String): JsonArray {
-        val result = rpc("guard_list_unit_residents", rpcArgs("p_unit_id" to unitId))
-        return JsonArray().apply {
-            asArray(result).forEach { row ->
-                if (row.isJsonObject) add(row.asJsonObject.deepCopy().apply {
-                    addProperty("membership_role", "Resident")
-                })
-            }
-        }
-    }
+    suspend fun unitResidents(unitId: String): JsonArray =
+        asArray(rpc("guard_list_unit_residents", rpcArgs("p_unit_id" to unitId)))
 
     /**
      * Returns only the names that the current role is already permitted to see:
@@ -777,11 +758,6 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 rpc("admin_revoke_unit_access_key", rpcArgs("p_unit_id" to unitId))
                 success(message = "Unit Access Key revoked. Existing Unit memberships remain active.")
             }
-            clean == "household-invitations" ||
-                clean == "household-invitations/accept" ||
-                clean.matches(Regex("household-invitations/[^/]+/revoke")) ||
-                clean.matches(Regex("units/[^/]+/members/[^/]+/revoke")) ->
-                throw IllegalArgumentException("Household invitations and member-to-member management are disabled. Residents join using a Unit Access Key and all Unit members have equal privileges.")
             clean == "visitors" -> {
                 val result = rpc("guard_register_walk_in", rpcArgs(
                     "p_unit_id" to required(payload, "unit_id"),

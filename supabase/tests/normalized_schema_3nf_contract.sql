@@ -166,19 +166,18 @@ select extensions.ok(
 
 
 select extensions.ok(
-  not has_function_privilege('authenticated','public.admin_approve_existing_household_member(uuid)','EXECUTE')
-  and not has_function_privilege('authenticated','public.admin_approve_resident_to_unit(uuid,uuid)','EXECUTE')
-  and not has_function_privilege('authenticated','public.admin_assign_primary_resident(uuid,uuid)','EXECUTE')
-  and not has_function_privilege('authenticated','public.admin_change_primary_resident(uuid,uuid)','EXECUTE')
-  and not has_function_privilege('authenticated','public.admin_create_unit(text,text,text)','EXECUTE')
-  and not has_function_privilege('authenticated','public.guard_register_parcel(uuid,text,text,text,text)','EXECUTE')
-  and not has_function_privilege('authenticated','public.guard_verify_parcel_otp(uuid,text)','EXECUTE')
-  and not has_function_privilege('authenticated','public.resident_accept_household_invitation(text)','EXECUTE')
-  and not has_function_privilege('authenticated','public.resident_invite_household_member(uuid,text,integer)','EXECUTE')
-  and not has_function_privilege('authenticated','public.resident_revoke_household_invitation(uuid)','EXECUTE')
-  and not has_function_privilege('authenticated','public.resident_revoke_household_member(uuid,uuid)','EXECUTE')
-  and not has_function_privilege('anon','public.guard_verify_parcel_otp(uuid,text)','EXECUTE'),
-  'retired Primary, invitation and unit-wide parcel OTP RPCs are not callable by app users'
+  to_regprocedure('public.admin_approve_existing_household_member(uuid)') is null
+  and to_regprocedure('public.admin_approve_resident_to_unit(uuid,uuid)') is null
+  and to_regprocedure('public.admin_assign_primary_resident(uuid,uuid)') is null
+  and to_regprocedure('public.admin_change_primary_resident(uuid,uuid)') is null
+  and to_regprocedure('public.admin_create_unit(text,text,text)') is null
+  and to_regprocedure('public.guard_register_parcel(uuid,text,text,text,text)') is null
+  and to_regprocedure('public.guard_verify_parcel_otp(uuid,text)') is null
+  and to_regprocedure('public.resident_accept_household_invitation(text)') is null
+  and to_regprocedure('public.resident_invite_household_member(uuid,text,integer)') is null
+  and to_regprocedure('public.resident_revoke_household_invitation(uuid)') is null
+  and to_regprocedure('public.resident_revoke_household_member(uuid,uuid)') is null,
+  'retired Primary, invitation, approval and unit-wide parcel OTP RPCs are physically removed'
 );
 
 

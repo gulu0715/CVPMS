@@ -97,17 +97,20 @@ select extensions.ok(
   'the trusted registration Edge Function can assign an active membership'
 );
 select extensions.ok(
-  not has_function_privilege('authenticated','public.admin_approve_resident_to_unit(uuid,uuid)','EXECUTE'),
-  'legacy Resident Admin approval RPC is retired'
+  to_regprocedure('public.admin_approve_resident_to_unit(uuid,uuid)') is null,
+  'legacy Resident Admin approval RPC is physically removed'
 );
 select extensions.ok(
-  not has_function_privilege('authenticated','public.admin_assign_primary_resident(uuid,uuid)','EXECUTE')
-  and not has_function_privilege('authenticated','public.admin_change_primary_resident(uuid,uuid)','EXECUTE'),
-  'legacy Primary Resident hierarchy RPCs are retired'
+  to_regprocedure('public.admin_assign_primary_resident(uuid,uuid)') is null
+  and to_regprocedure('public.admin_change_primary_resident(uuid,uuid)') is null,
+  'legacy Primary Resident hierarchy RPCs are physically removed'
 );
 select extensions.ok(
-  not has_function_privilege('authenticated','public.resident_invite_household_member(uuid,text,integer)','EXECUTE'),
-  'legacy email-based household invitation RPC is retired'
+  to_regprocedure('public.resident_invite_household_member(uuid,text,integer)') is null
+  and to_regprocedure('public.resident_accept_household_invitation(text)') is null
+  and to_regprocedure('public.resident_revoke_household_invitation(uuid)') is null
+  and to_regprocedure('public.resident_revoke_household_member(uuid,uuid)') is null,
+  'legacy household invitation and member-management RPCs are physically removed'
 );
 
 select extensions.ok(

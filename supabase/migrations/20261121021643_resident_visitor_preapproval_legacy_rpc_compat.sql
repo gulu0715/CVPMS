@@ -1,0 +1,4 @@
+-- Historical migration registry entry retained for reproducibility.
+-- The obsolete six-argument Android compatibility overload is intentionally NOT created in clean installs.
+-- Existing hosted databases that applied the old body are cleaned by
+-- 20261122150000_retire_household_invitation_primary_member_model.sql.
