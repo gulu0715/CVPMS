@@ -12,13 +12,13 @@ begin
   if to_regprocedure('public.resident_create_visitor_preapproval(uuid,text,text,timestamptz,timestamptz,text)') is not null then
     raise exception 'Retired six-argument visitor compatibility RPC must not exist';
   end if;
-  if to_regprocedure('public.resident_create_visitor_preapproval(uuid,text,text,text,timestamptz,timestamptz,text)') is null then
+  if to_regprocedure('public.resident_create_visitor_preapproval(uuid,text,timestamptz,timestamptz,text,text,text)') is null then
     raise exception 'Current seven-argument visitor pre-approval RPC is missing';
   end if;
-  if not has_function_privilege('authenticated','public.resident_create_visitor_preapproval(uuid,text,text,text,timestamptz,timestamptz,text)','EXECUTE') then
+  if not has_function_privilege('authenticated','public.resident_create_visitor_preapproval(uuid,text,timestamptz,timestamptz,text,text,text)','EXECUTE') then
     raise exception 'Authenticated Resident must execute current visitor pre-approval RPC';
   end if;
-  if has_function_privilege('anon','public.resident_create_visitor_preapproval(uuid,text,text,text,timestamptz,timestamptz,text)','EXECUTE') then
+  if has_function_privilege('anon','public.resident_create_visitor_preapproval(uuid,text,timestamptz,timestamptz,text,text,text)','EXECUTE') then
     raise exception 'Anonymous role must not execute visitor pre-approval RPC';
   end if;
 
