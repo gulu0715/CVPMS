@@ -24,6 +24,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -1855,6 +1856,138 @@ private fun findClosestUnits(units: JsonArray, query: String): List<JsonObject> 
         .map { it.first }
 }
 
+
+@Composable
+private fun UnitSearchSelector(
+    query: String,
+    selectedUnitLabel: String,
+    matches: List<JsonObject>,
+    placeholder: String,
+    onQueryChange: (String) -> Unit,
+    onSelect: (JsonObject) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            label = { Text(tx("Search Unit", "搜索住宅单位")) },
+            placeholder = { Text(if (selectedUnitLabel.isBlank()) placeholder else tx("Search another Unit", "搜索其他住宅单位")) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            shape = RoundedCornerShape(13.dp),
+            trailingIcon = {
+                if (query.isBlank()) {
+                    Icon(Icons.Outlined.Search, contentDescription = tx("Search Units", "搜索住宅单位"), tint = CvpmsTokens.Teal)
+                } else {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(Icons.Outlined.Close, contentDescription = tx("Clear search", "清除搜索"))
+                    }
+                }
+            },
+        )
+        when {
+            selectedUnitLabel.isNotBlank() -> {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = CvpmsTokens.Teal.copy(alpha = 0.09f),
+                    border = BorderStroke(1.dp, CvpmsTokens.Teal.copy(alpha = 0.55f)),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = CvpmsTokens.Teal)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(tx("SELECTED UNIT", "已选择住宅单位"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
+                            Text(selectedUnitLabel, style = MaterialTheme.typography.titleSmall, color = CvpmsTokens.Navy, fontWeight = FontWeight.Bold)
+                        }
+                        TextButton(onClick = { onQueryChange("") }) { Text(tx("Change", "更换")) }
+                    }
+                }
+            }
+            query.isNotBlank() -> {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, CvpmsTokens.Teal.copy(alpha = 0.65f)),
+                    tonalElevation = 1.dp,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(tx("MATCHING UNITS", "匹配的住宅单位"), style = MaterialTheme.typography.labelMedium, color = CvpmsTokens.Navy, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                tx("${matches.size} closest matches", "最接近的 ${matches.size} 个结果"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CvpmsTokens.Teal,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        if (matches.isEmpty()) {
+                            Text(
+                                tx("No close match. Try a Block, Floor or Unit number.", "没有找到相近单位。请尝试输入楼栋、楼层或单位号码。"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CvpmsTokens.SecondaryText,
+                                modifier = Modifier.padding(vertical = 7.dp),
+                            )
+                        } else {
+                            matches.forEachIndexed { index, unit ->
+                                val code = unit.get("unit_code")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth().clickable { onSelect(unit) },
+                                    shape = RoundedCornerShape(11.dp),
+                                    color = if (index == 0) CvpmsTokens.Teal.copy(alpha = 0.11f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(11.dp),
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (index == 0) CvpmsTokens.Teal else CvpmsTokens.Navy.copy(alpha = 0.10f),
+                                        ) {
+                                            Text(
+                                                "${index + 1}",
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                                color = if (index == 0) Color.White else CvpmsTokens.Navy,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(code, style = MaterialTheme.typography.titleSmall, color = CvpmsTokens.Navy, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                if (index == 0) tx("Best match · Tap to select", "最符合 · 点击选择") else tx("Tap to select this Unit", "点击选择此住宅单位"),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = CvpmsTokens.SecondaryText,
+                                            )
+                                        }
+                                        Icon(Icons.Outlined.ArrowForward, contentDescription = tx("Select Unit", "选择住宅单位"), tint = CvpmsTokens.Teal)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            else -> {
+                Text(
+                    tx("Enter part of the address. Up to 3 closest Units will appear below the search box.", "输入部分住宅地址，最接近的 3 个单位会显示在搜索框下方。"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = CvpmsTokens.SecondaryText,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun ParcelReceiveDialog(
     units: JsonArray,
@@ -1871,7 +2004,6 @@ private fun ParcelReceiveDialog(
     var selectedResidentLabel by remember { mutableStateOf("") }
     var unassignedRecipient by remember { mutableStateOf(false) }
     var residents by remember { mutableStateOf(JsonArray()) }
-    var unitExpanded by remember { mutableStateOf(false) }
     var residentExpanded by remember { mutableStateOf(false) }
     var courierExpanded by remember { mutableStateOf(false) }
     var courier by remember { mutableStateOf("") }
@@ -1905,73 +2037,45 @@ private fun ParcelReceiveDialog(
                 if (errorMessage.isNotBlank()) {
                     Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
-                Box {
-                    OutlinedTextField(
-                        value = unitQuery,
-                        onValueChange = {
-                            unitQuery = it
-                            selectedUnitId = ""
-                            selectedUnitLabel = ""
-                            unitExpanded = it.isNotBlank()
-                        },
-                        label = { Text(tx("Search Unit (Block / Floor / Unit)", "搜索住宅单位（楼栋 / 楼层 / 单位）")) },
-                        placeholder = { Text(tx("e.g. Block B F1-U2", "例如 Block B F1-U2")) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = RoundedCornerShape(13.dp),
-                    )
-                    DropdownMenu(
-                        expanded = unitExpanded && matchingUnits.isNotEmpty(),
-                        onDismissRequest = { unitExpanded = false },
-                        modifier = Modifier.heightIn(max = 260.dp),
-                    ) {
-                        matchingUnits.forEach { element ->
-                            val unit = element.asJsonObject
-                            val code = unit.get("unit_code")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                            DropdownMenuItem(text = { Text(code) }, onClick = {
-                                selectedUnitId = unit.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                                selectedUnitLabel = code
-                                unitQuery = code
-                                selectedResidentId = ""
-                                selectedResidentLabel = ""
-                                unassignedRecipient = false
-                                residents = JsonArray()
-                                unitExpanded = false
-                                loadingResidents = true
-                                val requestedUnitId = selectedUnitId
-                                scope.launch {
-                                    val loadedResidents = try { loadResidents(requestedUnitId) } catch (_: Exception) { JsonArray() }
-                                    if (selectedUnitId == requestedUnitId) {
-                                        residents = loadedResidents
-                                        loadingResidents = false
-                                        if (loadedResidents.size() == 1 && loadedResidents[0].isJsonObject) {
-                                            val onlyResident = loadedResidents[0].asJsonObject
-                                            selectedResidentId = onlyResident.get("user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                                            selectedResidentLabel = onlyResident.get("full_name")?.takeUnless { it.isJsonNull }?.asString ?: "Resident"
-                                        }
-                                    }
+                UnitSearchSelector(
+                    query = unitQuery,
+                    selectedUnitLabel = selectedUnitLabel,
+                    matches = matchingUnits,
+                    placeholder = tx("e.g. Block B F1-U2", "例如 Block B F1-U2"),
+                    onQueryChange = { value ->
+                        unitQuery = value
+                        selectedUnitId = ""
+                        selectedUnitLabel = ""
+                        selectedResidentId = ""
+                        selectedResidentLabel = ""
+                        residents = JsonArray()
+                        loadingResidents = false
+                    },
+                    onSelect = { unit ->
+                        val code = unit.get("unit_code")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                        selectedUnitId = unit.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                        selectedUnitLabel = code
+                        unitQuery = ""
+                        selectedResidentId = ""
+                        selectedResidentLabel = ""
+                        unassignedRecipient = false
+                        residents = JsonArray()
+                        loadingResidents = true
+                        val requestedUnitId = selectedUnitId
+                        scope.launch {
+                            val loadedResidents = try { loadResidents(requestedUnitId) } catch (_: Exception) { JsonArray() }
+                            if (selectedUnitId == requestedUnitId) {
+                                residents = loadedResidents
+                                loadingResidents = false
+                                if (loadedResidents.size() == 1 && loadedResidents[0].isJsonObject) {
+                                    val onlyResident = loadedResidents[0].asJsonObject
+                                    selectedResidentId = onlyResident.get("user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                    selectedResidentLabel = onlyResident.get("full_name")?.takeUnless { it.isJsonNull }?.asString ?: "Resident"
                                 }
-                            })
+                            }
                         }
-                    }
-                }
-                if (unitExpanded && unitQuery.isNotBlank() && matchingUnits.isEmpty()) {
-                    Text(
-                        tx("No close Unit matches. Try another Block, Floor or Unit.", "没有找到相近的单位，请更换楼栋、楼层或单位关键词。"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = CvpmsTokens.SecondaryText,
-                    )
-                }
-                if (unitExpanded && unitQuery.isNotBlank() && matchingUnits.isEmpty()) {
-                    Text(
-                        tx("No close Unit matches. Try another Block, Floor or Unit.", "没有找到相近的单位，请更换楼栋、楼层或单位关键词。"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = CvpmsTokens.SecondaryText,
-                    )
-                }
-                if (selectedUnitLabel.isNotBlank()) {
-                    Text(tx("Selected Unit: ", "已选择单位：") + selectedUnitLabel, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal)
-                }
+                    },
+                )
                 Box {
                     OutlinedButton(
                         onClick = { residentExpanded = true },
@@ -2819,41 +2923,22 @@ private fun WalkInVisitorDialog(
                 if (errorMessage.isNotBlank()) {
                     Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
-                Box {
-                    OutlinedTextField(
-                        value = unitQuery,
-                        onValueChange = {
-                            unitQuery = it
-                            selectedUnitId = ""
-                            selectedUnitLabel = ""
-                            unitExpanded = it.isNotBlank()
-                        },
-                        label = { Text(tx("Search Unit (Block / Floor / Unit)", "搜索住宅单位（楼栋 / 楼层 / 单位）")) },
-                        placeholder = { Text(tx("e.g. Block A F4-U2", "例如 Block A F4-U2")) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = RoundedCornerShape(13.dp),
-                    )
-                    DropdownMenu(
-                        expanded = unitExpanded && matchingUnits.isNotEmpty(),
-                        onDismissRequest = { unitExpanded = false },
-                        modifier = Modifier.heightIn(max = 260.dp),
-                    ) {
-                        matchingUnits.forEach { element ->
-                            val unit = element.asJsonObject
-                            val code = unit.get("unit_code")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                            DropdownMenuItem(text = { Text(code) }, onClick = {
-                                selectedUnitId = unit.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                                selectedUnitLabel = code
-                                unitQuery = code
-                                unitExpanded = false
-                            })
-                        }
-                    }
-                }
-                if (selectedUnitLabel.isNotBlank()) {
-                    Text(tx("Selected Unit: ", "已选择单位：") + selectedUnitLabel, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal)
-                }
+                UnitSearchSelector(
+                    query = unitQuery,
+                    selectedUnitLabel = selectedUnitLabel,
+                    matches = matchingUnits,
+                    placeholder = tx("e.g. Block A F4-U2", "例如 Block A F4-U2"),
+                    onQueryChange = { value ->
+                        unitQuery = value
+                        selectedUnitId = ""
+                        selectedUnitLabel = ""
+                    },
+                    onSelect = { unit ->
+                        selectedUnitId = unit.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                        selectedUnitLabel = unit.get("unit_code")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                        unitQuery = ""
+                    },
+                )
                 OutlinedTextField(
                     value = visitorName,
                     onValueChange = { visitorName = it },
