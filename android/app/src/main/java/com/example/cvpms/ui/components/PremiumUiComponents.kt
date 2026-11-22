@@ -52,7 +52,7 @@ fun PremiumStatusBadge(value:String) {
         state.contains("REJECT")||state.contains("FAIL")||state.contains("EXPIRED")||state.contains("CANCEL")||state=="SUSPENDED"->CvpmsTokens.SoftRed to CvpmsTokens.Error
         else->CvpmsTokens.SoftBlue to CvpmsTokens.Blue
     }
-    Surface(color=bg,contentColor=fg,shape=RoundedCornerShape(50)){Text(tx(value.replace('_',' ').lowercase().replaceFirstChar{it.uppercase()}),Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold,maxLines=1)}
+    Surface(color=bg,contentColor=fg,shape=RoundedCornerShape(50)){Text(displayOrDash(value.takeIf { it.isNotBlank() }?.replace('_',' ')?.lowercase()?.replaceFirstChar{it.uppercase()}),Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold,maxLines=1)}
 }
 
 @Composable
@@ -376,7 +376,7 @@ fun PremiumDataRecordCard(
                                             val shareStatus = displayOrDash(jsonDisplayText(row, "status"))
                                             val createdAt = displayOrDash(jsonDisplayText(row, "created_at"))
                                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Text(name.ifBlank { "Resident" }, style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.PrimaryText, fontWeight = FontWeight.Medium)
+                                                Text(displayOrDash(name), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.PrimaryText, fontWeight = FontWeight.Medium)
                                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                                     Text(tx("Status"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                                                     Text(localizeDetailValue(shareStatus), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.PrimaryText)
@@ -451,11 +451,10 @@ fun PremiumDataRecordCard(
     }
 }
 
-private fun detailField(item: JsonObject, label: String, key: String): Pair<String, String>? {
-    val element = item.get(key)?.takeUnless { it.isJsonNull } ?: return null
-    val value = runCatching { element.asString }.getOrDefault(element.toString()).trim()
-    if (value.isBlank()) return null
-    return label to value
+private fun detailField(item: JsonObject, label: String, key: String): Pair<String, String> {
+    val element = item.get(key)?.takeUnless { it.isJsonNull }
+    val value = element?.let { runCatching { if (it.isJsonPrimitive) it.asString else it.toString() }.getOrNull() }
+    return label to displayOrDash(value)
 }
 
 @Composable
