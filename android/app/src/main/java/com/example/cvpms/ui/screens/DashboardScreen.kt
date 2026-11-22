@@ -82,7 +82,7 @@ fun DashboardScreen(
         "GUARD" -> tx("A clear view of today's gate operations.","清晰掌握今日门岗运作。")
         else -> tx("Your home and community, in one place.","在一个地方掌握你的住家与社区资讯。")
     }
-    val greeting = name.trim().substringBefore(' ').ifBlank { "there" }
+    val greeting = displayOrDash(name).substringBefore(' ')
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
