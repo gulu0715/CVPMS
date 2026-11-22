@@ -35,6 +35,7 @@ The migration ledger is immutable. Never rewrite or delete a version already app
 | 20261121171626 | complete_community_sample_fixtures |
 | 20261121171836 | seed_private_grace_parcel |
 | 20261122150000 | retire_household_invitation_primary_member_model |
+| 20261122081717 | standardize_visitor_preapproval_optional_arguments |
 
 ## Final retirement migration
 
@@ -45,6 +46,10 @@ The migration ledger is immutable. Never rewrite or delete a version already app
 - removes old invitation table/enums and membership rank column/type;
 - replaces Guard resident-picker result with user_id and full_name;
 - keeps current personal Owner/Delegate credentials and all real business records.
+
+## Visitor pre-approval RPC standardization
+
+20261122081717 keeps one Resident pre-approval RPC signature. Unit, visitor name, expected time and expiry are required; phone, vehicle plate and notes have trailing `DEFAULT NULL` values so clients may omit optional fields without creating a second overload. The previous parameter ordering is removed, the API schema cache is reloaded, and execution remains restricted to authenticated/service-role callers.
 
 ## Rules
 
