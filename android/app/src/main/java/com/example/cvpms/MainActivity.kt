@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -388,23 +389,6 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
         }
     }
 
-    fun openNotification(item: JsonObject) {
-        selectedNotification = item.deepCopy()
-        val status = item.get("status")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-        val id = item.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-        val source = item.get("source")?.takeUnless { it.isJsonNull }?.asString.orEmpty().lowercase()
-        if (status == "UNREAD" && id.isNotBlank() && source in setOf("user", "parcel")) {
-            scope.launch {
-                try {
-                    api.post("notifications/$source/$id/read/")
-                    reload()
-                } catch (error: Exception) {
-                    message = friendlyError(error)
-                }
-            }
-        }
-    }
-
     val endpoint = when (route) {
         "dashboard" -> "dashboard/summary/"
         "accounts" -> "admin/accounts/"
@@ -422,6 +406,24 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     }
 
     fun reload() { refreshKey += 1 }
+
+    fun openNotification(item: JsonObject) {
+        selectedNotification = item.deepCopy()
+        val status = item.get("status")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+        val id = item.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+        val source = item.get("source")?.takeUnless { it.isJsonNull }?.asString.orEmpty().lowercase()
+        if (status == "UNREAD" && id.isNotBlank() && source in setOf("user", "parcel")) {
+            scope.launch {
+                try {
+                    api.post("notifications/$source/$id/read/")
+                    reload()
+                } catch (error: Exception) {
+                    message = friendlyError(error)
+                }
+            }
+        }
+    }
+
     suspend fun submit(path: String, payload: JsonObject, onDone: (JsonObject) -> Unit = {}): Boolean {
         busy = true
         message = ""
@@ -1114,7 +1116,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                     Text(notification.get("message")?.takeUnless { it.isJsonNull }?.asString.orEmpty())
                     val createdAt = notification.get("created_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     if (createdAt.isNotBlank()) {
-                        Text("\${tx("Received at", "接收时间")}: $createdAt", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tx("Received at", "接收时间") + ": " + createdAt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (visitorPassNotification) {
                         Text(
