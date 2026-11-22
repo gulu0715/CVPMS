@@ -630,8 +630,8 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             else -> {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(tx(routeTitle(route)), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
-                        Text(tx(routeSubtitle(route, role)), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
+                        Text(routeTitle(route, role), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
+                        Text(routeSubtitle(route, role), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
                     }
                     if (role == "ADMIN" && route in setOf("units", "residents")) {
                         val targetRoute = if (route == "units") "residents" else "units"
@@ -660,7 +660,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                         val data = response?.get("data")
                         val rows = data?.takeIf { it.isJsonArray }?.asJsonArray ?: JsonArray()
                         if (route == "profile") ProfileContent(response, false, message, onEditProfile = { actionMode = "edit_profile"; actionItem = JsonObject() }, onChangePassword = { actionMode = "change_password"; actionItem = JsonObject() }, onChangeUnit = { actionMode = "change_unit"; actionItem = JsonObject() }, onLogout = onLogout)
-                        else if (rows.size() == 0) PremiumEmptyState("No records yet", emptyDescription(route), onRetry = { reload() })
+                        else if (rows.size() == 0) PremiumEmptyState("No records yet", emptyDescription(route, role), onRetry = { reload() })
                         else {
                             OutlinedTextField(
                                 value = searchQuery,
@@ -669,7 +669,15 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                                 singleLine = true,
                                 shape = RoundedCornerShape(13.dp),
                                 leadingIcon = { Icon(Icons.Outlined.Search, null, tint = CvpmsTokens.SecondaryText) },
-                                placeholder = { Text(tx("Search ") + routeTitle(route).lowercase()) },
+                                placeholder = {
+                                    Text(when {
+                                        route == "collections" && role == "GUARD" ->
+                                            tx("Search parcel, Resident, Unit or tracking number", "搜索包裹名称、住户、单位或物流单号")
+                                        route == "collections" ->
+                                            tx("Search collection records", "搜索领取记录")
+                                        else -> tx("Search ") + routeTitle(route, role).lowercase()
+                                    })
+                                },
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = CvpmsTokens.Blue,
                                     unfocusedBorderColor = CvpmsTokens.Border,
@@ -677,22 +685,24 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                                     unfocusedContainerColor = CvpmsTokens.Surface,
                                 ),
                             )
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                listOf("All", "Pending", "Active", "Completed").forEach { option ->
-                                    FilterChip(
-                                        selected = statusFilter == option,
-                                        onClick = { statusFilter = option },
-                                        label = { Text(tx(option)) },
-                                        shape = RoundedCornerShape(50),
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = CvpmsTokens.Navy,
-                                            selectedLabelColor = Color.White,
-                                        ),
-                                    )
+                            if (route != "collections") {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    listOf("All", "Pending", "Active", "Completed").forEach { option ->
+                                        FilterChip(
+                                            selected = statusFilter == option,
+                                            onClick = { statusFilter = option },
+                                            label = { Text(tx(option)) },
+                                            shape = RoundedCornerShape(50),
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = CvpmsTokens.Navy,
+                                                selectedLabelColor = Color.White,
+                                            ),
+                                        )
+                                    }
                                 }
                             }
                             if (route == "parcels" && role == "RESIDENT") {
@@ -2732,7 +2742,7 @@ private fun EmptyState(title: String, detail: String, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun routeTitle(route: String) = tx(
+private fun routeTitle(route: String, role: String) = tx(
     when (route) {
         "accounts" -> "User Account Management"
         "units" -> "Resident & Unit Management"
@@ -2740,7 +2750,11 @@ private fun routeTitle(route: String) = tx(
         "visitors" -> "Visitor Record Management"
         "preapprovals" -> "Visitor Pre-Approval Management"
         "parcels" -> "Parcel Receiving Management"
-        "collections" -> "Parcel Collection Management"
+        "collections" -> when (role) {
+            "GUARD" -> "Parcel Collection Verification"
+            "RESIDENT" -> "My Collection History"
+            else -> "Parcel Collection Management"
+        }
         "notifications" -> "In-App Notifications"
         else -> "CVPMS"
     },
@@ -2751,7 +2765,11 @@ private fun routeTitle(route: String) = tx(
         "visitors" -> "访客记录管理"
         "preapprovals" -> "访客预先批准管理"
         "parcels" -> "包裹接收管理"
-        "collections" -> "包裹领取管理"
+        "collections" -> when (role) {
+            "GUARD" -> "包裹领取核验"
+            "RESIDENT" -> "我的领取记录"
+            else -> "包裹领取管理"
+        }
         "notifications" -> "应用内通知"
         else -> "CVPMS"
     }
@@ -2767,7 +2785,11 @@ private fun routeSubtitle(route: String, role: String) = tx(
         "visitors" -> if (role == "GUARD") "Register walk-in visitors and record departures." else "Review visitor entry history for your unit."
         "preapprovals" -> "Create, review and cancel one-time visitor passes."
         "parcels" -> if (role == "GUARD") "Register parcels received at the gate." else "Track parcels awaiting collection."
-        "collections" -> "Review verified parcel collection records."
+        "collections" -> when (role) {
+            "GUARD" -> "Match the parcel and Resident, then verify the collector's 6-digit OTP before handover."
+            "RESIDENT" -> "View completed parcel collection records."
+            else -> "Review parcel collection records."
+        }
         else -> "Review current records and status."
     },
     when (route) {
@@ -2778,13 +2800,17 @@ private fun routeSubtitle(route: String, role: String) = tx(
         "visitors" -> if (role == "GUARD") "登记临时访客及离场记录。" else "查看本单位访客出入记录。"
         "preapprovals" -> "建立、查看及取消一次性访客通行证。"
         "parcels" -> if (role == "GUARD") "登记门岗接收的包裹。" else "追踪等待领取的包裹。"
-        "collections" -> "查看已验证的包裹领取记录。"
+        "collections" -> when (role) {
+            "GUARD" -> "核对包裹与住户，再验证领取人的 6 位 OTP 后交付。"
+            "RESIDENT" -> "查看已完成的包裹领取记录。"
+            else -> "查看包裹领取记录。"
+        }
         else -> "查看当前记录与状态。"
     }
 )
 
 @Composable
-private fun emptyDescription(route: String) = tx(
+private fun emptyDescription(route: String, role: String) = tx(
     when (route) {
         "accounts" -> "No accounts are available yet."
         "units" -> "No units found. Create a residential unit first."
@@ -2793,7 +2819,9 @@ private fun emptyDescription(route: String) = tx(
         "visitors" -> "No visitor records found."
         "preapprovals" -> "No visitor passes yet. Create a pass before your guest arrives."
         "parcels" -> "No parcels found."
-        "collections" -> "No collection history yet."
+        "collections" -> if (role == "GUARD")
+            "No parcels are waiting for verification. New parcels assigned to a Resident will appear here."
+        else "No completed collections yet."
         "notifications" -> "No in-app parcel notifications yet."
         else -> "Nothing to show yet."
     },
@@ -2805,7 +2833,9 @@ private fun emptyDescription(route: String) = tx(
         "visitors" -> "目前没有访客记录。"
         "preapprovals" -> "目前没有访客通行证。请在访客抵达前建立通行证。"
         "parcels" -> "目前没有包裹记录。"
-        "collections" -> "目前没有领取历史。"
+        "collections" -> if (role == "GUARD")
+            "目前没有等待核验的包裹。指定收件住户的新包裹会显示在这里。"
+        else "目前还没有已完成的包裹领取记录。"
         "notifications" -> "目前没有访客或包裹通知。"
         else -> "目前没有可显示的资料。"
     }
