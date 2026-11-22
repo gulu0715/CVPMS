@@ -2891,7 +2891,6 @@ private fun WalkInVisitorDialog(
     var selectedUnitId by remember { mutableStateOf("") }
     var selectedUnitLabel by remember { mutableStateOf("") }
     var unitQuery by remember { mutableStateOf("") }
-    var unitExpanded by remember { mutableStateOf(false) }
     val matchingUnits = findClosestUnits(units, unitQuery)
     var visitorName by remember { mutableStateOf("") }
     var visitorPhone by remember { mutableStateOf("") }
