@@ -115,6 +115,13 @@ begin
     raise exception 'Visitor gate history must cover active and completed QR/Walk-in visits';
   end if;
 
+  if exists(
+    select 1 from public.parcels
+    where nullif(trim(parcel_label), '') is null
+  ) then
+    raise exception 'Every parcel fixture must have a human-readable label';
+  end if;
+
   if (select count(*) from public.parcels) < 11
      or not (
        exists(select 1 from public.parcels where status='received')
