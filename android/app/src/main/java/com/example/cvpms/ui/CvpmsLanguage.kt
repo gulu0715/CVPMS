@@ -202,6 +202,8 @@ private val chineseUiText = mapOf(
     "Not sent" to "尚未通知",
     "Access type" to "访问类型",
     "Recipient" to "收件人",
+    "Recipient name" to "收件人姓名",
+    "Unit code" to "单位代码",
     "Courier company" to "快递公司",
     "Tracking number" to "物流单号",
     "Description" to "包裹描述",
