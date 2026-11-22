@@ -1108,6 +1108,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
         val notificationType = notification.get("notification_type")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
         val relatedEntityId = notification.get("related_entity_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
         val visitorPassNotification = notificationType.startsWith("visitor_pass_")
+        val qrUnavailableMessage = tx("This QR pass is no longer available or cannot be recovered.", "此二维码已不可用或无法恢复。")
         AlertDialog(
             onDismissRequest = { selectedNotification = null },
             title = { Text(notification.get("title")?.takeUnless { it.isJsonNull }?.asString ?: tx("Notification details", "通知详情")) },
@@ -1151,7 +1152,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                                         if (expiry.isBlank()) expiry = data?.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                                     }
                                     if (token.isBlank()) {
-                                        message = tx("This QR pass is no longer available or cannot be recovered.", "此二维码已不可用或无法恢复。")
+                                        message = qrUnavailableMessage
                                     } else {
                                         qrPayload = token
                                         qrVisitorName = visitorName
