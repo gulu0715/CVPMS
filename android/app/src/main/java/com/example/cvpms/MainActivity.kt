@@ -1770,6 +1770,87 @@ private fun ShareParcelDialog(
     )
 }
 
+private fun normalizeUnitSearchText(value: String): String =
+    value.lowercase()
+        .replace(Regex("[^a-z0-9]+"), " ")
+        .trim()
+        .replace(Regex("\\s+"), " ")
+
+private fun unitTokenEditDistance(left: String, right: String): Int {
+    if (left.isEmpty()) return right.length
+    if (right.isEmpty()) return left.length
+
+    var previous = IntArray(right.length + 1) { it }
+    for (i in left.indices) {
+        val current = IntArray(right.length + 1)
+        current[0] = i + 1
+        for (j in right.indices) {
+            val substitutionCost = if (left[i] == right[j]) 0 else 1
+            current[j + 1] = minOf(
+                current[j] + 1,
+                previous[j + 1] + 1,
+                previous[j] + substitutionCost,
+            )
+        }
+        previous = current
+    }
+    return previous[right.length]
+}
+
+private fun scoreUnitMatch(query: String, unitCode: String): Int {
+    val normalizedQuery = normalizeUnitSearchText(query)
+    val normalizedCode = normalizeUnitSearchText(unitCode)
+    if (normalizedQuery.isBlank() || normalizedCode.isBlank()) return 0
+    if (normalizedCode == normalizedQuery) return 10_000
+
+    val phrasePosition = normalizedCode.indexOf(normalizedQuery)
+    if (phrasePosition >= 0) return 5_000 - (phrasePosition * 10)
+
+    val queryTokens = normalizedQuery.split(" ").filter { it.isNotBlank() }
+    val codeTokens = normalizedCode.split(" ").filter { it.isNotBlank() }
+    val matchedScore = queryTokens.sumOf { queryToken ->
+        codeTokens.maxOfOrNull { candidateToken ->
+            when {
+                candidateToken == queryToken -> 120
+                candidateToken.startsWith(queryToken) -> 96
+                queryToken.startsWith(candidateToken) && candidateToken.length >= 2 -> 82
+                queryToken.length == 1 && candidateToken.contains(queryToken) -> 60
+                queryToken.length >= 2 && candidateToken.length >= 2 -> {
+                    val longest = maxOf(queryToken.length, candidateToken.length)
+                    val similarity = 1.0 - unitTokenEditDistance(queryToken, candidateToken).toDouble() / longest
+                    if (similarity >= 0.55) (similarity * 72).toInt() else 0
+                }
+                else -> 0
+            }
+        } ?: 0
+    }
+
+    if (matchedScore == 0) return 0
+    val coverageBonus = (matchedScore.toDouble() / (queryTokens.size * 120) * 60).toInt()
+    return matchedScore + coverageBonus
+}
+
+private fun findClosestUnits(units: JsonArray, query: String): List<JsonObject> {
+    if (query.isBlank()) return emptyList()
+
+    return units.mapNotNull { element ->
+        if (!element.isJsonObject) return@mapNotNull null
+        val unit = element.asJsonObject
+        val id = unit.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+        val code = unit.get("unit_code")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+        if (id.isBlank() || code.isBlank()) return@mapNotNull null
+
+        val score = scoreUnitMatch(query, code)
+        if (score <= 0) null else unit to score
+    }
+        .sortedWith(
+            compareByDescending<Pair<JsonObject, Int>> { it.second }
+                .thenBy { it.first.get("unit_code")?.takeUnless { value -> value.isJsonNull }?.asString.orEmpty() },
+        )
+        .take(3)
+        .map { it.first }
+}
+
 @Composable
 private fun ParcelReceiveDialog(
     units: JsonArray,
@@ -1797,10 +1878,7 @@ private fun ParcelReceiveDialog(
     var loadingResidents by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val courierOptions = listOf("J&T Express", "DHL eCommerce", "Ninja Van", "Shopee Xpress", "Pos Laju", "Flash Express", "City-Link Express", "FedEx", "UPS", "Other")
-    val matchingUnits = units.filter { element ->
-        element.isJsonObject && element.asJsonObject.get("unit_code")?.takeUnless { it.isJsonNull }?.asString
-            ?.contains(unitQuery.trim(), ignoreCase = true) == true
-    }.take(10)
+    val matchingUnits = findClosestUnits(units, unitQuery)
     val courierValue = if (courier == "Other") courierOther.trim() else courier
     val unassignedRecipientLabel = tx("Unassigned (staff only)", "暂未分配（仅工作人员可见）")
 
@@ -1872,6 +1950,20 @@ private fun ParcelReceiveDialog(
                             })
                         }
                     }
+                }
+                if (unitExpanded && unitQuery.isNotBlank() && matchingUnits.isEmpty()) {
+                    Text(
+                        tx("No close Unit matches. Try another Block, Floor or Unit.", "没有找到相近的单位，请更换楼栋、楼层或单位关键词。"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CvpmsTokens.SecondaryText,
+                    )
+                }
+                if (unitExpanded && unitQuery.isNotBlank() && matchingUnits.isEmpty()) {
+                    Text(
+                        tx("No close Unit matches. Try another Block, Floor or Unit.", "没有找到相近的单位，请更换楼栋、楼层或单位关键词。"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CvpmsTokens.SecondaryText,
+                    )
                 }
                 if (selectedUnitLabel.isNotBlank()) {
                     Text(tx("Selected Unit: ", "已选择单位：") + selectedUnitLabel, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal)
@@ -2692,10 +2784,7 @@ private fun WalkInVisitorDialog(
     var selectedUnitLabel by remember { mutableStateOf("") }
     var unitQuery by remember { mutableStateOf("") }
     var unitExpanded by remember { mutableStateOf(false) }
-    val matchingUnits = units.filter { element ->
-        element.isJsonObject && element.asJsonObject.get("unit_code")?.takeUnless { it.isJsonNull }?.asString
-            ?.contains(unitQuery.trim(), ignoreCase = true) == true
-    }.take(10)
+    val matchingUnits = findClosestUnits(units, unitQuery)
     var visitorName by remember { mutableStateOf("") }
     var visitorPhone by remember { mutableStateOf("") }
     var vehiclePlate by remember { mutableStateOf("") }
