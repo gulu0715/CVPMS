@@ -40,12 +40,20 @@ fun PremiumQrValidationScreen(
     val context = LocalContext.current
     val language = LocalCvpmsLanguage.current
     val scanPrompt = tx("Scan CVPMS visitor pass", "扫描 CVPMS 访客通行证")
+    val scanCancelledMessage = tx(
+        "QR scan cancelled. You can enter the token manually.",
+        "已取消二维码扫描。你仍可手动输入通行令牌。",
+    )
+    val cameraDeniedMessage = tx(
+        "Camera permission was denied. You can still enter the one-time pass token manually; enable Camera permission in Android app settings to scan.",
+        "相机权限被拒绝。你仍可手动输入一次性通行令牌；如需扫描，请到 Android 应用设置启用相机权限。",
+    )
 
     val scannerLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
         if (result.contents != null) {
             token = result.contents
         } else {
-            onMessage(tx("QR scan cancelled. You can enter the token manually.", "已取消二维码扫描。你仍可手动输入通行令牌。"))
+            onMessage(scanCancelledMessage)
         }
     }
 
@@ -65,12 +73,7 @@ fun PremiumQrValidationScreen(
         if (granted) {
             launchScanner()
         } else {
-            onMessage(
-                tx(
-                    "Camera permission was denied. You can still enter the one-time pass token manually; enable Camera permission in Android app settings to scan.",
-                    "相机权限被拒绝。你仍可手动输入一次性通行令牌；如需扫描，请到 Android 应用设置启用相机权限。",
-                ),
-            )
+            onMessage(cameraDeniedMessage)
         }
     }
 
