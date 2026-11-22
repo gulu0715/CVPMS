@@ -325,13 +325,15 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
 
     private suspend fun accounts(residentsOnly: Boolean): JsonObject {
         val rows = asArray(rpc("admin_list_accounts"))
-        val membershipRows = if (residentsOnly) asArray(select("unit_memberships", mapOf(
-            "select" to "user_id,unit_id,membership_role,is_active",
+        // This read model is only reached through the Admin-only account routes.
+        // Include active Unit links so Account Details can show the real assignment.
+        val membershipRows = asArray(select("unit_memberships", mapOf(
+            "select" to "user_id,unit_id,is_active",
             "is_active" to "eq.true",
-        ))) else JsonArray()
-        val unitRows = if (residentsOnly) asArray(select("residential_units", mapOf(
+        )))
+        val unitRows = asArray(select("residential_units", mapOf(
             "select" to "id,block_name,floor_label,unit_number",
-        ))) else JsonArray()
+        )))
         val unitCodes = unitRows.filter { it.isJsonObject }.associate { unit ->
             string(unit.asJsonObject, "id") to unitCode(unit.asJsonObject)
         }
@@ -349,19 +351,17 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 addProperty("role", upper(role))
                 addProperty("status", profileStatus(string(source, "account_status")))
                 addProperty("created_at", string(source, "created_at"))
-                if (residentsOnly) {
-                    val residentMemberships = membershipRows.filter { membership ->
-                        membership.isJsonObject && string(membership.asJsonObject, "user_id") == string(source, "user_id")
-                    }
-                    val linkedUnits = residentMemberships.mapNotNull { membership ->
-                        val m = membership.asJsonObject
-                        val code = unitCodes[string(m, "unit_id")].orEmpty()
-                        if (code.isBlank()) null else code
-                    }
-                    addProperty("units", linkedUnits.joinToString(", ").ifBlank { "Not assigned" })
-                    addProperty("unit_id", residentMemberships.firstOrNull()?.asJsonObject?.let { string(it, "unit_id") }.orEmpty())
-                    addProperty("active_unit_count", residentMemberships.size)
+                val accountMemberships = membershipRows.filter { membership ->
+                    membership.isJsonObject && string(membership.asJsonObject, "user_id") == string(source, "user_id")
                 }
+                val linkedUnits = accountMemberships.mapNotNull { membership ->
+                    val code = unitCodes[string(membership.asJsonObject, "unit_id")].orEmpty()
+                    code.takeIf { it.isNotBlank() }
+                }
+                addProperty("units", linkedUnits.joinToString(", ").ifBlank { "Not assigned" })
+                addProperty("unit", linkedUnits.joinToString(", ").ifBlank { "Not assigned" })
+                addProperty("unit_id", accountMemberships.firstOrNull()?.asJsonObject?.let { string(it, "unit_id") }.orEmpty())
+                addProperty("active_unit_count", accountMemberships.size)
             })
         }
         return success(data, "Accounts loaded.")
@@ -448,7 +448,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
 
     private suspend fun parcels(): JsonObject {
         val currentUserId = string(currentAuthUser(), "id")
-        val rows = asArray(select("parcels", mapOf("select" to "*,residential_units(block_name,unit_number),parcel_collections(collected_by,verified_by,verified_at)", "order" to "received_at.desc")))
+        val rows = asArray(select("parcels", mapOf("select" to "*,residential_units(block_name,floor_label,unit_number),parcel_collections(collected_by,verified_by,verified_at)", "order" to "received_at.desc")))
         val shares = asArray(select("parcel_shares", mapOf("select" to "id,parcel_id,owner_user_id_snapshot,shared_with_user_id,revoked_at", "revoked_at" to "is.null")))
         val data = JsonArray()
         rows.forEach { row ->
@@ -474,7 +474,15 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 addProperty("courier_company", string(source, "courier_name"))
                 addProperty("tracking_number", string(source, "tracking_reference"))
                 addProperty("description", string(source, "description"))
-                addProperty("notification_status", "IN_APP")
+                val notifiedAt = string(source, "notified_at")
+                addProperty("notification_status", parcelNotificationStatus(!owned.isNullOrBlank(), notifiedAt))
+                addProperty("notification_created_at", notifiedAt)
+                addProperty("access_type", when {
+                    owned == currentUserId -> "OWNER"
+                    shared != null && string(shared.asJsonObject, "shared_with_user_id") == currentUserId -> "DELEGATE"
+                    owned.isNullOrBlank() -> "UNASSIGNED"
+                    else -> "STAFF"
+                })
                 addProperty("status", when (string(source, "status")) {
                     "notified", "received" -> "AWAITING_COLLECTION"
                     else -> upper(string(source, "status"))
@@ -571,6 +579,82 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     addProperty("membership_role", "Resident")
                 })
             }
+        }
+    }
+
+    /**
+     * Returns only the names that the current role is already permitted to see:
+     * Admin uses RLS-protected membership/profile reads; Guard uses the
+     * role-checked gate RPC; Resident uses their own household overview.
+     */
+    suspend fun unitResidentsForDetails(unitId: String): JsonArray {
+        val me = profileMe()
+        return when (string(me, "role", "RESIDENT")) {
+            "ADMIN" -> {
+                val membershipRows = asArray(select("unit_memberships", mapOf(
+                    "select" to "user_id",
+                    "unit_id" to "eq.$unitId",
+                    "is_active" to "eq.true",
+                )))
+                val memberIds = membershipRows.mapNotNull { row ->
+                    if (row.isJsonObject) string(row.asJsonObject, "user_id").takeIf { it.isNotBlank() } else null
+                }.distinct()
+                if (memberIds.isEmpty()) JsonArray()
+                else {
+                    val profiles = asArray(select("profiles", mapOf(
+                        "select" to "id,full_name",
+                        "id" to "in.(${memberIds.joinToString(",")})",
+                        "app_role" to "eq.resident",
+                        "account_status" to "eq.active",
+                    )))
+                    JsonArray().apply {
+                        profiles.forEach { row ->
+                            if (row.isJsonObject) add(JsonObject().apply {
+                                add("user_id", row.asJsonObject.get("id") ?: JsonNull.INSTANCE)
+                                addProperty("display_name", string(row.asJsonObject, "full_name", "Resident"))
+                                addProperty("is_current_user", false)
+                            })
+                        }
+                    }
+                }
+            }
+            "GUARD" -> JsonArray().apply {
+                unitResidents(unitId).forEach { row ->
+                    if (row.isJsonObject) add(row.asJsonObject.deepCopy().apply {
+                        if (!has("display_name")) addProperty("display_name", string(this, "full_name", "Resident"))
+                        addProperty("is_current_user", false)
+                    })
+                }
+            }
+            "RESIDENT" -> {
+                val overview = household().getAsJsonObject("data")
+                    ?: throw IOException("Household information is unavailable for this account.")
+                val units = asArray(overview.get("units") ?: JsonNull.INSTANCE)
+                val belongsToUnit = units.any { row ->
+                    row.isJsonObject && string(row.asJsonObject, "id") == unitId
+                }
+                if (!belongsToUnit) throw IOException("You do not have access to this Unit's household details.")
+
+                val userId = string(currentAuthUser(), "id")
+                JsonArray().apply {
+                    add(JsonObject().apply {
+                        addProperty("user_id", userId)
+                        addProperty("display_name", string(me, "display_name", "You"))
+                        addProperty("is_current_user", true)
+                    })
+                    asArray(overview.get("members") ?: JsonNull.INSTANCE)
+                        .filter { row -> row.isJsonObject && string(row.asJsonObject, "unit_id") == unitId }
+                        .forEach { row ->
+                            val member = row.asJsonObject
+                            add(JsonObject().apply {
+                                add("user_id", member.get("user_id") ?: JsonNull.INSTANCE)
+                                addProperty("display_name", string(member, "display_name", "Resident"))
+                                addProperty("is_current_user", false)
+                            })
+                        }
+                }
+            }
+            else -> throw IOException("The current account role cannot view household details.")
         }
     }
 
@@ -902,6 +986,13 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         }
     }
 }
+
+/**
+ * A parcel is notified only when it has an Owner and the canonical notified_at
+ * timestamp was written by the receiving or assignment workflow.
+ */
+internal fun parcelNotificationStatus(hasRecipient: Boolean, notifiedAt: String): String =
+    if (hasRecipient && notifiedAt.isNotBlank()) "IN_APP" else "NOT_SENT"
 
 fun jsonObject(vararg pairs: Pair<String, String>): JsonObject = JsonObject().apply {
     pairs.forEach { (key, value) -> addProperty(key, value) }

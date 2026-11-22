@@ -260,7 +260,7 @@ fun PremiumAuthScreen(
                                     color = if (passwordStrong) CvpmsTokens.Success else CvpmsTokens.Warning)
                             }
                             LinearProgressIndicator(
-                                progress = passwordScore / 5f,
+                                progress = { passwordScore / 5f },
                                 modifier = Modifier.fillMaxWidth().height(6.dp),
                                 color = if (passwordStrong) CvpmsTokens.Success else CvpmsTokens.Warning,
                                 trackColor = CvpmsTokens.Border,

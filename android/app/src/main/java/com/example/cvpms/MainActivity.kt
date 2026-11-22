@@ -1,10 +1,13 @@
 package com.example.cvpms
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,12 +27,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.window.DialogProperties
 import com.example.cvpms.core.auth.SecureSessionStore
 import com.example.cvpms.core.auth.ResidentRegistrationValidator
@@ -234,7 +240,7 @@ private fun CvpmsShell(api: CvpmsApiClient, store: SecureSessionStore, user: Jso
                 Spacer(Modifier.weight(1f))
                 NavigationDrawerItem(
                     label = { Text(tx("Sign out")) }, selected = false, onClick = onLogout,
-                    icon = { Icon(Icons.Outlined.Logout, contentDescription = null) },
+                    icon = { Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null) },
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
             }
@@ -309,6 +315,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     var searchQuery by remember(route) { mutableStateOf("") }
     var statusFilter by remember(route) { mutableStateOf("All") }
     var parcelTab by remember(route) { mutableStateOf("my") }
+    var expandedDetailsRecordId by remember(route) { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var refreshKey by remember { mutableIntStateOf(0) }
     var showForm by remember { mutableStateOf(false) }
@@ -332,6 +339,7 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     var showCollectionPicker by remember { mutableStateOf(false) }
     var pendingCollectionParcels by remember { mutableStateOf(JsonArray()) }
     val scope = rememberCoroutineScope()
+    val language = LocalCvpmsLanguage.current
 
     val endpoint = when (route) {
         "dashboard" -> "dashboard/summary/"
@@ -353,19 +361,22 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     suspend fun submit(path: String, payload: JsonObject, onDone: (JsonObject) -> Unit = {}): Boolean {
         busy = true
         message = ""
+        val parcelWorkflow = path.contains("parcels/") || path == "parcel-shares" || path.startsWith("parcel-shares/")
+        fun localized(value: String): String =
+            if (parcelWorkflow) localizeParcelOtpMessage(value, language) else value
         return try {
             val res = api.post(path, payload)
             if (isSuccess(res)) {
-                message = responseMessage(res)
+                message = localized(responseMessage(res))
                 onDone(res.getAsJsonObject("data") ?: JsonObject())
                 reload()
                 true
             } else {
-                message = responseMessage(res)
+                message = localized(responseMessage(res))
                 false
             }
         } catch (e: Exception) {
-            message = friendlyError(e)
+            message = localized(friendlyError(e))
             false
         } finally {
             busy = false
@@ -656,13 +667,27 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 contentPadding = PaddingValues(bottom = 20.dp),
                             ) {
-                                items(filteredRows) { element ->
+                                items(filteredRows, key = { row ->
+                                    if (row.isJsonObject) row.asJsonObject.get("id")?.asString ?: row.hashCode().toString()
+                                    else row.hashCode().toString()
+                                }) { element ->
                                     if (element.isJsonObject) {
                                         val item = element.asJsonObject
                                         PremiumDataRecordCard(
                                             item = item,
                                             route = route,
                                             role = role,
+                                            detailsExpanded = expandedDetailsRecordId == item.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty(),
+                                            onToggleDetails = {
+                                                val recordId = item.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                                expandedDetailsRecordId = if (expandedDetailsRecordId == recordId) "" else recordId
+                                            },
+                                            onLoadUnitMembers = { unitId, onLoaded ->
+                                                scope.launch { onLoaded(runCatching { api.unitResidentsForDetails(unitId) }) }
+                                            },
+                                            onLoadParcelShares = { parcelId, onLoaded ->
+                                                scope.launch { onLoaded(runCatching { api.parcelShares(parcelId) }) }
+                                            },
                                             onAction = { mode -> actionItem = item; actionMode = mode },
                                             onRevealUnitKey = { unitId, onKeyLoaded ->
                                                 scope.launch {
@@ -715,11 +740,14 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
         WalkInVisitorDialog(
             units = visitorUnits,
             busy = busy,
-            onDismiss = { showWalkInVisitorDialog = false },
+            errorMessage = message,
+            onDismiss = { showWalkInVisitorDialog = false; message = "" },
             onSubmit = { payload ->
                 scope.launch {
-                    submit("visitors/", payload)
-                    showWalkInVisitorDialog = false
+                    if (submit("visitors/", payload)) {
+                        showWalkInVisitorDialog = false
+                        message = ""
+                    }
                 }
             },
         )
@@ -730,20 +758,23 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             units = parcelUnits,
             busy = busy,
             loadResidents = { unitId -> api.unitResidents(unitId) },
-            onDismiss = { showParcelDialog = false },
+            errorMessage = message,
+            onDismiss = { showParcelDialog = false; message = "" },
             onSubmit = { payload ->
                 scope.launch {
-                    submit("parcels/", payload)
-                    showParcelDialog = false
+                    if (submit("parcels/", payload)) {
+                        showParcelDialog = false
+                        message = ""
+                    }
                 }
             },
         )
     }
 
     if (showForm) {
-        CvpmsFormDialog(title = formTitle, fields = formSpec, busy = busy, onDismiss = { showForm = false }, onSubmit = { payload ->
+        CvpmsFormDialog(title = formTitle, fields = formSpec, busy = busy, errorMessage = message, onDismiss = { showForm = false; message = "" }, onSubmit = { payload ->
             scope.launch {
-                submit(formEndpoint, payload) { data ->
+                val submitted = submit(formEndpoint, payload) { data ->
                     if (formEndpoint == "units/" && data.has("unit_access_key")) {
                         secretTitle = "New Unit Access Key"
                         secretDescription = "The key is verified by its bcrypt hash and can be shown again from Unit Management. Share it only with the Residents who belong to this Unit."
@@ -758,7 +789,10 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
                         secretValue = data.get("collection_otp").asString
                     }
                 }
-                showForm = false
+                if (submitted) {
+                    showForm = false
+                    message = ""
+                }
             }
         })
     }
@@ -1071,9 +1105,35 @@ private fun QrValidationContent(api: CvpmsApiClient, message: String, onMessage:
     var token by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val language = LocalCvpmsLanguage.current
     val launcher = rememberLauncherForActivityResult(ScanContract()) { result ->
         if (result.contents != null) token = result.contents
-        else onMessage("QR scan cancelled.")
+        else onMessage(
+            if (language == "zh") "已取消 QR 扫描。你仍可手动输入一次性通行令牌。"
+            else "QR scan cancelled. You can enter the one-time pass token manually."
+        )
+    }
+    val launchScanner = {
+        val options = ScanOptions().apply {
+            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            setPrompt(if (language == "zh") "扫描 CVPMS 访客通行证" else "Scan CVPMS visitor pass")
+            setBeepEnabled(false)
+            setOrientationLocked(false)
+        }
+        launcher.launch(options)
+    }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchScanner()
+        } else {
+            onMessage(
+                if (language == "zh") "相机权限被拒绝。你仍可手动输入一次性通行令牌；如需扫描，请到 Android 应用设置启用相机权限。"
+                else "Camera permission was denied. You can still enter the one-time pass token manually; enable Camera permission in Android app settings to scan."
+            )
+        }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(tx("Validate visitor pass","验证访客通行证"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -1081,17 +1141,18 @@ private fun QrValidationContent(api: CvpmsApiClient, message: String, onMessage:
         if (message.isNotBlank()) PremiumMessageStrip(message)
         OutlinedTextField(token, { token = it }, label = { Text(tx("QR token / manual code","QR 令牌 / 手动输入代码")) }, modifier = Modifier.fillMaxWidth(), minLines = 2)
         OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
-            val options = ScanOptions().apply { setDesiredBarcodeFormats(ScanOptions.QR_CODE); setPrompt("Scan CVPMS visitor pass"); setBeepEnabled(false); setOrientationLocked(false) }
-            launcher.launch(options)
+            val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            if (granted) launchScanner()
+            else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
         }) { Icon(Icons.Outlined.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text(tx("Scan QR with camera","使用相机扫描 QR")) }
         Button(enabled = token.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth().height(50.dp), onClick = {
             scope.launch {
                 busy = true
                 try {
                     val response = api.post("visitor-passes/validate/", jsonObject("token" to token.trim()))
-                    onMessage(responseMessage(response))
+                    onMessage(localizeQrValidationMessage(responseMessage(response), language))
                     if (isSuccess(response)) { token = ""; onRefresh() }
-                } catch (e: Exception) { onMessage(friendlyError(e)) }
+                } catch (e: Exception) { onMessage(localizeQrValidationMessage(friendlyError(e), language)) }
                 busy = false
             }
         }) {
@@ -1513,6 +1574,7 @@ private fun ParcelReceiveDialog(
     units: JsonArray,
     busy: Boolean,
     loadResidents: suspend (String) -> JsonArray,
+    errorMessage: String,
     onDismiss: () -> Unit,
     onSubmit: (JsonObject) -> Unit,
 ) {
@@ -1546,6 +1608,9 @@ private fun ParcelReceiveDialog(
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 Text(tx("Choose the exact Unit and actual Resident. When the recipient is unknown or not registered, choose Unassigned; only staff can see it until an Owner is assigned.",
                     "选择正确的住宅单位及实际收件住户。如果收件人未知或尚未注册，可选择暂未分配；在指定 Owner 前只有工作人员能查看。"), style = MaterialTheme.typography.bodySmall)
+                if (errorMessage.isNotBlank()) {
+                    Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
                 Box {
                     OutlinedButton(onClick = { unitExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
                         Text(selectedUnitLabel.ifBlank { tx("Select residential unit","选择住宅单位") }, modifier = Modifier.weight(1f))
@@ -1660,7 +1725,7 @@ private fun ParcelReceiveDialog(
 }
 
 @Composable
-private fun CvpmsFormDialog(title: String, fields: List<FieldSpec>, busy: Boolean, onDismiss: () -> Unit, onSubmit: (JsonObject) -> Unit) {
+private fun CvpmsFormDialog(title: String, fields: List<FieldSpec>, busy: Boolean, errorMessage: String, onDismiss: () -> Unit, onSubmit: (JsonObject) -> Unit) {
     val values = remember(fields) { fields.associate { it.key to mutableStateOf(it.initial) } }
     val requiredFields = fields.filter { !it.label.contains("optional", true) }
     val canSubmit = requiredFields.all { values[it.key]?.value?.isNotBlank() == true }
@@ -1679,6 +1744,9 @@ private fun CvpmsFormDialog(title: String, fields: List<FieldSpec>, busy: Boolea
         text = {
             Column(Modifier.heightIn(max = 500.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 Text(tx("Complete the details below. The server validates your role and permissions before saving."), style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
+                if (errorMessage.isNotBlank()) {
+                    Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
                 fields.forEach { field ->
                     val state = values[field.key]!!
                     OutlinedTextField(
@@ -1755,12 +1823,6 @@ private fun ConfirmActionDialog(title: String, description: String, onDismiss: (
         dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel")) } }
     )
 }
-
-private fun normalizeOtpInput(value: String): String =
-    value.filter { it in '0'..'9' }.take(6)
-
-private fun isCompleteOtp(value: String): Boolean =
-    value.length == 6 && value.all { it in '0'..'9' }
 
 @Composable
 private fun VerifyCollectionDialog(
@@ -2097,6 +2159,7 @@ private fun makeQrBitmap(payload: String): Bitmap? = try {
 private fun WalkInVisitorDialog(
     units: JsonArray,
     busy: Boolean,
+    errorMessage: String,
     onDismiss: () -> Unit,
     onSubmit: (JsonObject) -> Unit,
 ) {
@@ -2130,6 +2193,9 @@ private fun WalkInVisitorDialog(
                         "选择住户的住宅单位，然后填写访客资料。通过可读的单位地址选择，不需要输入任何 ID。"),
                     style = MaterialTheme.typography.bodySmall,
                 )
+                if (errorMessage.isNotBlank()) {
+                    Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
                 Box {
                     OutlinedButton(
                         onClick = { unitExpanded = true },
