@@ -1865,7 +1865,11 @@ private fun findClosestParcels(parcels: JsonArray, query: String): List<JsonObje
         parcel
     }
 
-    if (query.isBlank()) return candidates.take(3)
+    if (query.isBlank()) {
+        return candidates
+            .sortedByDescending { it.get("received_at")?.takeUnless { value -> value.isJsonNull }?.asString.orEmpty() }
+            .take(3)
+    }
 
     return candidates.mapNotNull { parcel ->
         val searchableText = listOf(
@@ -1882,8 +1886,7 @@ private fun findClosestParcels(parcels: JsonArray, query: String): List<JsonObje
     }
         .sortedWith(
             compareByDescending<Pair<JsonObject, Int>> { it.second }
-                .thenBy { it.first.get("received_at")?.takeUnless { value -> value.isJsonNull }?.asString.orEmpty() }
-                .reversed(),
+                .thenByDescending { it.first.get("received_at")?.takeUnless { value -> value.isJsonNull }?.asString.orEmpty() },
         )
         .take(3)
         .map { it.first }
