@@ -39,6 +39,7 @@ The migration ledger is immutable. Never rewrite or delete a version already app
 | 20261122090404 | restrict_notification_updates |
 | 20261122091215 | fix_visitor_pass_reissue_ambiguous_column |
 | 20261122065416 | retire_household_invitation_primary_member_model |
+| 20261122145832 | guard_parcel_four_argument_rpc_compat |
 
 ## Final retirement migration
 
@@ -65,6 +66,10 @@ The migration ledger is immutable. Never rewrite or delete a version already app
 ## Visitor QR reissue query qualification
 
 20261122091215 qualifies the `visitor_passes.preapproval_id` lookup column to avoid collision with the RPC's output parameter of the same name.
+
+## Four-argument Guard parcel RPC compatibility
+
+20261122145832 adds the exact four-argument named RPC signature still used by previously installed Guard APKs. It delegates to the current six-argument implementation with null tracking reference and description, preserving the shared Guard/admin authorization check, active Unit check, recipient membership validation, parcel label persistence, Resident notification and audit logging. The wrapper uses invoker security; only authenticated and service-role callers can execute it. The five- and six-argument contracts remain available.
 
 ## Rules
 
