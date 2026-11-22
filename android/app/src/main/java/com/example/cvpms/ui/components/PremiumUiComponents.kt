@@ -61,6 +61,7 @@ private fun jsonDisplayText(item: JsonObject, key: String): String? =
         runCatching { if (element.isJsonPrimitive) element.asString else element.toString() }.getOrNull()
     }?.takeIf { it.isNotBlank() }
 
+@Composable
 fun PremiumDataRecordCard(
     item: JsonObject,
     route: String,
