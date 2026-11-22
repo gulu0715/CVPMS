@@ -34,8 +34,8 @@ The migration ledger is immutable. Never rewrite or delete a version already app
 | 20261121171350 | expand_realistic_community_scenarios |
 | 20261121171626 | complete_community_sample_fixtures |
 | 20261121171836 | seed_private_grace_parcel |
-| 20261122150000 | retire_household_invitation_primary_member_model |
 | 20261122081717 | standardize_visitor_preapproval_optional_arguments |
+| 20261122150000 | retire_household_invitation_primary_member_model |
 
 ## Final retirement migration
 
