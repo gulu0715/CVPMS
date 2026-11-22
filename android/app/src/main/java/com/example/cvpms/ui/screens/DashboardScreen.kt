@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.cvpms.displayOrDash
@@ -89,9 +90,25 @@ fun DashboardScreen(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(tx("Good day, $greeting","你好，$greeting"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
-            if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = CvpmsTokens.SecondaryText)
+        if (role == "RESIDENT") {
+            Surface(
+                color = CvpmsTokens.Navy,
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    tx("Good day, $greeting", "你好，$greeting"),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 19.dp),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                )
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(tx("Good day, $greeting","你好，$greeting"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
+                if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = CvpmsTokens.SecondaryText)
+            }
         }
 
         if (message.isNotBlank()) {
@@ -144,25 +161,54 @@ fun DashboardScreen(
                             border = BorderStroke(1.dp, CvpmsTokens.Border),
                             elevation = CardDefaults.cardElevation(0.dp),
                         ) {
-                            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (role == "RESIDENT") {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().height(160.dp).padding(12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.SpaceEvenly,
+                                ) {
                                     Surface(
                                         color = CvpmsTokens.SoftBlue,
-                                        shape = RoundedCornerShape(if (role == "RESIDENT") 14.dp else 10.dp),
-                                        modifier = Modifier.size(if (role == "RESIDENT") 52.dp else 34.dp),
+                                        shape = RoundedCornerShape(20.dp),
+                                        modifier = Modifier.size(72.dp),
                                     ) {
                                         Icon(
                                             link.icon,
-                                            null,
+                                            contentDescription = null,
                                             tint = CvpmsTokens.Blue,
-                                            modifier = Modifier.padding(if (role == "RESIDENT") 13.dp else 8.dp),
+                                            modifier = Modifier.padding(15.dp),
                                         )
                                     }
-                                    Spacer(Modifier.weight(1f))
-                                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, tint = CvpmsTokens.SecondaryText, modifier = Modifier.size(16.dp))
+                                    Text(
+                                        localizedQuickTitle(link.title),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = CvpmsTokens.PrimaryText,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2,
+                                    )
                                 }
-                                Text(localizedQuickTitle(link.title), style = MaterialTheme.typography.titleSmall, color = CvpmsTokens.PrimaryText, fontWeight = FontWeight.Bold)
-                                Text(localizedQuickDetail(link.detail), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText, lineHeight = 15.sp)
+                            } else {
+                                Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Surface(
+                                            color = CvpmsTokens.SoftBlue,
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.size(34.dp),
+                                        ) {
+                                            Icon(
+                                                link.icon,
+                                                null,
+                                                tint = CvpmsTokens.Blue,
+                                                modifier = Modifier.padding(8.dp),
+                                            )
+                                        }
+                                        Spacer(Modifier.weight(1f))
+                                        Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, tint = CvpmsTokens.SecondaryText, modifier = Modifier.size(16.dp))
+                                    }
+                                    Text(localizedQuickTitle(link.title), style = MaterialTheme.typography.titleSmall, color = CvpmsTokens.PrimaryText, fontWeight = FontWeight.Bold)
+                                    Text(localizedQuickDetail(link.detail), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText, lineHeight = 15.sp)
+                                }
                             }
                         }
                     }
@@ -265,10 +311,10 @@ private fun quickLinks(role: String): List<DashboardQuickLink> = when (role) {
         DashboardQuickLink("visitors", "Visitor check-out", "Manage visitors currently on site", Icons.Outlined.Badge),
     )
     else -> listOf(
-        DashboardQuickLink("action_create_visitor_pass", "Visitor pass", "Create a visitor pass now", Icons.Outlined.QrCode2),
-        DashboardQuickLink("parcels", "My parcels", "View your parcel workspace", Icons.Outlined.Inventory2),
-        DashboardQuickLink("household", "Household members", "View residents in your unit", Icons.Outlined.PeopleAlt),
-        DashboardQuickLink("notifications", "Notifications", "Review personal updates", Icons.Outlined.Notifications),
+        DashboardQuickLink("action_create_visitor_pass", "Visitor pass", "", Icons.Outlined.QrCode2),
+        DashboardQuickLink("parcels", "My parcels", "", Icons.Outlined.Inventory2),
+        DashboardQuickLink("household", "Household members", "", Icons.Outlined.PeopleAlt),
+        DashboardQuickLink("notifications", "Notifications", "", Icons.Outlined.Notifications),
     )
 }
 
@@ -333,7 +379,9 @@ private fun localizedQuickTitle(value: String): String = tx(value, when(value) {
     "Visitor pass" -> "访客通行证"
     "My unit" -> "我的单位"
     "Household" -> "家庭成员"
+    "Household members" -> "家庭成员"
     "My parcels" -> "我的包裹"
+    "Notifications" -> "通知"
     else -> value
 })
 
@@ -369,11 +417,11 @@ private fun roleMessage(role: String) = tx(
     when(role) {
         "ADMIN" -> "Manage residents, units and daily community activity."
         "GUARD" -> "Keep visitor entry and parcel handover moving securely."
-        else -> "Stay up to date with visitors, household access and parcels."
+        else -> ""
     },
     when(role) {
         "ADMIN" -> "管理住户、住宅单位及社区日常活动。"
         "GUARD" -> "安全处理访客进出与包裹交接。"
-        else -> "随时掌握访客、家庭共享权限和包裹资讯。"
+        else -> ""
     }
 )
