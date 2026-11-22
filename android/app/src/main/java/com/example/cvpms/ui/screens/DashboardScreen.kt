@@ -131,7 +131,7 @@ fun DashboardScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tx("Your next actions","快速操作"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
                 Spacer(Modifier.weight(1f))
-                Text(roleTitle(role), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
+                if (role != "RESIDENT") Text(roleTitle(role), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
             }
             quickLinks(role).chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(11.dp), modifier = Modifier.fillMaxWidth()) {

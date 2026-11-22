@@ -322,9 +322,9 @@ private fun navigationFor(role: String): List<NavItem> = when (role) {
         NavItem("dashboard", "Home", "Your community", Icons.Outlined.Dashboard),
         NavItem("units", "My Unit", "Your residential unit", Icons.Outlined.HomeWork),
         NavItem("household", "Household Members", "Independent accounts linked to your Unit", Icons.Outlined.PeopleAlt),
-        NavItem("preapprovals", "Visitor Pre-Approval", "Invite your visitors", Icons.Outlined.QrCode2),
-        NavItem("visitors", "Visitor Record Management", "My visitor history", Icons.Outlined.Badge),
-        NavItem("parcels", "Parcel Receiving Management", "My parcels", Icons.Outlined.Inventory2),
+        NavItem("preapprovals", "My Visitor Passes", "Create passes for your visitors", Icons.Outlined.QrCode2),
+        NavItem("visitors", "My Visitor Records", "Review your visitor history", Icons.Outlined.Badge),
+        NavItem("parcels", "My Parcels", "Your parcels and shared parcels", Icons.Outlined.Inventory2),
         NavItem("collections", "My Collection Records", "Completed parcel collections", Icons.Outlined.Verified),
         NavItem("notifications", "Notifications", "Visitor and parcel alerts", Icons.Outlined.Notifications),
         NavItem("profile", "Profile", "Account settings", Icons.Outlined.AccountCircle),
@@ -783,10 +783,10 @@ internal fun FeatureScreen(
                                     val item = element.asJsonObject
                                     val searchableText = when {
                                         route == "notifications" ->
-                                            listOf("title", "message", "created_at").mapNotNull(item::displayText).joinToString(" ")
+                                            listOf("title", "message", "created_at").mapNotNull { key -> item.displayText(key) }.joinToString(" ")
                                         route == "parcels" && role == "RESIDENT" ->
                                             listOf("parcel_label", "courier_company", "tracking_number", "description", "unit_code", "status")
-                                                .mapNotNull(item::displayText).joinToString(" ")
+                                                .mapNotNull { key -> item.displayText(key) }.joinToString(" ")
                                         else -> item.toString()
                                     }
                                     val matchesQuery = if (focusRecordId.isNotBlank()) {
@@ -2878,9 +2878,9 @@ private fun routeTitle(route: String, role: String) = tx(
         "accounts" -> "User Account Management"
         "units" -> "Resident & Unit Management"
         "residents" -> "Resident Records"
-        "visitors" -> "Visitor Record Management"
-        "preapprovals" -> "Visitor Pre-Approval Management"
-        "parcels" -> "Parcel Receiving Management"
+        "visitors" -> if (role == "RESIDENT") "My Visitor Records" else "Visitor Record Management"
+        "preapprovals" -> if (role == "RESIDENT") "My Visitor Passes" else "Visitor Pre-Approval Management"
+        "parcels" -> if (role == "RESIDENT") "My Parcels" else "Parcel Receiving Management"
         "collections" -> when (role) {
             "GUARD" -> "Parcel Collection Verification"
             "RESIDENT" -> "My Collection Records"
@@ -2893,9 +2893,9 @@ private fun routeTitle(route: String, role: String) = tx(
         "accounts" -> "用户账号管理"
         "units" -> "住户与单位管理"
         "residents" -> "住户资料"
-        "visitors" -> "访客记录管理"
-        "preapprovals" -> "访客预先批准管理"
-        "parcels" -> "包裹接收管理"
+        "visitors" -> if (role == "RESIDENT") "我的访客记录" else "访客记录管理"
+        "preapprovals" -> if (role == "RESIDENT") "我的访客通行证" else "访客预先批准管理"
+        "parcels" -> if (role == "RESIDENT") "我的包裹" else "包裹接收管理"
         "collections" -> when (role) {
             "GUARD" -> "包裹领取核验"
             "RESIDENT" -> "我的包裹领取记录"
@@ -2913,9 +2913,17 @@ private fun routeSubtitle(route: String, role: String) = tx(
         "units" -> if (role == "RESIDENT") "View your active residential unit." else "Create and maintain residential units."
         "residents" -> "View and manage Residents linked to residential Units."
         "household" -> "View Residents with independent accounts linked to your Unit."
-        "visitors" -> if (role == "GUARD") "Register walk-in visitors and record departures." else "Review visitor entry history for your unit."
-        "preapprovals" -> "Create, review and cancel one-time visitor passes."
-        "parcels" -> if (role == "GUARD") "Register parcels received at the gate." else "Track parcels awaiting collection."
+        "visitors" -> when (role) {
+            "GUARD" -> "Register walk-in visitors and record departures."
+            "RESIDENT" -> "Review visitors linked to your passes."
+            else -> "Review visitor entry history for your unit."
+        }
+        "preapprovals" -> if (role == "RESIDENT") "Create and review passes for your visitors." else "Create, review and cancel one-time visitor passes."
+        "parcels" -> when (role) {
+            "GUARD" -> "Register parcels received at the gate."
+            "RESIDENT" -> "View parcels assigned to you or shared with you."
+            else -> "Track parcels awaiting collection."
+        }
         "collections" -> when (role) {
             "GUARD" -> "Match the parcel and collector. Verify the 6-digit OTP before handover."
             "RESIDENT" -> "View completed parcel collection records."
@@ -2929,9 +2937,17 @@ private fun routeSubtitle(route: String, role: String) = tx(
         "units" -> if (role == "RESIDENT") "查看已关联的住宅单位。" else "建立并维护住宅单位。"
         "residents" -> "查看并管理已关联住宅单位的住户账号。"
         "household" -> "查看关联到同一住宅单位的独立住户账号。"
-        "visitors" -> if (role == "GUARD") "登记临时访客及离场记录。" else "查看本单位访客出入记录。"
-        "preapprovals" -> "建立、查看及取消一次性访客通行证。"
-        "parcels" -> if (role == "GUARD") "登记门岗接收的包裹。" else "追踪等待领取的包裹。"
+        "visitors" -> when (role) {
+            "GUARD" -> "登记临时访客及离场记录。"
+            "RESIDENT" -> "查看你发出的访客通行证相关记录。"
+            else -> "查看本单位访客出入记录。"
+        }
+        "preapprovals" -> if (role == "RESIDENT") "建立并查看访客通行证。" else "建立、查看及取消一次性访客通行证。"
+        "parcels" -> when (role) {
+            "GUARD" -> "登记门岗接收的包裹。"
+            "RESIDENT" -> "查看分配给你或与你共享的包裹。"
+            else -> "追踪等待领取的包裹。"
+        }
         "collections" -> when (role) {
             "GUARD" -> "核对包裹与领取人，并在交付前验证 6 位 OTP。"
             "RESIDENT" -> "查看已完成的包裹领取记录。"
@@ -2955,7 +2971,7 @@ private fun emptyDescription(route: String, role: String) = tx(
         "collections" -> if (role == "GUARD")
             "No parcels are waiting for verification. New parcels assigned to a Resident will appear here."
         else "No completed collections yet."
-        "notifications" -> "No in-app parcel notifications yet."
+        "notifications" -> "No notifications yet."
         else -> "Nothing to show yet."
     },
     when (route) {
@@ -2969,7 +2985,7 @@ private fun emptyDescription(route: String, role: String) = tx(
         "collections" -> if (role == "GUARD")
             "目前没有等待核验的包裹。指定收件住户的新包裹会显示在这里。"
         else "目前还没有已完成的包裹领取记录。"
-        "notifications" -> "目前没有访客或包裹通知。"
+        "notifications" -> "目前没有通知。"
         else -> "目前没有可显示的资料。"
     }
 )
