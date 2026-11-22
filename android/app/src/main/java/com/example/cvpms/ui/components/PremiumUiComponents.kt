@@ -401,7 +401,15 @@ fun PremiumDataRecordCard(
             if (route == "units" && role == "ADMIN" && item.get("has_active_access_key")?.takeUnless { it.isJsonNull }?.asBoolean == false) actions += "Generate Unit Access Key" to "rotate_unit_key"
             if (route == "units" && role == "ADMIN" && state == "INACTIVE") actions += "Activate unit" to "unit_activate"
             if (route == "visitors" && role == "GUARD" && state == "CHECKED_IN") actions += "Check out" to "checkout"
-            if (route == "preapprovals" && role == "RESIDENT" && state == "ACTIVE") actions += "Cancel pass" to "cancel_pass"
+            if (route == "preapprovals" && role == "RESIDENT" && state == "ACTIVE" &&
+                item.get("is_owner")?.asBoolean == true && item.get("qr_available")?.asBoolean == true
+            ) actions += "Show QR" to "show_visitor_qr"
+            if (route == "preapprovals" && role == "RESIDENT" && state == "ACTIVE" &&
+                item.get("is_owner")?.asBoolean == true && item.get("can_regenerate_qr")?.asBoolean == true
+            ) actions += "Get QR again" to "regenerate_visitor_qr"
+            if (route == "preapprovals" && role == "RESIDENT" && state == "ACTIVE" &&
+                item.get("is_owner")?.asBoolean == true
+            ) actions += "Cancel pass" to "cancel_pass"
             if (route == "collections" && role == "GUARD" && state == "AWAITING_COLLECTION") actions += "Verify OTP" to "verify_collection"
             if (route == "parcels" && role == "RESIDENT" && state == "AWAITING_COLLECTION") actions += "Generate my collection OTP" to "generate_parcel_otp"
             if (route == "parcels" && role in setOf("ADMIN", "GUARD") &&
@@ -492,5 +500,5 @@ private fun recordContext(route:String,role:String)=when(route) {
     "accounts"->"Account access and roles";"residents"->"Resident membership";"units"->"Residential unit record"
     "household"->"Shared household access";"visitors"->if(role=="GUARD")"Gate visitor record" else "Visitor history for your unit"
     "preapprovals"->"One-time visitor pass";"parcels"->"Parcel receiving record";"collections"->"Parcel handover history"
-    "notifications"->"In-app parcel notification";else->"Community record"
+    "notifications"->"Visitor and parcel notification";else->"Community record"
 }
