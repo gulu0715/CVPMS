@@ -120,9 +120,9 @@ select extensions.ok(
   'Admin Unit Access Key create, rotate and revoke RPCs exist'
 );
 select extensions.ok(
-  not has_function_privilege('authenticated','public.guard_register_parcel(uuid,text,text,text,text)','EXECUTE')
-  and not has_function_privilege('authenticated','public.guard_verify_parcel_otp(uuid,text)','EXECUTE'),
-  'legacy Guard RPCs that expose the old unit-wide OTP are retired'
+  to_regprocedure('public.guard_register_parcel(uuid,text,text,text,text)') is null
+  and to_regprocedure('public.guard_verify_parcel_otp(uuid,text)') is null,
+  'legacy Guard RPCs that expose the old unit-wide OTP are physically removed'
 );
 select extensions.ok(
   to_regprocedure('public.guard_register_parcel_for_resident(uuid,uuid,text,text,text)') is not null

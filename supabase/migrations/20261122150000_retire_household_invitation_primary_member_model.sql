@@ -26,9 +26,14 @@ drop function if exists app_private.is_unit_primary(uuid);
 drop function if exists public.validate_resident_registration_key(uuid,text);
 drop function if exists public.guard_register_parcel(uuid,text,text,text,text);
 drop function if exists public.guard_verify_parcel_otp(uuid,text);
+drop function if exists public.guard_list_unit_residents(uuid);
 drop function if exists public.resident_create_visitor_preapproval(uuid,text,text,timestamptz,timestamptz,text);
 drop table if exists public.household_invitations;
 drop type if exists public.invitation_status;
+
+-- Expired legacy unit-wide OTP hashes are credentials, not collection history.
+-- Current personal Owner/Delegate credentials are stored in parcel_collection_credentials.
+drop table if exists public.parcel_credentials;
 
 create or replace function public.resident_assign_unit_after_registration(p_user_id uuid,p_unit_id uuid)
 returns text language plpgsql security definer set search_path=''
@@ -107,6 +112,36 @@ end;
 $function$;
 revoke all on function public.resident_get_household_overview() from public,anon,authenticated;
 grant execute on function public.resident_get_household_overview() to authenticated;
+
+create function public.guard_list_unit_residents(p_unit_id uuid)
+returns table(user_id uuid, full_name text)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $function$
+begin
+  if not (select app_private.is_guard()) and not (select app_private.is_admin()) then
+    raise exception 'staff_required';
+  end if;
+  if not exists (
+    select 1 from public.residential_units where id = p_unit_id and is_active
+  ) then
+    raise exception 'unit_not_found_or_inactive';
+  end if;
+  return query
+  select p.id, p.full_name
+  from public.unit_memberships m
+  join public.profiles p on p.id = m.user_id
+  where m.unit_id = p_unit_id
+    and m.is_active
+    and p.app_role = 'resident'
+    and p.account_status = 'active'
+  order by p.full_name;
+end;
+$function$;
+revoke all on function public.guard_list_unit_residents(uuid) from public, anon, authenticated;
+grant execute on function public.guard_list_unit_residents(uuid) to authenticated;
 
 alter table public.unit_memberships drop column membership_role;
 drop type public.membership_role;

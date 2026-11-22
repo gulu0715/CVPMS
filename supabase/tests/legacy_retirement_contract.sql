@@ -1,7 +1,8 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(14);
+select extensions.plan(16);
 select extensions.ok(to_regclass('public.household_invitations') is null,'household invitation table absent');
+select extensions.ok(to_regclass('public.parcel_credentials') is null and to_regclass('public.parcel_collection_credentials') is not null,'expired unit-wide OTP hashes are removed while personal credentials remain');
 select extensions.ok(to_regtype('public.invitation_status') is null,'invitation enum absent');
 select extensions.ok(not exists(select 1 from information_schema.columns where table_schema='public' and table_name='unit_memberships' and column_name='membership_role'),'membership has no rank column');
 select extensions.ok(to_regtype('public.membership_role') is null,'membership rank enum absent');
@@ -14,6 +15,7 @@ select extensions.ok(to_regprocedure('public.admin_approve_existing_household_me
  and to_regprocedure('public.admin_assign_primary_resident(uuid,uuid)') is null
  and to_regprocedure('public.admin_change_primary_resident(uuid,uuid)') is null,'Primary and approval RPCs absent');
 select extensions.ok(to_regprocedure('app_private.is_unit_primary(uuid)') is null,'Primary authorization helper absent');
+select extensions.ok(to_regprocedure('public.guard_list_unit_residents(uuid)') is not null and pg_get_function_result('public.guard_list_unit_residents(uuid)'::regprocedure) = 'TABLE(user_id uuid, full_name text)','Guard unit resident picker has no membership-rank output field');
 select extensions.ok(to_regprocedure('public.admin_create_unit(text,text,text)') is null,'legacy Unit create RPC absent');
 select extensions.ok(to_regprocedure('public.validate_resident_registration_key(uuid,text)') is null,'legacy key validator absent');
 select extensions.ok(to_regprocedure('public.resident_create_visitor_preapproval(uuid,text,text,timestamptz,timestamptz,text)') is null,'six-argument visitor compatibility RPC absent');
