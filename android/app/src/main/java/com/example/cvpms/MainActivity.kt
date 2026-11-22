@@ -238,7 +238,7 @@ private fun AuthScreen(
 @Composable
 private fun CvpmsShell(api: CvpmsApiClient, store: SecureSessionStore, user: JsonObject, onLogout: () -> Unit) {
     val role = user.get("role")?.asString ?: "RESIDENT"
-    val displayName = user.get("display_name")?.asString ?: "CVPMS User"
+    val displayName = displayOrDash(user.get("display_name")?.takeUnless { it.isJsonNull }?.asString)
     val items = navigationFor(role)
     val initialRoute = "dashboard"
     var selected by remember(role, initialRoute) { mutableStateOf(initialRoute) }
@@ -1205,17 +1205,17 @@ private fun JsonObject.displayText(key: String): String? =
 @Composable
 private fun DataRecordCard(item: JsonObject, route: String, role: String, onAction: (String) -> Unit) {
     val title = when (route) {
-        "accounts" -> item.displayText("display_name") ?: item.displayText("email") ?: "Account"
-        "units" -> item.displayText("unit_code") ?: "Unit ${displayOrDash(item.displayText("id"))}"
-        "residents" -> item.displayText("display_name") ?: item.displayText("email") ?: "Resident"
-        "household" -> item.displayText("display_name") ?: "Resident"
-        "visitors" -> item.displayText("visitor_name") ?: "Visitor"
-        "preapprovals" -> item.displayText("visitor_name") ?: "Visitor pass"
-        "parcels" -> item.displayText("parcel_label") ?: item.displayText("description")
-            ?: item.displayText("tracking_number") ?: item.displayText("courier_company") ?: "Parcel"
-        "collections" -> item.displayText("parcel_label") ?: item.displayText("recipient_name") ?: "Collection"
-        "notifications" -> item.displayText("title") ?: "Parcel notification"
-        else -> item.displayText("display_name") ?: "Record"
+        "accounts" -> displayOrDash(item.displayText("display_name") ?: item.displayText("email"))
+        "units" -> displayOrDash(item.displayText("unit_code"))
+        "residents" -> displayOrDash(item.displayText("display_name") ?: item.displayText("email"))
+        "household" -> displayOrDash(item.displayText("display_name"))
+        "visitors" -> displayOrDash(item.displayText("visitor_name"))
+        "preapprovals" -> displayOrDash(item.displayText("visitor_name"))
+        "parcels" -> displayOrDash(item.displayText("parcel_label") ?: item.displayText("description")
+            ?: item.displayText("tracking_number") ?: item.displayText("courier_company"))
+        "collections" -> displayOrDash(item.displayText("parcel_label") ?: item.displayText("recipient_name"))
+        "notifications" -> displayOrDash(item.displayText("title"))
+        else -> displayOrDash(item.displayText("display_name"))
     }
     val keys = when (route) {
         "accounts" -> listOf("id", "email", "role", "status")
@@ -1430,7 +1430,7 @@ private fun HouseholdContent(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(displayOrDash(unit.get("unit_code")?.takeUnless { it.isJsonNull }?.asString), fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
                         }
-                        PremiumStatusBadge(unit.get("status")?.asString ?: "ACTIVE")
+                        PremiumStatusBadge(displayOrDash(unit.get("status")?.takeUnless { it.isJsonNull }?.asString))
                     }
                 }
             }
@@ -1506,10 +1506,10 @@ private fun ChangeUnitDialog(
                                 if (check.get("success")?.asBoolean == true) {
                                     val unit = check.getAsJsonObject("data")
                                     resolvedUnitLabel = listOf(
-                                        unit?.get("block_name")?.asString.orEmpty(),
-                                        unit?.get("floor_label")?.asString.orEmpty(),
-                                        unit?.get("unit_number")?.asString.orEmpty(),
-                                    ).filter { it.isNotBlank() }.joinToString(" · ")
+                                        displayOrDash(unit?.get("block_name")?.takeUnless { it.isJsonNull }?.asString),
+                                        displayOrDash(unit?.get("floor_label")?.takeUnless { it.isJsonNull }?.asString),
+                                        displayOrDash(unit?.get("unit_number")?.takeUnless { it.isJsonNull }?.asString),
+                                    ).joinToString(" · ")
                                 } else {
                                     resolvedUnitLabel = ""
                                     message = responseMessage(check)
