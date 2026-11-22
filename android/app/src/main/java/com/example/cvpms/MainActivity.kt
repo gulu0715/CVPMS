@@ -1,6 +1,7 @@
 package com.example.cvpms
 
 import android.Manifest
+import android.content.Context
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.ClipData
@@ -866,6 +867,28 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
             "checkout" -> ConfirmActionDialog("Check visitor out?", "This records the visitor's departure time.", { actionItem = null; actionMode = "" }) {
                 scope.launch { submit("visitors/${actionItem!!.get("id").asString}/check-out/", JsonObject()); actionItem = null; actionMode = "" }
             }
+            "show_visitor_qr" -> {
+                qrPayload = actionItem?.get("qr_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                qrVisitorName = actionItem?.get("visitor_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                qrExpiresAt = actionItem?.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                actionItem = null
+                actionMode = ""
+            }
+            "regenerate_visitor_qr" -> {
+                val passId = actionItem?.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                val visitorName = actionItem?.get("visitor_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                scope.launch {
+                    if (passId.isNotBlank()) {
+                        submit("visitor-pre-approvals/$passId/regenerate/", JsonObject()) { data ->
+                            qrPayload = data.get("pass_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                            qrVisitorName = visitorName
+                            qrExpiresAt = data.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                        }
+                    }
+                    actionItem = null
+                    actionMode = ""
+                }
+            }
             "cancel_pass" -> ConfirmActionDialog("Cancel visitor pass?", "A cancelled QR pass can no longer be used.", { actionItem = null; actionMode = "" }) {
                 scope.launch { submit("visitor-pre-approvals/${actionItem!!.get("id").asString}/cancel/", JsonObject()); actionItem = null; actionMode = "" }
             }
@@ -1015,7 +1038,15 @@ internal fun FeatureScreen(api: CvpmsApiClient, route: String, role: String, dis
     }
 
     if (qrPayload.isNotBlank()) {
-        QrPassDialog(qrPayload = qrPayload, onDismiss = { qrPayload = "" })
+        val context = LocalContext.current
+        QrPassDialog(
+            qrPayload = qrPayload,
+            visitorName = qrVisitorName,
+            expiresAt = qrExpiresAt,
+            onSave = { bitmap -> saveVisitorQrImage(context, bitmap, qrVisitorName) },
+            onShare = { bitmap -> shareVisitorQrImage(context, bitmap, qrVisitorName) },
+            onDismiss = { qrPayload = "" },
+        )
     }
     if (secretValue.isNotBlank()) {
         OneTimeSecretDialog(
@@ -2092,7 +2123,14 @@ private fun OneTimeSecretDialog(title: String, description: String, value: Strin
 }
 
 @Composable
-private fun QrPassDialog(qrPayload: String, onDismiss: () -> Unit) {
+private fun QrPassDialog(
+    qrPayload: String,
+    visitorName: String,
+    expiresAt: String,
+    onSave: (Bitmap) -> Unit,
+    onShare: (Bitmap) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val bitmap = remember(qrPayload) { makeQrBitmap(qrPayload) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2114,7 +2152,23 @@ private fun QrPassDialog(qrPayload: String, onDismiss: () -> Unit) {
                     }
                 }
                 Text(tx("Show this QR at the security gate. The pass is validated by the backend and can be used only once before expiry.","请在保安岗亭出示此 QR。通行证由后端验证，并且只能在有效期内使用一次。"), style = MaterialTheme.typography.bodySmall)
+                if (visitorName.isNotBlank()) Text(visitorName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
+                if (expiresAt.isNotBlank()) Text(tx("Valid until: ", "有效至：") + expiresAt, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                 Text(tx("Keep the QR private. Anyone holding it may attempt to present it before it expires."), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Warning)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        enabled = bitmap != null,
+                        onClick = { bitmap?.let(onSave) },
+                        shape = RoundedCornerShape(12.dp),
+                    ) { Icon(Icons.Outlined.Download, null); Spacer(Modifier.width(5.dp)); Text(tx("Save QR", "保存 QR")) }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        enabled = bitmap != null,
+                        onClick = { bitmap?.let(onShare) },
+                        shape = RoundedCornerShape(12.dp),
+                    ) { Icon(Icons.Outlined.Share, null); Spacer(Modifier.width(5.dp)); Text(tx("Share", "分享")) }
+                }
             }
         },
         confirmButton = {
@@ -2124,6 +2178,58 @@ private fun QrPassDialog(qrPayload: String, onDismiss: () -> Unit) {
 }
 
 @Composable
+private fun saveVisitorQrImage(context: Context, bitmap: Bitmap, visitorName: String) {
+    val fileName = "CVPMS_Visitor_QR_${System.currentTimeMillis()}.png"
+    try {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/CVPMS")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw IOException("Unable to create image in Photos.")
+            context.contentResolver.openOutputStream(uri)?.use { output ->
+                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) throw IOException("Unable to encode QR image.")
+            } ?: throw IOException("Unable to write QR image.")
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            context.contentResolver.update(uri, values, null, null)
+        } else {
+            val directory = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: context.filesDir
+            val file = File(directory, fileName)
+            FileOutputStream(file).use { output ->
+                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) throw IOException("Unable to encode QR image.")
+            }
+        }
+        Toast.makeText(context, context.getString(android.R.string.ok) + " — " + visitorName + " QR saved", Toast.LENGTH_LONG).show()
+    } catch (error: Exception) {
+        Toast.makeText(context, "Unable to save QR: ${error.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
+    }
+}
+
+private fun shareVisitorQrImage(context: Context, bitmap: Bitmap, visitorName: String) {
+    try {
+        val directory = File(context.cacheDir, "shared_visitor_qr").apply { mkdirs() }
+        val file = File(directory, "visitor_qr_${System.currentTimeMillis()}.png")
+        FileOutputStream(file).use { output ->
+            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) throw IOException("Unable to encode QR image.")
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, "CVPMS visitor pass — $visitorName")
+            clipData = ClipData.newUri(context.contentResolver, "Visitor QR", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, context.getString(android.R.string.untitled)))
+    } catch (error: Exception) {
+        Toast.makeText(context, "Unable to share QR: ${error.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
+    }
+}
+
 private fun MessageStrip(message: String) {
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(10.dp)) {
         Text(message, modifier = Modifier.fillMaxWidth().padding(12.dp), style = MaterialTheme.typography.bodySmall)
