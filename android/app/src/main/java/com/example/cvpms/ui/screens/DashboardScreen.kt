@@ -130,11 +130,6 @@ fun DashboardScreen(
                 Spacer(Modifier.weight(1f))
                 Text(roleTitle(role), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Teal, fontWeight = FontWeight.Bold)
             }
-            Text(
-                tx("Choose a task to continue. These shortcuts open the relevant workspace.","选择要处理的事项，快捷入口会带你进入对应工作页面。"),
-                style = MaterialTheme.typography.bodySmall,
-                color = CvpmsTokens.SecondaryText,
-            )
             quickLinks(role).chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(11.dp), modifier = Modifier.fillMaxWidth()) {
                     pair.forEach { link ->
@@ -205,7 +200,6 @@ fun DashboardScreen(
                             Icon(entry.third.third, null, tint = CvpmsTokens.Teal)
                             Column(Modifier.weight(1f)) {
                                 Text(localizedMetricLabel(entry.first), fontWeight = FontWeight.SemiBold, color = CvpmsTokens.PrimaryText)
-                                Text(tx("Open the relevant workspace to continue.", "打开相关工作页面继续处理。"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                             }
                             Text(entry.second.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
                         }
@@ -369,19 +363,5 @@ private fun roleMessage(role: String) = tx(
         "ADMIN" -> "管理住户、住宅单位及社区日常活动。"
         "GUARD" -> "安全处理访客进出与包裹交接。"
         else -> "随时掌握访客、家庭共享权限和包裹资讯。"
-    }
-)
-
-@Composable
-private fun roleGuide(role: String) = tx(
-    when(role) {
-        "ADMIN" -> "Manage resident accounts, Unit Access Keys and residential units, and monitor visitor and parcel operations. Sensitive changes are processed through role-checked backend functions."
-        "GUARD" -> "Validate one-time visitor QR passes, register walk-in visitors, receive parcels and verify collection OTPs. Each protected action is checked by the backend."
-        else -> "Create visitor passes before guests arrive, view your household members and manage your own parcel sharing. Your data is restricted to your active Unit membership and explicit parcel shares."
-    },
-    when(role) {
-        "ADMIN" -> "管理住户账号、Unit Access Key 和住宅单位，并查看访客与包裹活动。敏感操作由经过角色权限检查的后台服务处理。"
-        "GUARD" -> "验证一次性访客二维码、登记临时访客、接收包裹并验证领取 OTP。每项受保护操作都会由后端检查权限。"
-        else -> "访客到来前先建立通行证，查看同一住宅单位的住户，并管理自己的包裹分享。你只能访问自己有效的住宅单位资料及明确分享给你的包裹。"
     }
 )
