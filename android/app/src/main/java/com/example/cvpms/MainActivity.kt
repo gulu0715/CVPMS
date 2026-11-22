@@ -1856,6 +1856,39 @@ private fun findClosestUnits(units: JsonArray, query: String): List<JsonObject> 
         .map { it.first }
 }
 
+private fun findClosestParcels(parcels: JsonArray, query: String): List<JsonObject> {
+    val candidates = parcels.mapNotNull { element ->
+        if (!element.isJsonObject) return@mapNotNull null
+        val parcel = element.asJsonObject
+        val id = parcel.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+        if (id.isBlank()) return@mapNotNull null
+        parcel
+    }
+
+    if (query.isBlank()) return candidates.take(3)
+
+    return candidates.mapNotNull { parcel ->
+        val searchableText = listOf(
+            parcel.get("parcel_label")?.takeUnless { it.isJsonNull }?.asString,
+            parcel.get("description")?.takeUnless { it.isJsonNull }?.asString,
+            parcel.get("recipient_name")?.takeUnless { it.isJsonNull }?.asString,
+            parcel.get("unit_code")?.takeUnless { it.isJsonNull }?.asString,
+            parcel.get("courier_company")?.takeUnless { it.isJsonNull }?.asString,
+            parcel.get("tracking_number")?.takeUnless { it.isJsonNull }?.asString,
+        ).filterNotNull().filter { it.isNotBlank() }.joinToString(" ")
+
+        val score = scoreUnitMatch(query, searchableText)
+        if (score > 0) parcel to score else null
+    }
+        .sortedWith(
+            compareByDescending<Pair<JsonObject, Int>> { it.second }
+                .thenBy { it.first.get("received_at")?.takeUnless { value -> value.isJsonNull }?.asString.orEmpty() }
+                .reversed(),
+        )
+        .take(3)
+        .map { it.first }
+}
+
 
 @Composable
 private fun UnitSearchSelector(
@@ -1976,13 +2009,6 @@ private fun UnitSearchSelector(
                         }
                     }
                 }
-            }
-            else -> {
-                Text(
-                    tx("Enter part of the address. Up to 3 closest Units will appear below the search box.", "输入部分住宅地址，最接近的 3 个单位会显示在搜索框下方。"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = CvpmsTokens.SecondaryText,
-                )
             }
         }
     }
@@ -3005,6 +3031,9 @@ private fun PendingCollectionPickerDialog(
     onDismiss: () -> Unit,
     onSelect: (JsonObject) -> Unit,
 ) {
+    var parcelQuery by remember(parcels) { mutableStateOf("") }
+    val matchingParcels = findClosestParcels(parcels, parcelQuery)
+
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
@@ -3020,12 +3049,50 @@ private fun PendingCollectionPickerDialog(
                 Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                Text(tx("Choose the exact parcel presented at the guardhouse. Each item shows its parcel name, courier, tracking reference and Resident destination.",
-                    "请根据门岗实际收到的包裹选择。每项会显示包裹名称、快递公司、物流编号及收件住户单位。"),
-                    style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
-                parcels.forEach { element ->
-                    if (element.isJsonObject) {
-                        val parcel = element.asJsonObject
+                OutlinedTextField(
+                    value = parcelQuery,
+                    onValueChange = { parcelQuery = it },
+                    label = { Text(tx("Search parcel", "搜索包裹")) },
+                    placeholder = { Text(tx("Name / recipient / tracking", "名称 / 收件人 / 物流编号")) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(13.dp),
+                    trailingIcon = {
+                        if (parcelQuery.isBlank()) {
+                            Icon(Icons.Outlined.Search, contentDescription = tx("Search parcels", "搜索包裹"), tint = CvpmsTokens.Teal)
+                        } else {
+                            IconButton(onClick = { parcelQuery = "" }) {
+                                Icon(Icons.Outlined.Close, contentDescription = tx("Clear search", "清除搜索"))
+                            }
+                        }
+                    },
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        tx(if (parcelQuery.isBlank()) "RECENT PARCELS" else "MATCHING PARCELS",
+                            if (parcelQuery.isBlank()) "最新包裹" else "匹配的包裹"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = CvpmsTokens.Navy,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        tx("${matchingParcels.size} results", "${matchingParcels.size} 个结果"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CvpmsTokens.Teal,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                if (matchingParcels.isEmpty()) {
+                    Text(
+                        tx(if (parcels.size() == 0) "No pending parcels." else "No matching parcels.",
+                            if (parcels.size() == 0) "目前没有待领取的包裹。" else "没有找到匹配的包裹。"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CvpmsTokens.SecondaryText,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                } else {
+                    matchingParcels.forEachIndexed { index, parcel ->
                         val label = parcel.get("parcel_label")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
                             ?: parcel.get("description")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
                             ?: parcel.get("tracking_number")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
@@ -3035,28 +3102,63 @@ private fun PendingCollectionPickerDialog(
                         val recipient = parcel.get("recipient_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                         val unit = parcel.get("unit_code")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                         val description = parcel.get("description")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                        val receivedAt = parcel.get("received_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+
                         Card(
                             onClick = { onSelect(parcel) },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = CvpmsTokens.Surface),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, CvpmsTokens.Border),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (index == 0) CvpmsTokens.Teal.copy(alpha = 0.07f) else CvpmsTokens.Surface,
+                            ),
+                            border = BorderStroke(1.dp, if (index == 0) CvpmsTokens.Teal.copy(alpha = 0.55f) else CvpmsTokens.Border),
                             elevation = CardDefaults.cardElevation(0.dp),
                         ) {
-                            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(label, style = MaterialTheme.typography.titleSmall, color = CvpmsTokens.Navy, fontWeight = FontWeight.Bold)
-                                Text(listOf(recipient, unit).filter { it.isNotBlank() }.joinToString(" · "),
-                                    style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.PrimaryText)
-                                if (courier.isNotBlank() || tracking.isNotBlank()) {
-                                    Text(listOf(courier, tracking.takeIf { it.isNotBlank() }?.let { "Tracking: $it" })
-                                        .filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
-                                        style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                            Row(
+                                Modifier.fillMaxWidth().padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (index == 0) CvpmsTokens.Teal else CvpmsTokens.Navy.copy(alpha = 0.10f),
+                                ) {
+                                    Text(
+                                        "${index + 1}",
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                        color = if (index == 0) Color.White else CvpmsTokens.Navy,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                    )
                                 }
-                                if (description.isNotBlank() && description != label) {
-                                    Text(description, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(label, style = MaterialTheme.typography.titleSmall, color = CvpmsTokens.Navy, fontWeight = FontWeight.Bold)
+                                    if (recipient.isNotBlank() || unit.isNotBlank()) {
+                                        Text(
+                                            listOf(recipient, unit).filter { it.isNotBlank() }.joinToString(" · "),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = CvpmsTokens.PrimaryText,
+                                        )
+                                    }
+                                    if (courier.isNotBlank() || tracking.isNotBlank()) {
+                                        Text(
+                                            listOf(courier, tracking).filter { it.isNotBlank() }.joinToString(" · "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = CvpmsTokens.SecondaryText,
+                                        )
+                                    }
+                                    if (description.isNotBlank() && description != label) {
+                                        Text(description, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                                    }
+                                    if (receivedAt.isNotBlank()) {
+                                        Text(
+                                            tx("Received: ") + formatVisitorDateTime(receivedAt),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = CvpmsTokens.SecondaryText,
+                                        )
+                                    }
                                 }
-                                Text(tx("Received: ") + (parcel.get("received_at")?.takeUnless { it.isJsonNull }?.asString ?: "—"),
-                                    style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
+                                Icon(Icons.Outlined.ArrowForward, contentDescription = tx("Select parcel", "选择包裹"), tint = CvpmsTokens.Teal)
                             }
                         }
                     }
