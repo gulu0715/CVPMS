@@ -2,7 +2,9 @@
 -- parcel-label RPC. Do not use a default on the sixth argument: PostgREST must
 -- resolve each named-argument payload to one unambiguous function signature.
 
-create or replace function public.guard_register_parcel_for_resident(
+drop function if exists public.guard_register_parcel_for_resident(uuid, uuid, text, text, text, text);
+
+create function public.guard_register_parcel_for_resident(
   p_unit_id uuid,
   p_recipient_user_id uuid,
   p_courier_name text,
