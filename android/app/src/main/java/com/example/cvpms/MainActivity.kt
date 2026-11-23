@@ -1019,7 +1019,7 @@ internal fun FeatureScreen(
                 scope.launch {
                     val residentId = actionItem?.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     if (residentId.isBlank()) {
-                        message = tx("Resident ID is missing.", "缺少住户账号 ID。")
+                        message = if (language == "zh") "缺少住户账号 ID。" else "Resident ID is missing."
                     } else {
                         submit("admin/accounts/$residentId/status/", jsonObject("action" to "deactivate", "role" to "RESIDENT"))
                     }
@@ -1038,7 +1038,7 @@ internal fun FeatureScreen(
                 scope.launch {
                     val residentId = actionItem?.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     if (residentId.isBlank()) {
-                        message = tx("Resident ID is missing.", "缺少住户账号 ID。")
+                        message = if (language == "zh") "缺少住户账号 ID。" else "Resident ID is missing."
                     } else {
                         submit("admin/accounts/$residentId/status/", jsonObject("action" to "activate", "role" to "RESIDENT"))
                     }

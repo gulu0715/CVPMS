@@ -22,6 +22,7 @@ import com.example.cvpms.ui.theme.CvpmsTokens
 import com.google.gson.JsonObject
 
 private data class NativeNavItem(val route:String,val title:String,val subtitle:String,val icon:ImageVector)
+private data class NativeNavSection(val title:String,val chineseTitle:String,val routes:List<String>,val nestedRoutes:Set<String> = emptySet())
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -36,6 +37,7 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
     val pinned=when(role){"ADMIN"->listOf("dashboard","accounts","units");"GUARD"->listOf("dashboard","qrvalidate","parcels");else->listOf("dashboard","preapprovals","parcels")}
     val pinnedItems=pinned.mapNotNull{r->items.firstOrNull{it.route==r}}
     val menuItems=items
+    val menuSections=nativeMenuSections(role)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val useNavigationRail = shouldUseNavigationRail(maxWidth.value.toInt())
         Scaffold(
@@ -147,11 +149,88 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
         ) {
             Text(tx("Workspace menu","工作区菜单"),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy)
             Text(tx("More tools for ${roleLabel(role).lowercase()}","更多${if(role=="ADMIN") "管理员" else if(role=="GUARD") "保安" else "住户"}工具"),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.SecondaryText,modifier=Modifier.padding(top=3.dp,bottom=12.dp))
-            menuItems.forEach{item->NavigationDrawerItem(label={Column{Text(localizedRouteTitle(item.route, role),fontWeight=FontWeight.SemiBold);Text(localizedRouteSubtitle(item.route, role),style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.SecondaryText)}},selected=selected==item.route,onClick={selected=item.route;showMore=false},icon={Icon(item.icon,null)},modifier=Modifier.padding(vertical=2.dp),colors=NavigationDrawerItemDefaults.colors(selectedContainerColor=CvpmsTokens.SoftBlue,selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.PrimaryText))}
+            menuSections.forEachIndexed { sectionIndex, section ->
+                if (sectionIndex > 0) {
+                    Spacer(Modifier.height(8.dp))
+                    HorizontalDivider(
+                        Modifier.padding(horizontal = 4.dp),
+                        color = CvpmsTokens.Border.copy(alpha = 0.8f),
+                    )
+                }
+                Text(
+                    tx(section.title, section.chineseTitle),
+                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 10.dp, bottom = 5.dp),
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.1.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = CvpmsTokens.Teal,
+                )
+                section.routes.forEach { route ->
+                    val item = menuItems.firstOrNull { it.route == route }
+                    if (item != null) {
+                        val nested = route in section.nestedRoutes
+                        NavigationDrawerItem(
+                            label = {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        localizedRouteTitle(item.route, role),
+                                        fontWeight = FontWeight.SemiBold,
+                                        style = if (nested) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleSmall,
+                                    )
+                                    Text(
+                                        localizedRouteSubtitle(item.route, role),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = CvpmsTokens.SecondaryText,
+                                    )
+                                }
+                            },
+                            selected = selected == item.route,
+                            onClick = { selected = item.route; showMore = false },
+                            icon = { Icon(item.icon, null, modifier = Modifier.size(if (nested) 20.dp else 23.dp)) },
+                            modifier = Modifier.padding(start = if (nested) 20.dp else 0.dp, top = 2.dp, bottom = 2.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = NavigationDrawerItemDefaults.colors(
+                                selectedContainerColor = CvpmsTokens.SoftBlue,
+                                selectedIconColor = CvpmsTokens.Navy,
+                                selectedTextColor = CvpmsTokens.Navy,
+                                unselectedIconColor = CvpmsTokens.SecondaryText,
+                                unselectedTextColor = CvpmsTokens.PrimaryText,
+                            ),
+                        )
+                    }
+                }
+            }
             HorizontalDivider(Modifier.padding(vertical=10.dp),color=CvpmsTokens.Border)
             NavigationDrawerItem(label={Text(tx("Sign out","退出登录"),fontWeight=FontWeight.SemiBold)},selected=false,onClick={showMore=false;onLogout()},icon={Icon(Icons.AutoMirrored.Outlined.Logout,null)},colors=NavigationDrawerItemDefaults.colors(unselectedIconColor=CvpmsTokens.Error,unselectedTextColor=CvpmsTokens.Error))
         }
     }
+}
+
+private fun nativeMenuSections(role: String): List<NativeNavSection> = when (role) {
+    "ADMIN" -> listOf(
+        NativeNavSection("OVERVIEW", "概览", listOf("dashboard")),
+        NativeNavSection(
+            "COMMUNITY MANAGEMENT",
+            "社区管理",
+            listOf("accounts", "units", "residents"),
+            nestedRoutes = setOf("residents"),
+        ),
+        NativeNavSection("VISITOR MANAGEMENT", "访客管理", listOf("visitors", "preapprovals")),
+        NativeNavSection("PARCEL MANAGEMENT", "包裹管理", listOf("parcels", "collections")),
+        NativeNavSection("SYSTEM", "系统", listOf("notifications", "profile")),
+    )
+    "GUARD" -> listOf(
+        NativeNavSection("OVERVIEW", "概览", listOf("dashboard")),
+        NativeNavSection("GATE OPERATIONS", "门岗业务", listOf("units", "visitors", "qrvalidate")),
+        NativeNavSection("PARCEL OPERATIONS", "包裹业务", listOf("parcels", "collections")),
+        NativeNavSection("ACCOUNT", "账号", listOf("profile")),
+    )
+    else -> listOf(
+        NativeNavSection("OVERVIEW", "概览", listOf("dashboard")),
+        NativeNavSection("HOUSEHOLD", "家庭", listOf("household")),
+        NativeNavSection("VISITOR MANAGEMENT", "访客管理", listOf("preapprovals", "visitors")),
+        NativeNavSection("PARCEL MANAGEMENT", "包裹管理", listOf("parcels", "collections")),
+        NativeNavSection("ACCOUNT & UPDATES", "账号与通知", listOf("notifications", "profile")),
+    )
 }
 
 private fun nativeNavigationFor(role:String):List<NativeNavItem> = when(role) {
@@ -206,7 +285,7 @@ private fun localizedRouteTitle(route:String, role:String):String = tx(
         route == "notifications" && role == "RESIDENT" -> "Notifications"
         route == "dashboard" -> "Dashboard"
         route == "accounts" -> "User Account Management"
-        route == "residents" -> "Residents"
+        route == "residents" -> "Resident Records"
         route == "units" -> "Resident & Unit Management"
         route == "household" -> "Household Members"
         route == "visitors" -> "Visitor Record Management"
@@ -226,7 +305,7 @@ private fun localizedRouteTitle(route:String, role:String):String = tx(
         route == "notifications" && role == "RESIDENT" -> "通知"
         route == "dashboard" -> "控制台"
         route == "accounts" -> "用户账号管理"
-        route == "residents" -> "住户"
+        route == "residents" -> "住户资料"
         route == "units" -> "住户与单位管理"
         route == "household" -> "家庭成员"
         route == "visitors" -> "访客记录管理"
@@ -249,7 +328,7 @@ private fun localizedRouteSubtitle(route:String, role:String):String = tx(
         route == "notifications" && role == "RESIDENT" -> "Updates about visitors and parcels"
         route == "dashboard" -> "Community overview"
         route == "accounts" -> "Account access and roles"
-        route == "residents" -> "Resident records under Resident & Unit Management"
+        route == "residents" -> "Manage resident membership records"
         route == "units" -> "Residential units"
         route == "household" -> "Independent household accounts"
         route == "visitors" -> "Check-in and check-out"
@@ -268,7 +347,7 @@ private fun localizedRouteSubtitle(route:String, role:String):String = tx(
         route == "notifications" && role == "RESIDENT" -> "访客与包裹动态"
         route == "dashboard" -> "社区概览"
         route == "accounts" -> "账号与权限"
-        route == "residents" -> "住户与单位管理中的住户资料"
+        route == "residents" -> "管理已关联单位的住户资料"
         route == "units" -> "住宅单位"
         route == "household" -> "独立家庭账号"
         route == "visitors" -> "访客登记与离场"
