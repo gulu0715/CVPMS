@@ -234,10 +234,11 @@ fun PremiumQrValidationScreen(
                 token = scanned
                 showScanner = false
                 onMessage(
-                    tx(
-                        "QR code captured. Review it, then tap Validate and check in.",
-                        "已读取二维码。请检查代码，然后点击“验证并登记入场”。",
-                    ),
+                    if (language == "zh") {
+                        "已读取二维码。请检查代码，然后点击“验证并登记入场”。"
+                    } else {
+                        "QR code captured. Review it, then tap Validate and check in."
+                    },
                 )
             },
         )
@@ -250,6 +251,7 @@ private fun VisitorQrScannerDialog(
     onCodeScanned: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val language = LocalCvpmsLanguage.current
     val lifecycleOwner = remember(context) { context.findLifecycleOwner() }
     val scope = rememberCoroutineScope()
     val latestOnCodeScanned by rememberUpdatedState(onCodeScanned)
@@ -307,10 +309,11 @@ private fun VisitorQrScannerDialog(
                 if (!decoded.isNullOrBlank()) {
                     latestOnCodeScanned(decoded)
                 } else {
-                    galleryError = tx(
-                        "No readable QR code found in this image. Try another image.",
-                        "这张图片中没有可读取的二维码，请选择另一张图片。",
-                    )
+                    galleryError = if (language == "zh") {
+                        "这张图片中没有可读取的二维码，请选择另一张图片。"
+                    } else {
+                        "No readable QR code found in this image. Try another image."
+                    }
                 }
             }
         }
