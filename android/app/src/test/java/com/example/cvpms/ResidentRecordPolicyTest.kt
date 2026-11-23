@@ -20,9 +20,17 @@ class ResidentRecordPolicyTest {
         assertTrue(matchesRecordStatusFilter("accounts", "ADMIN", "Pending Approval", "PENDING_APPROVAL"))
         assertTrue(matchesRecordStatusFilter("residents", "ADMIN", "Pending Approval", "PENDING"))
         assertTrue(matchesRecordStatusFilter("accounts", "ADMIN", "Active", "ACTIVE"))
-        assertTrue(matchesRecordStatusFilter("accounts", "ADMIN", "Suspended", "SUSPENDED"))
+        assertTrue(matchesRecordStatusFilter("accounts", "ADMIN", "Inactive", "SUSPENDED"))
         assertTrue(matchesRecordStatusFilter("accounts", "ADMIN", "Rejected", "REJECTED"))
         assertFalse(matchesRecordStatusFilter("accounts", "ADMIN", "Active", "SUSPENDED"))
+    }
+
+    @Test
+    fun suspendedAccountsDisplayAsInactiveWithoutChangingStoredStatus() {
+        assertEquals("Inactive", accountStatusDisplayLabel("SUSPENDED"))
+        assertEquals("ACTIVE", accountStatusDisplayLabel("ACTIVE"))
+        assertTrue(matchesRecordStatusFilter("residents", "ADMIN", "Inactive", "SUSPENDED"))
+        assertFalse(matchesRecordStatusFilter("residents", "ADMIN", "Inactive", "ACTIVE"))
     }
 
     @Test

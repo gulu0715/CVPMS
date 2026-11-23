@@ -21,7 +21,7 @@ internal fun matchesRecordStatusFilter(
         "accounts", "residents" -> when (selectedFilter) {
             "Pending Approval" -> status in setOf("PENDING", "PENDING_APPROVAL")
             "Active" -> status == "ACTIVE"
-            "Suspended" -> status == "SUSPENDED"
+            "Inactive" -> status == "SUSPENDED"
             "Rejected" -> status == "REJECTED"
             else -> true
         }
@@ -58,6 +58,10 @@ internal fun matchesRecordStatusFilter(
         else -> true
     }
 }
+
+/** SUSPENDED is persisted by the backend; Admin cards display it as Inactive. */
+internal fun accountStatusDisplayLabel(statusValue: String): String =
+    if (statusValue.equals("SUSPENDED", ignoreCase = true)) "Inactive" else statusValue
 
 internal fun notificationDestination(source: String, notificationType: String): String? = when {
     source.equals("PARCEL", ignoreCase = true) -> "parcels"

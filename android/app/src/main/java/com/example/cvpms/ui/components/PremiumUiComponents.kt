@@ -57,7 +57,9 @@ fun PremiumStatusBadge(value:String) {
         state.contains("REJECT")||state.contains("FAIL")||state.contains("EXPIRED")||state.contains("CANCEL")||state=="SUSPENDED"->CvpmsTokens.SoftRed to CvpmsTokens.Error
         else->CvpmsTokens.SoftBlue to CvpmsTokens.Blue
     }
-    Surface(color=bg,contentColor=fg,shape=RoundedCornerShape(50)){Text(tx(displayOrDash(value.takeIf { it.isNotBlank() }?.lowercase()?.split('_')?.joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } })),Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold,maxLines=1)}
+    val statusLabel = if (state == "SUSPENDED") accountStatusDisplayLabel(state) else
+        displayOrDash(value.takeIf { it.isNotBlank() }?.lowercase()?.split('_')?.joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } })
+    Surface(color=bg,contentColor=fg,shape=RoundedCornerShape(50)){Text(tx(statusLabel),Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold,maxLines=1)}
 }
 
 @Composable
@@ -448,6 +450,8 @@ fun PremiumDataRecordCard(
             val actions = mutableListOf<Pair<String, String>>()
             if (route == "accounts" && role == "ADMIN" && state == "ACTIVE") actions += "Deactivate" to "deactivate"
             if (route == "accounts" && role == "ADMIN" && state == "SUSPENDED") actions += "Reactivate" to "activate"
+            if (route == "residents" && role == "ADMIN" && state == "ACTIVE") actions += "Block Resident" to "block_resident"
+            if (route == "residents" && role == "ADMIN" && state == "SUSPENDED") actions += "Unblock Resident" to "unblock_resident"
             if (route == "residents" && role == "ADMIN" && state in setOf("ACTIVE", "SUSPENDED") &&
                 !item.get("unit_id")?.asString.isNullOrBlank() && (item.get("active_unit_count")?.asInt ?: 0) == 1
             ) actions += "Remove from Unit" to "remove_resident_from_unit"
@@ -492,11 +496,18 @@ fun PremiumDataRecordCard(
                             TextButton(
                                 onClick = { onAction(action) },
                                 colors = ButtonDefaults.textButtonColors(
-                                    contentColor = if (action in setOf("reject", "deactivate", "unit_deactivate", "revoke_unit_key", "cancel_pass", "revoke_parcel_share", "remove_resident_from_unit")) CvpmsTokens.Error else CvpmsTokens.Blue,
+                                    contentColor = if (action in setOf("reject", "deactivate", "block_resident", "unit_deactivate", "revoke_unit_key", "cancel_pass", "revoke_parcel_share", "remove_resident_from_unit")) CvpmsTokens.Error else CvpmsTokens.Blue,
                                 ),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                             ) {
-                                Text(tx(label), fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    when (label) {
+                                        "Block Resident" -> tx("Block Resident", "封锁住户")
+                                        "Unblock Resident" -> tx("Unblock Resident", "解除封锁")
+                                        else -> tx(label)
+                                    },
+                                    fontWeight = FontWeight.SemiBold,
+                                )
                             }
                         }
                     }
@@ -545,7 +556,7 @@ private fun localizeDetailValue(value: String): String = if (value.isBlank()) "-
     "RESIDENT" -> tx("RESIDENT")
     "ACTIVE" -> tx("Active")
     "INACTIVE" -> tx("Inactive")
-    "SUSPENDED" -> tx("Suspended")
+    "SUSPENDED" -> tx(accountStatusDisplayLabel(value))
     "PENDING" -> tx("Pending")
     "PENDING_APPROVAL" -> tx("Pending Approval")
     "AWAITING_COLLECTION" -> tx("Awaiting Collection")

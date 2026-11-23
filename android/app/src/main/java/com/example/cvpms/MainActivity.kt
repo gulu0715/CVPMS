@@ -731,7 +731,7 @@ internal fun FeatureScreen(
                             )
                             val filterOptions = when (route) {
                                 "notifications" -> listOf("All", "Unread", "Read")
-                                "accounts", "residents" -> listOf("All", "Pending Approval", "Active", "Suspended", "Rejected")
+                                "accounts", "residents" -> listOf("All", "Pending Approval", "Active", "Inactive", "Rejected")
                                 "units" -> listOf("All", "Active", "Inactive")
                                 "visitors" -> listOf("All", "Checked In", "Checked Out")
                                 "preapprovals" -> listOf("All", "Pending", "Active", "Used", "Expired", "Cancelled", "Rejected")
@@ -1003,6 +1003,44 @@ internal fun FeatureScreen(
                                 message = "Resident removed. The Unit is inactive, so its existing key was revoked; no new key was generated."
                             }
                         }
+                    }
+                    actionItem = null
+                    actionMode = ""
+                }
+            }
+            "block_resident" -> ConfirmActionDialog(
+                tx("Block this Resident?", "封锁此住户？"),
+                tx(
+                    "This Resident will no longer be able to sign in or access CVPMS. Their Unit membership and existing records will remain.",
+                    "此住户将无法登录或使用 CVPMS，但会保留原有住宅单位关联及记录。"
+                ),
+                { actionItem = null; actionMode = "" },
+            ) {
+                scope.launch {
+                    val residentId = actionItem?.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                    if (residentId.isBlank()) {
+                        message = tx("Resident ID is missing.", "缺少住户账号 ID。")
+                    } else {
+                        submit("admin/accounts/$residentId/status/", jsonObject("action" to "deactivate", "role" to "RESIDENT"))
+                    }
+                    actionItem = null
+                    actionMode = ""
+                }
+            }
+            "unblock_resident" -> ConfirmActionDialog(
+                tx("Unblock this Resident?", "解除此住户的封锁？"),
+                tx(
+                    "This Resident will regain access to CVPMS using the existing Unit membership.",
+                    "此住户将恢复 CVPMS 访问权限，并保留原有住宅单位关联。"
+                ),
+                { actionItem = null; actionMode = "" },
+            ) {
+                scope.launch {
+                    val residentId = actionItem?.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                    if (residentId.isBlank()) {
+                        message = tx("Resident ID is missing.", "缺少住户账号 ID。")
+                    } else {
+                        submit("admin/accounts/$residentId/status/", jsonObject("action" to "activate", "role" to "RESIDENT"))
                     }
                     actionItem = null
                     actionMode = ""
