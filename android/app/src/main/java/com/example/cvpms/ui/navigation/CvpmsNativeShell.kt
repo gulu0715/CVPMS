@@ -211,8 +211,7 @@ private fun nativeMenuSections(role: String): List<NativeNavSection> = when (rol
         NativeNavSection(
             "COMMUNITY MANAGEMENT",
             "社区管理",
-            listOf("accounts", "units", "residents"),
-            nestedRoutes = setOf("residents"),
+            listOf("accounts", "residents", "units"),
         ),
         NativeNavSection("VISITOR MANAGEMENT", "访客管理", listOf("visitors", "preapprovals")),
         NativeNavSection("PARCEL MANAGEMENT", "包裹管理", listOf("parcels", "collections")),
@@ -237,8 +236,8 @@ private fun nativeNavigationFor(role:String):List<NativeNavItem> = when(role) {
     "ADMIN"->listOf(
         NativeNavItem("dashboard","Dashboard","Community overview",Icons.Outlined.Dashboard),
         NativeNavItem("accounts","User Account Management","Account access and roles",Icons.Outlined.PeopleAlt),
-        NativeNavItem("units","Resident & Unit Management","Residential units",Icons.Outlined.HomeWork),
-        NativeNavItem("residents","Residents","Resident membership",Icons.Outlined.PeopleAlt),
+        NativeNavItem("units","Unit Management","Residential units",Icons.Outlined.HomeWork),
+        NativeNavItem("residents","Resident Management","Resident membership",Icons.Outlined.PeopleAlt),
         NativeNavItem("visitors","Visitor Record Management","Check-in and check-out",Icons.Outlined.Badge),
         NativeNavItem("preapprovals","Visitor Pre-Approval Management","Visitor passes",Icons.Outlined.QrCode2),
         NativeNavItem("parcels","Parcel Receiving Management","Received parcels",Icons.Outlined.Inventory2),
@@ -285,8 +284,8 @@ private fun localizedRouteTitle(route:String, role:String):String = tx(
         route == "notifications" && role == "RESIDENT" -> "Notifications"
         route == "dashboard" -> "Dashboard"
         route == "accounts" -> "User Account Management"
-        route == "residents" -> "Resident Records"
-        route == "units" -> "Resident & Unit Management"
+        route == "residents" -> "Resident Management"
+        route == "units" -> "Unit Management"
         route == "household" -> "Household Members"
         route == "visitors" -> "Visitor Record Management"
         route == "preapprovals" -> "Visitor Pre-Approval Management"
@@ -305,8 +304,8 @@ private fun localizedRouteTitle(route:String, role:String):String = tx(
         route == "notifications" && role == "RESIDENT" -> "通知"
         route == "dashboard" -> "控制台"
         route == "accounts" -> "用户账号管理"
-        route == "residents" -> "住户资料"
-        route == "units" -> "住户与单位管理"
+        route == "residents" -> "住户管理"
+        route == "units" -> "单位管理"
         route == "household" -> "家庭成员"
         route == "visitors" -> "访客记录管理"
         route == "preapprovals" -> "访客预先批准管理"
