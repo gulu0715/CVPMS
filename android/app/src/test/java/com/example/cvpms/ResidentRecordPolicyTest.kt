@@ -16,18 +16,49 @@ class ResidentRecordPolicyTest {
     }
 
     @Test
-    fun residentParcelFiltersUseRealCollectionStatuses() {
-        assertTrue(matchesRecordStatusFilter("parcels", "RESIDENT", "Awaiting Collection", "AWAITING_COLLECTION"))
-        assertFalse(matchesRecordStatusFilter("parcels", "RESIDENT", "Awaiting Collection", "COLLECTED"))
-        assertTrue(matchesRecordStatusFilter("parcels", "RESIDENT", "Collected", "COLLECTED"))
-        assertFalse(matchesRecordStatusFilter("parcels", "RESIDENT", "Collected", "AWAITING_COLLECTION"))
+    fun accountFiltersMatchPendingActiveSuspendedAndRejected() {
+        assertTrue(matchesRecordStatusFilter("accounts", "ADMIN", "Pending Approval", "PENDING_APPROVAL"))
+        assertTrue(matchesRecordStatusFilter("residents", "ADMIN", "Pending Approval", "PENDING"))
+        assertTrue(matchesRecordStatusFilter("accounts", "ADMIN", "Active", "ACTIVE"))
+        assertTrue(matchesRecordStatusFilter("accounts", "ADMIN", "Suspended", "SUSPENDED"))
+        assertTrue(matchesRecordStatusFilter("accounts", "ADMIN", "Rejected", "REJECTED"))
+        assertFalse(matchesRecordStatusFilter("accounts", "ADMIN", "Active", "SUSPENDED"))
     }
 
     @Test
-    fun nonResidentOperationalFiltersKeepExistingSemantics() {
-        assertTrue(matchesRecordStatusFilter("parcels", "ADMIN", "Pending", "PENDING_APPROVAL"))
-        assertTrue(matchesRecordStatusFilter("visitors", "GUARD", "Active", "CHECKED_IN"))
-        assertTrue(matchesRecordStatusFilter("visitors", "GUARD", "Completed", "CHECKED_OUT"))
+    fun unitFiltersMatchActiveAndInactive() {
+        assertTrue(matchesRecordStatusFilter("units", "ADMIN", "Active", "ACTIVE"))
+        assertTrue(matchesRecordStatusFilter("units", "ADMIN", "Inactive", "INACTIVE"))
+        assertFalse(matchesRecordStatusFilter("units", "ADMIN", "Active", "INACTIVE"))
+    }
+
+    @Test
+    fun visitorFiltersUseCheckedInAndCheckedOutStates() {
+        assertTrue(matchesRecordStatusFilter("visitors", "ADMIN", "Checked In", "CHECKED_IN"))
+        assertTrue(matchesRecordStatusFilter("visitors", "ADMIN", "Checked Out", "CHECKED_OUT"))
+        assertFalse(matchesRecordStatusFilter("visitors", "ADMIN", "Checked In", "CHECKED_OUT"))
+    }
+
+    @Test
+    fun visitorPassFiltersCoverThePassLifecycle() {
+        assertTrue(matchesRecordStatusFilter("preapprovals", "ADMIN", "Pending", "PENDING"))
+        assertTrue(matchesRecordStatusFilter("preapprovals", "ADMIN", "Active", "ACTIVE"))
+        assertTrue(matchesRecordStatusFilter("preapprovals", "ADMIN", "Used", "USED"))
+        assertTrue(matchesRecordStatusFilter("preapprovals", "ADMIN", "Expired", "EXPIRED"))
+        assertTrue(matchesRecordStatusFilter("preapprovals", "ADMIN", "Cancelled", "CANCELLED"))
+        assertTrue(matchesRecordStatusFilter("preapprovals", "ADMIN", "Rejected", "REJECTED"))
+        assertFalse(matchesRecordStatusFilter("preapprovals", "ADMIN", "Active", "EXPIRED"))
+    }
+
+    @Test
+    fun parcelAndCollectionFiltersUseTheirActualLifecycle() {
+        assertTrue(matchesRecordStatusFilter("parcels", "ADMIN", "Awaiting Collection", "AWAITING_COLLECTION"))
+        assertTrue(matchesRecordStatusFilter("parcels", "ADMIN", "Collected", "COLLECTED"))
+        assertTrue(matchesRecordStatusFilter("parcels", "ADMIN", "Returned", "RETURNED"))
+        assertFalse(matchesRecordStatusFilter("parcels", "ADMIN", "Collected", "AWAITING_COLLECTION"))
+        assertTrue(matchesRecordStatusFilter("collections", "ADMIN", "Collected", "COLLECTED"))
+        assertTrue(matchesRecordStatusFilter("collections", "GUARD", "Awaiting Collection", "AWAITING_COLLECTION"))
+        assertFalse(matchesRecordStatusFilter("collections", "GUARD", "Awaiting Collection", "COLLECTED"))
     }
 
     @Test

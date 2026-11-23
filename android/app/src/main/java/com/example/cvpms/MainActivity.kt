@@ -729,10 +729,22 @@ internal fun FeatureScreen(
                                     unfocusedContainerColor = CvpmsTokens.Surface,
                                 ),
                             )
-                            val filterOptions = when {
-                                route == "notifications" -> listOf("All", "Unread", "Read")
-                                route == "parcels" && role == "RESIDENT" -> listOf("All", "Awaiting Collection", "Collected")
-                                route != "collections" -> listOf("All", "Pending", "Active", "Completed")
+                            val filterOptions = when (route) {
+                                "notifications" -> listOf("All", "Unread", "Read")
+                                "accounts", "residents" -> listOf("All", "Pending Approval", "Active", "Suspended", "Rejected")
+                                "units" -> listOf("All", "Active", "Inactive")
+                                "visitors" -> listOf("All", "Checked In", "Checked Out")
+                                "preapprovals" -> listOf("All", "Pending", "Active", "Used", "Expired", "Cancelled", "Rejected")
+                                "parcels" -> if (role == "RESIDENT") {
+                                    listOf("All", "Awaiting Collection", "Collected")
+                                } else {
+                                    listOf("All", "Awaiting Collection", "Collected", "Returned")
+                                }
+                                "collections" -> if (role == "GUARD") {
+                                    listOf("All", "Awaiting Collection")
+                                } else {
+                                    listOf("All", "Collected")
+                                }
                                 else -> emptyList()
                             }
                             if (filterOptions.isNotEmpty()) {
@@ -2966,7 +2978,7 @@ private fun routeTitle(route: String, role: String) = tx(
             "RESIDENT" -> "My Collection Records"
             else -> "Parcel Collection Management"
         }
-        "notifications" -> "In-App Notifications"
+        "notifications" -> "Notifications"
         else -> "CVPMS"
     },
     when (route) {
@@ -2981,7 +2993,7 @@ private fun routeTitle(route: String, role: String) = tx(
             "RESIDENT" -> "我的包裹领取记录"
             else -> "包裹领取管理"
         }
-        "notifications" -> "应用内通知"
+        "notifications" -> "通知"
         else -> "CVPMS"
     }
 )

@@ -145,9 +145,9 @@ fun DashboardScreen(
             }
         }
 
-        // Admin and Guard need a visible operational status overview in addition to
-        // the actionable queue below. Resident's existing home layout stays unchanged.
-        if (role == "ADMIN" || role == "GUARD") {
+        // Keep the operational overview for Guard; Admin requested a cleaner home
+        // screen with the statistics cards removed.
+        if (role == "GUARD") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     tx("Status overview", "状态概览"),

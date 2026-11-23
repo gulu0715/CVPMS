@@ -1,5 +1,10 @@
 package com.example.cvpms
 
+/**
+ * Applies visible status filters to the normalized values returned by CvpmsApiClient.
+ * Labels are module-specific rather than forcing unrelated records into a generic
+ * Pending / Active / Completed lifecycle.
+ */
 internal fun matchesRecordStatusFilter(
     route: String,
     role: String,
@@ -7,23 +12,50 @@ internal fun matchesRecordStatusFilter(
     statusValue: String,
 ): Boolean {
     val status = statusValue.uppercase()
-    return when {
-        route == "notifications" -> when (selectedFilter) {
+    return when (route) {
+        "notifications" -> when (selectedFilter) {
             "Unread" -> status == "UNREAD"
             "Read" -> status == "READ"
             else -> true
         }
-        route == "parcels" && role == "RESIDENT" -> when (selectedFilter) {
+        "accounts", "residents" -> when (selectedFilter) {
+            "Pending Approval" -> status in setOf("PENDING", "PENDING_APPROVAL")
+            "Active" -> status == "ACTIVE"
+            "Suspended" -> status == "SUSPENDED"
+            "Rejected" -> status == "REJECTED"
+            else -> true
+        }
+        "units" -> when (selectedFilter) {
+            "Active" -> status == "ACTIVE"
+            "Inactive" -> status == "INACTIVE"
+            else -> true
+        }
+        "visitors" -> when (selectedFilter) {
+            "Checked In" -> status == "CHECKED_IN"
+            "Checked Out" -> status == "CHECKED_OUT"
+            else -> true
+        }
+        "preapprovals" -> when (selectedFilter) {
+            "Pending" -> status == "PENDING"
+            "Active" -> status == "ACTIVE"
+            "Used" -> status == "USED"
+            "Expired" -> status == "EXPIRED"
+            "Cancelled" -> status == "CANCELLED"
+            "Rejected" -> status == "REJECTED"
+            else -> true
+        }
+        "parcels" -> when (selectedFilter) {
+            "Awaiting Collection" -> status == "AWAITING_COLLECTION"
+            "Collected" -> status == "COLLECTED"
+            "Returned" -> status == "RETURNED"
+            else -> true
+        }
+        "collections" -> when (selectedFilter) {
             "Awaiting Collection" -> status == "AWAITING_COLLECTION"
             "Collected" -> status == "COLLECTED"
             else -> true
         }
-        else -> when (selectedFilter) {
-            "Pending" -> status.contains("PENDING") || status.contains("AWAITING")
-            "Active" -> status == "ACTIVE" || status == "CHECKED_IN"
-            "Completed" -> status in setOf("CHECKED_OUT", "COLLECTED", "USED")
-            else -> true
-        }
+        else -> true
     }
 }
 

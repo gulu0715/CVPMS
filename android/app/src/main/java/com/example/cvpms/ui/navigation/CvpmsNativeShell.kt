@@ -150,11 +150,12 @@ private fun nativeNavigationFor(role:String):List<NativeNavItem> = when(role) {
         NativeNavItem("dashboard","Dashboard","Community overview",Icons.Outlined.Dashboard),
         NativeNavItem("accounts","User Account Management","Account access and roles",Icons.Outlined.PeopleAlt),
         NativeNavItem("units","Resident & Unit Management","Residential units",Icons.Outlined.HomeWork),
+        NativeNavItem("residents","Residents","Resident membership",Icons.Outlined.PeopleAlt),
         NativeNavItem("visitors","Visitor Record Management","Check-in and check-out",Icons.Outlined.Badge),
         NativeNavItem("preapprovals","Visitor Pre-Approval Management","Visitor passes",Icons.Outlined.QrCode2),
         NativeNavItem("parcels","Parcel Receiving Management","Received parcels",Icons.Outlined.Inventory2),
         NativeNavItem("collections","Parcel Collection Management","Verified collections",Icons.Outlined.Verified),
-        NativeNavItem("notifications","In-App Notifications","Parcel notifications",Icons.Outlined.Notifications),
+        NativeNavItem("notifications","Notifications","Parcel notifications",Icons.Outlined.Notifications),
         NativeNavItem("profile","Profile","Account settings",Icons.Outlined.AccountCircle))
     "GUARD"->listOf(
         NativeNavItem("dashboard","Dashboard","Gate operations",Icons.Outlined.Dashboard),
@@ -203,7 +204,7 @@ private fun localizedRouteTitle(route:String, role:String):String = tx(
         route == "preapprovals" -> "Visitor Pre-Approval Management"
         route == "parcels" -> "Parcel Receiving Management"
         route == "collections" -> "Parcel Collection Management"
-        route == "notifications" -> "In-App Notifications"
+        route == "notifications" -> "Notifications"
         route == "qrvalidate" -> "Visitor QR Validation"
         route == "profile" -> "Profile"
         else -> "Dashboard"
@@ -223,7 +224,7 @@ private fun localizedRouteTitle(route:String, role:String):String = tx(
         route == "preapprovals" -> "访客预先批准管理"
         route == "parcels" -> "包裹接收管理"
         route == "collections" -> "包裹领取管理"
-        route == "notifications" -> "应用内通知"
+        route == "notifications" -> "通知"
         route == "qrvalidate" -> "访客二维码验证"
         route == "profile" -> "个人资料"
         else -> "控制台"
