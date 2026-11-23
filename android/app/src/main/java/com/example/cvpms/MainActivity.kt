@@ -386,6 +386,7 @@ internal fun FeatureScreen(
     var pendingCollectionParcels by remember { mutableStateOf(JsonArray()) }
     val scope = rememberCoroutineScope()
     val language = LocalCvpmsLanguage.current
+    val residentIdMissingMessage = residentIdMissingMessage
     val context = LocalContext.current
     var selectedNotification by remember(route) { mutableStateOf<JsonObject?>(null) }
     var notificationQrLoading by remember { mutableStateOf(false) }
@@ -1019,12 +1020,14 @@ internal fun FeatureScreen(
                 scope.launch {
                     val residentId = actionItem?.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     if (residentId.isBlank()) {
-                        message = tx("Resident ID is missing.", "缺少住户账号 ID。")
+                        message = residentIdMissingMessage
                     } else {
-                        submit("admin/accounts/$residentId/status/", jsonObject("action" to "deactivate", "role" to "RESIDENT"))
+                        val submitted = submit("admin/accounts/$residentId/status/", jsonObject("action" to "deactivate", "role" to "RESIDENT"))
+                        if (submitted) {
+                            actionItem = null
+                            actionMode = ""
+                        }
                     }
-                    actionItem = null
-                    actionMode = ""
                 }
             }
             "unblock_resident" -> ConfirmActionDialog(
@@ -1038,12 +1041,14 @@ internal fun FeatureScreen(
                 scope.launch {
                     val residentId = actionItem?.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     if (residentId.isBlank()) {
-                        message = tx("Resident ID is missing.", "缺少住户账号 ID。")
+                        message = residentIdMissingMessage
                     } else {
-                        submit("admin/accounts/$residentId/status/", jsonObject("action" to "activate", "role" to "RESIDENT"))
+                        val submitted = submit("admin/accounts/$residentId/status/", jsonObject("action" to "activate", "role" to "RESIDENT"))
+                        if (submitted) {
+                            actionItem = null
+                            actionMode = ""
+                        }
                     }
-                    actionItem = null
-                    actionMode = ""
                 }
             }
             "deactivate" -> ConfirmActionDialog("Deactivate this account?", "This user will no longer be able to access protected API functions.", { actionItem = null; actionMode = "" }) {
