@@ -1,0 +1,60 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+select extensions.plan(10);
+
+select extensions.ok(
+  position('p.account_status = ''active''::public.account_status' in lower(pg_get_functiondef('app_private.is_unit_member(uuid)'::regprocedure))) > 0
+  and position('p.app_role = ''resident''::public.app_role' in lower(pg_get_functiondef('app_private.is_unit_member(uuid)'::regprocedure))) > 0,
+  'unit membership helper requires an active Resident account'
+);
+
+select extensions.ok(
+  position('user_id = (select auth.uid()) and (select app_private.is_active_resident())' in lower((select qual from pg_policies where schemaname='public' and tablename='unit_memberships' and policyname='memberships_read_related'))) > 0,
+  'suspended Residents cannot read their old unit membership through the self policy'
+);
+
+select extensions.ok(
+  position('created_by = (select auth.uid()) and (select app_private.is_active_resident())' in lower((select qual from pg_policies where schemaname='public' and tablename='visitor_pre_approvals' and policyname='preapprovals_read_related'))) > 0,
+  'suspended Residents cannot read their own visitor pre-approvals'
+);
+
+select extensions.ok(
+  position('app_private.is_active_resident' in lower((select qual from pg_policies where schemaname='public' and tablename='visitor_passes' and policyname='passes_read_staff_or_owner'))) > 0,
+  'suspended Residents cannot read their own QR pass rows'
+);
+
+select extensions.ok(
+  position('active_resident_required' in lower(pg_get_functiondef('public.resident_cancel_visitor_preapproval(uuid)'::regprocedure))) > 0,
+  'resident cancellation RPC rejects suspended or non-Resident accounts'
+);
+
+select extensions.ok(
+  position('unit_not_found_or_inactive' in lower(pg_get_functiondef('public.resident_create_visitor_preapproval(uuid,text,timestamptz,timestamptz,text,text,text)'::regprocedure))) > 0,
+  'Residents cannot create visitor pre-approvals for inactive Units'
+);
+
+select extensions.ok(
+  position('unit_inactive' in lower(pg_get_functiondef('public.guard_validate_visitor_qr(text)'::regprocedure))) > 0,
+  'Guard QR validation re-checks that the destination Unit is active'
+);
+
+select extensions.ok(
+  position('status in' in lower(pg_get_functiondef('public.admin_update_unit(uuid,text,text,text,boolean)'::regprocedure))) > 0
+  and position('cancelled' in lower(pg_get_functiondef('public.admin_update_unit(uuid,text,text,text,boolean)'::regprocedure))) > 0
+  and position('unit_visitor_passes_invalidated' in lower(pg_get_functiondef('public.admin_update_unit(uuid,text,text,text,boolean)'::regprocedure))) > 0,
+  'deactivating a Unit cancels pending and approved pre-approvals and records an audit event'
+);
+
+select extensions.ok(
+  position('unit_not_found_or_inactive' in lower(pg_get_functiondef('public.resident_regenerate_visitor_pass(uuid)'::regprocedure))) > 0,
+  'Residents cannot reissue a QR pass for an inactive Unit'
+);
+
+select extensions.ok(
+  has_function_privilege('authenticated','public.guard_validate_visitor_qr(text)','EXECUTE')
+  and not has_function_privilege('anon','public.guard_validate_visitor_qr(text)','EXECUTE'),
+  'QR validation remains authenticated-only'
+);
+
+select * from extensions.finish();
+rollback;
