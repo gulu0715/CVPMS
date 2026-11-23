@@ -342,6 +342,46 @@ using (
   )
 );
 
+drop policy if exists notifications_read_own on public.parcel_notifications;
+create policy notifications_read_own on public.parcel_notifications
+for select to authenticated
+using (
+  recipient_user_id = (select auth.uid())
+  and (select app_private.is_active_resident())
+);
+
+drop policy if exists notifications_update_own on public.parcel_notifications;
+create policy notifications_update_own on public.parcel_notifications
+for update to authenticated
+using (
+  recipient_user_id = (select auth.uid())
+  and (select app_private.is_active_resident())
+)
+with check (
+  recipient_user_id = (select auth.uid())
+  and (select app_private.is_active_resident())
+);
+
+drop policy if exists user_notifications_read_own on public.user_notifications;
+create policy user_notifications_read_own on public.user_notifications
+for select to authenticated
+using (
+  recipient_user_id = (select auth.uid())
+  and (select app_private.is_active_resident())
+);
+
+drop policy if exists user_notifications_update_own on public.user_notifications;
+create policy user_notifications_update_own on public.user_notifications
+for update to authenticated
+using (
+  recipient_user_id = (select auth.uid())
+  and (select app_private.is_active_resident())
+)
+with check (
+  recipient_user_id = (select auth.uid())
+  and (select app_private.is_active_resident())
+);
+
 revoke all on function app_private.is_unit_member(uuid) from public, anon;
 grant execute on function app_private.is_unit_member(uuid) to authenticated;
 

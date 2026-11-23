@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(10);
+select extensions.plan(12);
 
 select extensions.ok(
   position('p.account_status = ''active''::public.account_status' in lower(pg_get_functiondef('app_private.is_unit_member(uuid)'::regprocedure))) > 0
@@ -54,6 +54,16 @@ select extensions.ok(
   has_function_privilege('authenticated','public.guard_validate_visitor_qr(text)','EXECUTE')
   and not has_function_privilege('anon','public.guard_validate_visitor_qr(text)','EXECUTE'),
   'QR validation remains authenticated-only'
+);
+
+select extensions.ok(
+  position('app_private.is_active_resident' in lower((select qual from pg_policies where schemaname='public' and tablename='parcel_notifications' and policyname='notifications_read_own'))) > 0,
+  'blocked Residents cannot read their parcel notifications'
+);
+
+select extensions.ok(
+  position('app_private.is_active_resident' in lower((select qual from pg_policies where schemaname='public' and tablename='user_notifications' and policyname='user_notifications_read_own'))) > 0,
+  'blocked Residents cannot read their visitor/pass notifications'
 );
 
 select * from extensions.finish();
