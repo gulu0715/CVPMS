@@ -145,6 +145,37 @@ fun DashboardScreen(
             }
         }
 
+        // Admin and Guard need a visible operational status overview in addition to
+        // the actionable queue below. Resident's existing home layout stays unchanged.
+        if (role == "ADMIN" || role == "GUARD") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    tx("Status overview", "状态概览"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = CvpmsTokens.PrimaryText,
+                )
+                metrics.chunked(2).forEach { pair ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(11.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        pair.forEach { metric ->
+                            val metricValue = values?.get(metric.key)
+                                ?.takeUnless { it.isJsonNull }
+                                ?.asString
+                            MetricCard(
+                                metric = metric,
+                                value = displayOrDash(metricValue),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
         val actionItems = when (role) {
             "ADMIN" -> listOf(
                 Triple("Visitors on site", "visitors", Icons.Outlined.Badge),
