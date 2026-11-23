@@ -28,3 +28,6 @@
 *.log
 .DS_Store
 Thumbs.db
+
+# Local before/after snapshots from Supabase CLI migration-history reconciliation
+.cvpms-migration-backups/

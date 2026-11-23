@@ -90,10 +90,12 @@ No Resident Admin approval, pending-registration queue, invitation token, email 
 - Same Unit key may be used by multiple Residents of that Unit.
 - A different Unit has a different key.
 
-### Storage and lifecycle
-- Only a salted password-style hash is stored.
-- The plaintext key is shown to Admin once on creation or rotation and is not recoverable later.
-- Admin can view whether a Unit has an active key without retrieving its plaintext.
+### Storage and lifecycle — current owner decision (2026-11-23)
+- A salted password-style hash is stored for Unit Access Key validation.
+- The owner has explicitly selected **Admin re-display with plaintext retained in the private database table**. The plaintext is stored in `app_private.registration_access_keys.key_value`; this is an intentional usability/security trade-off.
+- Only the Admin-gated `admin_get_unit_access_key` RPC may return the saved plaintext to an authorised Admin. Resident and Guard clients must never receive it from read/list APIs.
+- The private key table remains RLS-enabled without direct `anon` or `authenticated` table grants; clients use role-checked RPCs only.
+- Admin can view the current Key again and see whether a Unit has an active Key.
 - Rotate creates a new key and immediately invalidates the old key.
 - Revoke disables future registrations with that key.
 - Rotate/Revoke must not deactivate existing Unit Memberships.
