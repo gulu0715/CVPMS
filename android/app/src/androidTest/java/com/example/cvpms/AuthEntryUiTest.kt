@@ -1,0 +1,31 @@
+package com.example.cvpms
+
+import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AuthEntryUiTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun unauthenticatedResidentCanOpenRegistrationForm() {
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Welcome back").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("New resident? Create an account").performClick()
+
+        composeRule.onNodeWithText("Create your resident account").assertExists()
+        composeRule.onNodeWithText("Unit Access Key").assertExists()
+        composeRule.onNodeWithText("Confirm password").assertExists()
+        composeRule.onNodeWithText("Create account").assertExists()
+    }
+}

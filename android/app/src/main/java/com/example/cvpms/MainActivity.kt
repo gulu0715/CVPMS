@@ -93,7 +93,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class NavItem(val route: String, val title: String, val subtitle: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+internal data class NavItem(val route: String, val title: String, val subtitle: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 private data class FieldSpec(val key: String, val label: String, val initial: String = "", val secret: Boolean = false)
 
 @Composable
@@ -296,7 +296,7 @@ private fun CvpmsShell(api: CvpmsApiClient, store: SecureSessionStore, user: Jso
     }
 }
 
-private fun navigationFor(role: String): List<NavItem> = when (role) {
+internal fun navigationFor(role: String): List<NavItem> = when (role) {
     "ADMIN" -> listOf(
         NavItem("dashboard", "Dashboard", "Overview", Icons.Outlined.Dashboard),
         NavItem("accounts", "User Account Management", "Account access and roles", Icons.Outlined.PeopleAlt),
