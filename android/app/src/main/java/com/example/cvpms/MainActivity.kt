@@ -300,8 +300,8 @@ private fun navigationFor(role: String): List<NavItem> = when (role) {
     "ADMIN" -> listOf(
         NavItem("dashboard", "Dashboard", "Overview", Icons.Outlined.Dashboard),
         NavItem("accounts", "User Account Management", "Account access and roles", Icons.Outlined.PeopleAlt),
-        NavItem("units", "Resident & Unit Management", "Residential units", Icons.Outlined.HomeWork),
-        NavItem("residents", "Residents", "Resident and Unit membership", Icons.Outlined.PeopleAlt),
+        NavItem("units", "Unit Management", "Create and manage residential units", Icons.Outlined.HomeWork),
+        NavItem("residents", "Resident Records", "Resident accounts and Unit memberships", Icons.Outlined.PeopleAlt),
         NavItem("visitors", "Visitor Record Management", "Check-in and check-out", Icons.Outlined.Badge),
         NavItem("preapprovals", "Visitor Pre-Approval", "Visitor passes", Icons.Outlined.QrCode2),
         NavItem("parcels", "Parcel Receiving Management", "Received parcels", Icons.Outlined.Inventory2),
@@ -719,6 +719,10 @@ internal fun FeatureScreen(
                                             tx("Search parcel, Resident, Unit or tracking number", "搜索包裹名称、住户、单位或物流单号")
                                         route == "collections" ->
                                             tx("Search collection records", "搜索领取记录")
+                                        route == "units" ->
+                                            tx("Search Units", "搜索住宅单位")
+                                        route == "residents" ->
+                                            tx("Search Residents", "搜索住户资料")
                                         else -> tx("Search ") + routeTitle(route, role).lowercase()
                                     })
                                 },
@@ -2730,7 +2734,9 @@ private fun VerifyCollectionDialog(
                         Text(parcelLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
                         Text(listOf(recipientName, unitCode).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall, color = CvpmsTokens.SecondaryText)
-                        Text("$courier · Tracking: $tracking",
+                        val trackingLabel = if (tracking.isBlank()) tx("No tracking number", "没有物流单号")
+                            else "${tx("Tracking")}: $tracking"
+                        Text("$courier · $trackingLabel",
                             style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                         Text(if (description == parcelLabel) "-" else description,
                             style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
@@ -3006,7 +3012,11 @@ private fun EmptyState(title: String, detail: String, onRetry: () -> Unit) {
 private fun routeTitle(route: String, role: String) = tx(
     when (route) {
         "accounts" -> "User Account Management"
-        "units" -> "Resident & Unit Management"
+        "units" -> when (role) {
+            "ADMIN" -> "Unit Management"
+            "GUARD" -> "Residential Units"
+            else -> "My Unit"
+        }
         "residents" -> "Resident Records"
         "visitors" -> if (role == "RESIDENT") "My Visitor Records" else "Visitor Record Management"
         "preapprovals" -> if (role == "RESIDENT") "My Visitor Passes" else "Visitor Pre-Approval Management"
@@ -3021,7 +3031,11 @@ private fun routeTitle(route: String, role: String) = tx(
     },
     when (route) {
         "accounts" -> "用户账号管理"
-        "units" -> "住户与单位管理"
+        "units" -> when (role) {
+            "ADMIN" -> "住宅单位管理"
+            "GUARD" -> "住宅单位"
+            else -> "我的住宅单位"
+        }
         "residents" -> "住户资料"
         "visitors" -> if (role == "RESIDENT") "我的访客记录" else "访客记录管理"
         "preapprovals" -> if (role == "RESIDENT") "我的访客通行证" else "访客预先批准管理"
@@ -3040,8 +3054,12 @@ private fun routeTitle(route: String, role: String) = tx(
 private fun routeSubtitle(route: String, role: String) = tx(
     when (route) {
         "accounts" -> "Manage account roles and access status."
-        "units" -> if (role == "RESIDENT") "View your active residential unit." else "Create and maintain residential units."
-        "residents" -> "View and manage Residents linked to residential Units."
+        "units" -> when (role) {
+            "RESIDENT" -> "View your active residential unit."
+            "GUARD" -> "Find the destination residential Unit."
+            else -> "Create and manage residential units."
+        }
+        "residents" -> "View and manage Resident accounts and Unit memberships."
         "household" -> "View Residents with independent accounts linked to your Unit."
         "visitors" -> when (role) {
             "GUARD" -> "Register walk-in visitors and record departures."
@@ -3064,8 +3082,12 @@ private fun routeSubtitle(route: String, role: String) = tx(
     },
     when (route) {
         "accounts" -> "管理账号角色与访问状态。"
-        "units" -> if (role == "RESIDENT") "查看已关联的住宅单位。" else "建立并维护住宅单位。"
-        "residents" -> "查看并管理已关联住宅单位的住户账号。"
+        "units" -> when (role) {
+            "RESIDENT" -> "查看已关联的住宅单位。"
+            "GUARD" -> "查找访客要前往的住宅单位。"
+            else -> "建立及管理住宅单位。"
+        }
+        "residents" -> "查看及管理住户账号与住宅单位关联。"
         "household" -> "查看关联到同一住宅单位的独立住户账号。"
         "visitors" -> when (role) {
             "GUARD" -> "登记临时访客及离场记录。"

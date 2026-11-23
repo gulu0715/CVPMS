@@ -242,8 +242,19 @@ private val chineseUiText = mapOf(
     "RESIDENT" to "住户",
     "Dashboard" to "控制台",
     "User Account Management" to "用户账号管理",
+    "Unit Management" to "住宅单位管理",
+    "Resident Records" to "住户资料",
     "Resident & Unit Management" to "住户与单位管理",
     "Residents" to "住户",
+    "Search Units" to "搜索住宅单位",
+    "Search Residents" to "搜索住户资料",
+    "Tracking" to "物流单号",
+    "No tracking number" to "没有物流单号",
+    "Create and manage residential units" to "建立及管理住宅单位",
+    "Resident accounts and Unit memberships" to "住户账号与住宅单位关联",
+    "Create and manage residential units." to "建立及管理住宅单位。",
+    "View and manage Resident accounts and Unit memberships." to "查看及管理住户账号与住宅单位关联。",
+    "Find the destination residential Unit." to "查找访客要前往的住宅单位。",
     "Visitor Record Management" to "访客记录管理",
     "Visitor Pre-Approval Management" to "访客预先登记管理",
     "Parcel Receiving Management" to "包裹接收管理",
@@ -394,3 +405,8 @@ internal fun tx(english: String): String =
 @Composable
 internal fun tx(english: String, chinese: String): String =
     if (LocalCvpmsLanguage.current == "zh") chinese else english
+
+/** Test hook for verifying that every single-argument tx() UI fallback has a Chinese translation. */
+internal fun hasChineseUiTranslation(english: String): Boolean =
+    chineseUiText[english]?.isNotBlank() == true
+
