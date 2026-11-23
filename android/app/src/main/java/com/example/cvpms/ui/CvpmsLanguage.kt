@@ -248,6 +248,8 @@ private val chineseUiText = mapOf(
     "Residents" to "住户",
     "Search Units" to "搜索住宅单位",
     "Search Residents" to "搜索住户资料",
+    "QR" to "QR",
+    "⌄" to "⌄",
     "Tracking" to "物流单号",
     "No tracking number" to "没有物流单号",
     "Create and manage residential units" to "建立及管理住宅单位",
