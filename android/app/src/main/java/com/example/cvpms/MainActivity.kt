@@ -386,7 +386,7 @@ internal fun FeatureScreen(
     var pendingCollectionParcels by remember { mutableStateOf(JsonArray()) }
     val scope = rememberCoroutineScope()
     val language = LocalCvpmsLanguage.current
-    val residentIdMissingMessage = residentIdMissingMessage
+    val residentIdMissingMessage = tx("Resident ID is missing.", "缺少住户账号 ID。")
     val context = LocalContext.current
     var selectedNotification by remember(route) { mutableStateOf<JsonObject?>(null) }
     var notificationQrLoading by remember { mutableStateOf(false) }
