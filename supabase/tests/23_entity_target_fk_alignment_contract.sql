@@ -2,7 +2,7 @@
 -- Run only on the isolated local Supabase database after all source migrations.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(18);
+select extensions.plan(22);
 
 select extensions.has_column('public','unit_memberships','residential_units_id',
   'UnitMemberships exposes the target ResidentialUnits FK name');
