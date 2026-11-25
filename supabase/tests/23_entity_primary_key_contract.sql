@@ -85,10 +85,11 @@ select extensions.ok(
 
 select extensions.ok(
   not exists (
-    select 1 from public.user_notifications
-    where id is null
-       or recipient_user_id is null
-       or id is distinct from recipient_user_id
+    select 1
+    from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'user_notifications'
+      and column_name = 'recipient_user_id'
   )
   and exists (
     select 1
@@ -105,13 +106,19 @@ select extensions.ok(
       and source_col.attname = 'id'
       and auth_col.attname = 'id'
   )
-  and exists (
+  and not exists (
     select 1 from pg_trigger
     where tgrelid = 'public.user_notifications'::regclass
       and tgname = 'trg_sync_user_notifications_identity'
       and not tgisinternal
-  ),
-  'UserNotifications uses user_notifications_id as row PK and id as the Auth FK, with a synced legacy recipient_user_id'
+  )
+  and position('recipient_user_id' in lower(pg_get_functiondef(
+    'app_private.notify_visitor_preapproval_created()'::regprocedure
+  ))) = 0
+  and position('recipient_user_id' in lower(pg_get_functiondef(
+    'public.resident_regenerate_visitor_pass(uuid)'::regprocedure
+  ))) = 0,
+  'UserNotifications uses user_notifications_id as row PK and id as its sole Auth FK; the legacy recipient_user_id column is gone'
 );
 
 select extensions.ok(

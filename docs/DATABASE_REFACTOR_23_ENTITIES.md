@@ -51,13 +51,12 @@ The contract test `supabase/tests/23_entity_primary_key_contract.sql` checks the
 
 ### UserNotifications
 
-This entity had the largest naming collision in the old schema. Previously, `id` was the notification row key and `recipient_user_id` was the Auth user key. The target model requires:
+This entity had the largest naming collision in the old schema. Previously, `id` was the notification row key and `recipient_user_id` was the Auth user key. The final mapping is now:
 
 - `user_notifications_id`: notification row primary key.
-- `id`: foreign key to `auth.users(id)`.
-- `recipient_user_id`: temporary legacy write/read alias, synchronized with `id` by a trigger.
-
-Android notification IDs and mark-as-read filters have been updated to use `user_notifications_id` for the row key and `id` for the signed-in Auth user. Existing SQL notification inserts that still supply `recipient_user_id` remain compatible during the API migration.
+- `id`: the sole foreign key to `auth.users(id)`.
+- The old `recipient_user_id` column and its synchronization trigger have been removed.
+- The two notification-producing SQL routines now insert directly into `id`; Android notification row-ID, mark-as-read and read-all paths use the same target mapping.
 
 ### UnitAccessKeyRateLimits
 
@@ -106,7 +105,7 @@ The primary-key requirement is now represented in source as actual PostgreSQL PK
 1. Old FK columns such as `unit_id`, `user_id`, `created_by`, `preapproval_id`, `parcel_id`, `authorized_user_id`, `recipient_user_id` and `actor_id` still exist beside the named target FK columns.
 2. Flattened actor fields on VisitorRecords, Parcels, ParcelCollections and ParcelShares still exist. Synchronization triggers mirror them into the eight normalized child entities.
 3. Existing RPCs, RLS policies and some app read models still use legacy FK/actor columns. They have not all been changed to read/write exclusively through the target child entities.
-4. `UserNotifications.recipient_user_id` remains as a synchronized transitional field while the new `id` is canonical.
+4. `UserNotifications` no longer contains its former `recipient_user_id` compatibility field; this entity now follows the target field mapping.
 
 These are the remaining compatibility differences. Removing them now without first migrating every SQL routine, RLS policy, fixture, Android query/update path and registration workflow could break current user flows. They should be retired only after the next source migration rewrites those dependants and local end-to-end tests prove the new contract works.
 
