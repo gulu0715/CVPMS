@@ -18,7 +18,9 @@ class ChineseUiTranslationCoverageTest {
         val usedKeys = Files.walk(sourceRoot!!.toPath()).use { paths ->
             paths.filter { Files.isRegularFile(it) && it.fileName.toString().endsWith(".kt") }
                 .flatMap { path ->
-                    val source = Files.readString(path)
+                    // Files.readString is not exposed by every Android bootclasspath used
+                    // for local unit-test compilation. readAllBytes is available at minSdk 26.
+                    val source = String(Files.readAllBytes(path), Charsets.UTF_8)
                     pattern.findAll(source).map { it.groupValues[1] }.toList().stream()
                 }
                 .toList()
