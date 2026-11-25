@@ -628,7 +628,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             val source = row.asJsonObject
             val createdAt = string(source, "created_at")
             combined += createdAt to JsonObject().apply {
-                add("id", source.get("id") ?: JsonNull.INSTANCE)
+                add("id", source.get("user_notifications_id") ?: JsonNull.INSTANCE)
                 add("parcel_id", JsonNull.INSTANCE)
                 add("related_entity_id", source.get("related_entity_id") ?: JsonNull.INSTANCE)
                 addProperty("notification_type", string(source, "notification_type"))
@@ -993,12 +993,21 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val notificationId = parts[2]
                 val userId = required(currentAuthUser(), "id")
                 val update = JsonObject().apply { addProperty("read_at", Instant.now().toString()) }
-                val response = authenticated { auth ->
-                    api.patch(table, mapOf(
+                val filters = if (parts[1] == "user") {
+                    mapOf(
+                        "user_notifications_id" to "eq.$notificationId",
+                        "id" to "eq.$userId",
+                        "read_at" to "is.null",
+                    )
+                } else {
+                    mapOf(
                         "id" to "eq.$notificationId",
                         "recipient_user_id" to "eq.$userId",
                         "read_at" to "is.null",
-                    ), apiKey, auth, "return=minimal", update)
+                    )
+                }
+                val response = authenticated { auth ->
+                    api.patch(table, filters, apiKey, auth, "return=minimal", update)
                 }
                 if (!response.isSuccessful) throw HttpException(response)
                 success(message = "Notification marked as read.")
@@ -1007,8 +1016,13 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val userId = required(currentAuthUser(), "id")
                 val update = JsonObject().apply { addProperty("read_at", Instant.now().toString()) }
                 listOf("parcel_notifications", "user_notifications").forEach { table ->
+                    val filters = if (table == "user_notifications") {
+                        mapOf("id" to "eq.$userId", "read_at" to "is.null")
+                    } else {
+                        mapOf("recipient_user_id" to "eq.$userId", "read_at" to "is.null")
+                    }
                     val response = authenticated { auth ->
-                        api.patch(table, mapOf("recipient_user_id" to "eq.$userId", "read_at" to "is.null"), apiKey, auth, "return=minimal", update)
+                        api.patch(table, filters, apiKey, auth, "return=minimal", update)
                     }
                     if (!response.isSuccessful) throw HttpException(response)
                 }

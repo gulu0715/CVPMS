@@ -11,13 +11,14 @@ select extensions.has_column('public','profiles','profiles_id',
 select extensions.ok(
   (select count(*) = 0 from public.profiles where profiles_id is null)
   and exists (
-    select 1 from pg_indexes
-    where schemaname='public'
-      and tablename='profiles'
-      and indexname='uq_profiles_profiles_id'
-      and indexdef ilike '%unique%'
+    select 1 from pg_constraint c
+    join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+    where c.contype = 'p'
+      and c.conrelid = 'public.profiles'::regclass
+      and cardinality(c.conkey) = 1
+      and a.attname = 'profiles_id'
   ),
-  'Profiles target identifier is non-null and unique'
+  'Profiles target identifier is non-null and its actual PRIMARY KEY'
 );
 
 select extensions.has_table('public','visitor_record_check_ins',
@@ -123,11 +124,15 @@ select extensions.ok(
 );
 
 select extensions.ok(
-  exists (select 1 from pg_indexes where schemaname='public' and indexname='uq_visitor_records_target_id')
-  and exists (select 1 from pg_indexes where schemaname='public' and indexname='uq_parcels_target_id')
-  and exists (select 1 from pg_indexes where schemaname='public' and indexname='uq_parcel_collections_target_id')
-  and exists (select 1 from pg_indexes where schemaname='public' and indexname='uq_parcel_shares_target_id'),
-  'Normalized relationship FKs have unique target parent identifiers'
+  exists (select 1 from pg_constraint where contype='p' and conrelid='public.visitor_records'::regclass
+          and conkey = array[(select attnum from pg_attribute where attrelid='public.visitor_records'::regclass and attname='visitor_records_id')]::smallint[])
+  and exists (select 1 from pg_constraint where contype='p' and conrelid='public.parcels'::regclass
+              and conkey = array[(select attnum from pg_attribute where attrelid='public.parcels'::regclass and attname='parcels_id')]::smallint[])
+  and exists (select 1 from pg_constraint where contype='p' and conrelid='public.parcel_collections'::regclass
+              and conkey = array[(select attnum from pg_attribute where attrelid='public.parcel_collections'::regclass and attname='parcel_collections_id')]::smallint[])
+  and exists (select 1 from pg_constraint where contype='p' and conrelid='public.parcel_shares'::regclass
+              and conkey = array[(select attnum from pg_attribute where attrelid='public.parcel_shares'::regclass and attname='parcel_shares_id')]::smallint[]),
+  'Normalized relationship parents use their target-named columns as actual PRIMARY KEYs'
 );
 
 select * from extensions.finish();
