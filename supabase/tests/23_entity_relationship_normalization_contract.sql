@@ -3,7 +3,7 @@
 -- and the local demo fixture seed.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(22);
+select extensions.plan(21);
 
 select extensions.has_column('public','profiles','profiles_id',
   'Profiles has its target surrogate identifier');
