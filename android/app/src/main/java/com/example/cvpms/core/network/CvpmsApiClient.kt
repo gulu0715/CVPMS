@@ -410,7 +410,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     }
 
     private suspend fun visitors(): JsonObject {
-        val rows = asArray(select("visitor_records", mapOf("select" to "*,residential_units(block_name,floor_label,unit_number)", "order" to "checked_in_at.desc")))
+        val rows = asArray(select("visitor_records", mapOf("select" to "*,residential_units!visitor_records_unit_id_fkey(block_name,floor_label,unit_number)", "order" to "checked_in_at.desc")))
         val data = JsonArray()
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
@@ -436,7 +436,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     private suspend fun preApprovals(): JsonObject {
         val currentUserId = string(currentAuthUser(), "id")
         val rows = asArray(select("visitor_pre_approvals", mapOf(
-            "select" to "*,residential_units(block_name,floor_label,unit_number),visitor_passes(used_at,expires_at)",
+            "select" to "*,residential_units!visitor_pre_approvals_unit_id_fkey(block_name,floor_label,unit_number),visitor_passes!visitor_passes_preapproval_id_fkey(used_at,expires_at)",
             "order" to "created_at.desc",
         )))
         val data = JsonArray()
@@ -492,7 +492,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
 
     private suspend fun parcels(): JsonObject {
         val currentUserId = string(currentAuthUser(), "id")
-        val rows = asArray(select("parcels", mapOf("select" to "*,residential_units(block_name,floor_label,unit_number),parcel_collections(collected_by,verified_by,verified_at)", "order" to "received_at.desc")))
+        val rows = asArray(select("parcels", mapOf("select" to "*,residential_units!parcels_unit_id_fkey(block_name,floor_label,unit_number),parcel_collections!parcel_collections_parcel_id_fkey(collected_by,verified_by,verified_at)", "order" to "received_at.desc")))
         val shares = asArray(select("parcel_shares", mapOf("select" to "id,parcel_id,owner_user_id_snapshot,shared_with_user_id,revoked_at", "revoked_at" to "is.null")))
         val data = JsonArray()
         rows.forEach { row ->
@@ -550,7 +550,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         val data = JsonArray()
         if (role == "GUARD") {
             val rows = asArray(select("parcels", mapOf(
-                "select" to "id,unit_id,recipient_user_id,recipient_name_snapshot,parcel_label,courier_name,tracking_reference,description,status,received_at,residential_units(block_name,floor_label,unit_number)",
+                "select" to "id,unit_id,recipient_user_id,recipient_name_snapshot,parcel_label,courier_name,tracking_reference,description,status,received_at,residential_units!parcels_unit_id_fkey(block_name,floor_label,unit_number)",
                 "status" to "in.(received,notified)",
                 "recipient_user_id" to "not.is.null",
                 "order" to "received_at.asc",
@@ -576,7 +576,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             }
             return success(data, "Parcels awaiting secure handover loaded.")
         }
-        val rows = asArray(select("parcel_collections", mapOf("select" to "*,parcels(id,unit_id,recipient_name_snapshot,parcel_label,courier_name,tracking_reference,description,residential_units(block_name,floor_label,unit_number))", "order" to "verified_at.desc")))
+        val rows = asArray(select("parcel_collections", mapOf("select" to "*,parcels!parcel_collections_parcel_id_fkey(id,unit_id,recipient_name_snapshot,parcel_label,courier_name,tracking_reference,description,residential_units!parcels_unit_id_fkey(block_name,floor_label,unit_number))", "order" to "verified_at.desc")))
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
             val source = row.asJsonObject
@@ -599,7 +599,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
 
     private suspend fun notifications(): JsonObject {
         val parcelRows = asArray(select("parcel_notifications", mapOf(
-            "select" to "*,parcels(id,recipient_name_snapshot,courier_name)",
+            "select" to "*,parcels!parcel_notifications_parcel_id_fkey(id,recipient_name_snapshot,courier_name)",
             "order" to "created_at.desc",
         )))
         val userRows = asArray(select("user_notifications", mapOf(
