@@ -270,13 +270,22 @@ alter table app_private.unit_access_key_rate_limits
 drop policy if exists user_notifications_read_own on public.user_notifications;
 create policy user_notifications_read_own
   on public.user_notifications for select to authenticated
-  using (id = (select auth.uid()));
+  using (
+    id = (select auth.uid())
+    and (select app_private.is_active_resident())
+  );
 
 drop policy if exists user_notifications_update_own on public.user_notifications;
 create policy user_notifications_update_own
   on public.user_notifications for update to authenticated
-  using (id = (select auth.uid()))
-  with check (id = (select auth.uid()));
+  using (
+    id = (select auth.uid())
+    and (select app_private.is_active_resident())
+  )
+  with check (
+    id = (select auth.uid())
+    and (select app_private.is_active_resident())
+  );
 
 -- Restore every captured FK with its original action/deferrability/validation.
 do $$
