@@ -6,11 +6,10 @@ select extensions.plan(40);
 
 select extensions.has_column('public','parcels','recipient_name_snapshot',
   'parcel recipient display name is explicitly a historical snapshot');
-select extensions.ok(exists (
+select extensions.ok(not exists (
   select 1 from information_schema.columns
   where table_schema='public' and table_name='parcels' and column_name='recipient_name'
-    and is_nullable='YES'
-), 'legacy recipient_name compatibility column is nullable during normalized cutover');
+), 'Parcels stores only the confirmed recipient_name_snapshot field');
 select extensions.ok(not exists (
   select 1 from information_schema.columns
   where table_schema='public' and table_name='parcels' and column_name='collected_by'

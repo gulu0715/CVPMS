@@ -84,8 +84,7 @@ alter table public.visitor_records
   alter column preapproval_id drop not null, alter column unit_id drop not null,
   alter column checked_in_by drop not null, alter column checked_in_at drop not null;
 alter table public.parcels
-  alter column unit_id drop not null, alter column received_by drop not null,
-  alter column recipient_name drop not null;
+  alter column unit_id drop not null, alter column received_by drop not null;
 alter table public.parcel_collection_credentials
   alter column parcel_id drop not null, alter column authorized_user_id drop not null;
 alter table public.parcel_collections
@@ -487,11 +486,11 @@ begin
   end if;
 
   insert into public.parcels(
-    residential_units_id, recipient_name_snapshot, recipient_name, courier_name,
+    residential_units_id, recipient_name_snapshot, courier_name,
     tracking_reference, description, parcel_label, status, received_at, notified_at
   )
   values (
-    p_residential_units_id, coalesce(v_recipient_name, 'Unassigned'), coalesce(v_recipient_name, 'Unassigned'),
+    p_residential_units_id, coalesce(v_recipient_name, 'Unassigned'),
     nullif(trim(p_courier_name), ''), nullif(trim(p_tracking_reference), ''),
     nullif(trim(p_description), ''), nullif(trim(p_parcel_label), ''),
     case when p_recipient_profiles_id is null then 'received'::public.parcel_status else 'notified'::public.parcel_status end,
@@ -554,7 +553,6 @@ begin
 
   update public.parcels
   set recipient_name_snapshot = v_recipient.full_name,
-      recipient_name = v_recipient.full_name,
       status = 'notified', notified_at = now(), updated_at = now()
   where parcels_id = p_parcels_id;
 
