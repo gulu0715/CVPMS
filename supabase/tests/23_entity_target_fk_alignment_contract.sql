@@ -3,7 +3,7 @@
 -- and physical retirement of compatibility relationships.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(24);
+select extensions.plan(25);
 
 select extensions.has_column('public','unit_memberships','residential_units_id','UnitMemberships exposes its target ResidentialUnits FK');
 select extensions.has_column('public','unit_memberships','profiles_id','UnitMemberships exposes its target Profiles FK');
@@ -169,6 +169,16 @@ select extensions.ok(
   'Legacy relationship synchronization triggers and functions are retired'
 );
 
+select extensions.diag(
+  coalesce((
+    select string_agg(n.nspname || '.' || p.proname, ', ' order by n.nspname,p.proname)
+    from pg_proc p
+    join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname in ('public','app_private')
+      and p.prosrc ~* '(^|[^a-z0-9_])(unit_id|user_id|created_by|preapproval_id|parcel_id|authorized_user_id|recipient_user_id|actor_id|received_by|checked_in_by|checked_out_by|collected_by|verified_by|owner_user_id_snapshot|shared_with_user_id)([^a-z0-9_]|$)'
+  ), 'No legacy function references')
+);
+
 select extensions.ok(
   not exists (
     select 1
@@ -188,6 +198,35 @@ select extensions.ok(
       ~* '(^|[^a-z0-9_])(unit_id|user_id|created_by|preapproval_id|parcel_id|authorized_user_id|recipient_user_id|actor_id|received_by|checked_in_by|checked_out_by|collected_by|verified_by|owner_user_id_snapshot|shared_with_user_id)([^a-z0-9_]|$)'
   ),
   'No active RLS policy expression references any retired flattened relationship or actor column'
+);
+
+select extensions.ok(
+  (select count(*)=16
+   from pg_constraint fk
+   where fk.contype='f' and fk.convalidated
+     and fk.conname in (
+       'visitor_record_check_ins_visitor_records_id_fkey',
+       'visitor_record_check_ins_profiles_id_fkey',
+       'visitor_record_check_outs_visitor_records_id_fkey',
+       'visitor_record_check_outs_profiles_id_fkey',
+       'parcel_receivers_parcels_id_fkey',
+       'parcel_receivers_profiles_id_fkey',
+       'parcel_recipients_parcels_id_fkey',
+       'parcel_recipients_profiles_id_fkey',
+       'parcel_collection_collectors_parcel_collections_id_fkey',
+       'parcel_collection_collectors_profiles_id_fkey',
+       'parcel_collection_verifiers_parcel_collections_id_fkey',
+       'parcel_collection_verifiers_profiles_id_fkey',
+       'parcel_share_owners_parcel_shares_id_fkey',
+       'parcel_share_owners_profiles_id_fkey',
+       'parcel_share_recipients_parcel_shares_id_fkey',
+       'parcel_share_recipients_profiles_id_fkey'
+     )
+     and exists (
+       select 1 from pg_constraint pk
+       where pk.contype='p' and pk.conrelid=fk.confrelid and pk.conkey=fk.confkey
+     )),
+  'All sixteen normalized child FKs reference actual parent/Profile PRIMARY KEY columns'
 );
 
 select * from extensions.finish();

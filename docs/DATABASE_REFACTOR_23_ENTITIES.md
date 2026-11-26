@@ -98,18 +98,23 @@ Each has its own actual primary key and target parent/profile foreign keys. The 
 
 The initial backfill fails instead of silently dropping unresolved historical actors or inconsistent visitor checkout data.
 
-## 6. Remaining differences — still not the final clean schema
+## 6. Final relationship-column cutover — source migration added
 
-The primary-key requirement is now represented in source as actual PostgreSQL PK constraints. However, the old API/RPC contract still uses several legacy fields. These fields are intentionally retained as compatibility shadows, not treated as the target model:
+Migration `20261126150000_cvpms_phase3b_retire_legacy_relationship_fields.sql` moves the schema from compatibility mode to target-only relationship storage:
 
-1. Old FK columns such as `unit_id`, `user_id`, `created_by`, `preapproval_id`, `parcel_id`, `authorized_user_id`, `recipient_user_id` and `actor_id` still exist beside the named target FK columns.
-2. Flattened actor fields on VisitorRecords, Parcels, ParcelCollections and ParcelShares still exist. Synchronization triggers mirror them into the eight normalized child entities.
-3. Existing RPCs, RLS policies and some app read models still use legacy FK/actor columns. They have not all been changed to read/write exclusively through the target child entities.
-4. `UserNotifications` no longer contains its former `recipient_user_id` compatibility field; this entity now follows the target field mapping.
+- It preflights every parent/child relationship and rejects inconsistent historical receiver, Owner, Collector, Verifier, check-in, check-out, Share Owner, or Delegate facts.
+- It removes the four flattened-actor synchronization triggers and eleven legacy-FK synchronization triggers, together with their functions.
+- It turns generated alias IDs into independent target IDs while preserving all existing target UUIDs and FK values.
+- It removes former row-ID aliases and flattened fields from the former parent tables. `Profiles.id` and `UserNotifications.id` remain only as Auth UUID foreign keys.
+- It makes required target FKs NOT NULL, while retaining the confirmed optional VisitorRecord, AuditLogs, and RegistrationAccessKeys relationships.
 
-These are the remaining compatibility differences. Removing them now without first migrating every SQL routine, RLS policy, fixture, Android query/update path and registration workflow could break current user flows. They should be retired only after the next source migration rewrites those dependants and local end-to-end tests prove the new contract works.
+The eight normalized relationship tables own their facts: check-in/out actors and times; Parcel receivers and owners; collection collectors and verifiers; Share owners and delegates. Their 16 FKs point directly to actual target PK columns.
 
-Nullability intentionally retains historical behavior: walk-in VisitorRecords may have no pre-approval/Unit link; an unassigned staff-only Parcel has no ParcelRecipients row; AuditLogs may keep a null actor after profile deletion; old unbound RegistrationAccessKeys may retain a null Unit reference.
+Migration `20261126160000_cvpms_explicit_auth_profile_and_unit_api_ids.sql` establishes explicit `auth_user_id`, `profiles_id`, and `residential_units_id` fields in the Admin/Household read models. Migration `20261126161000_cvpms_admin_account_audit_target_profile_fk.sql` keeps the Admin account mutation's input as Auth UUID but writes its actor to `audit_logs.profiles_id`.
+
+Android DTOs and Compose routes use `auth_user_id` for Auth-account operations, `profiles_id` for Profile relationships, and target Unit/Parcel identifiers for business relationships. The realistic local seed writes only target fields and normalized child entities.
+
+**Verification status:** the latest clean reset and target-only seed succeeded. The database suite exposed four stale/diagnostic assertions that are being corrected: one schema test counted timestamps that legitimately belong to split child entities; one SQL-function scan needs to identify a remaining active legacy reference; and two 3NF assertions still expected the pre-normalization Share index design. This is not final acceptance yet.
 
 ## 7. Required verification and deployment boundary
 

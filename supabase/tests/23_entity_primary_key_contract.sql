@@ -200,14 +200,35 @@ select extensions.ok(
 select extensions.ok(
   not exists (
     select 1 from information_schema.columns
-    where table_schema in ('public','app_private')
-      and column_name in (
-        'unit_id','user_id','created_by','preapproval_id','parcel_id',
-        'authorized_user_id','recipient_user_id','actor_id','received_by',
-        'checked_in_by','checked_in_at','checked_out_by','checked_out_at',
-        'collected_by','verified_by','verified_at','owner_user_id_snapshot',
-        'shared_with_user_id'
-      )
+    where (table_schema,table_name,column_name) in (
+      ('public','unit_memberships','unit_id'),
+      ('public','unit_memberships','user_id'),
+      ('public','visitor_pre_approvals','unit_id'),
+      ('public','visitor_pre_approvals','created_by'),
+      ('public','visitor_passes','preapproval_id'),
+      ('public','visitor_records','preapproval_id'),
+      ('public','visitor_records','unit_id'),
+      ('public','visitor_records','checked_in_by'),
+      ('public','visitor_records','checked_in_at'),
+      ('public','visitor_records','checked_out_by'),
+      ('public','visitor_records','checked_out_at'),
+      ('public','parcels','unit_id'),
+      ('public','parcels','received_by'),
+      ('public','parcels','recipient_user_id'),
+      ('public','parcel_collection_credentials','parcel_id'),
+      ('public','parcel_collection_credentials','authorized_user_id'),
+      ('public','parcel_collections','parcel_id'),
+      ('public','parcel_collections','collected_by'),
+      ('public','parcel_collections','verified_by'),
+      ('public','parcel_collections','verified_at'),
+      ('public','parcel_notifications','parcel_id'),
+      ('public','parcel_notifications','recipient_user_id'),
+      ('public','parcel_shares','parcel_id'),
+      ('public','parcel_shares','owner_user_id_snapshot'),
+      ('public','parcel_shares','shared_with_user_id'),
+      ('public','audit_logs','actor_id'),
+      ('app_private','registration_access_keys','unit_id')
+    )
   ),
   'No flattened relationship or actor fields remain in the physical CVPMS schema'
 );

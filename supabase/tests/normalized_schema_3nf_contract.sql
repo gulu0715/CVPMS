@@ -33,10 +33,12 @@ select extensions.ok(not exists (
 ), 'share status is not duplicated beside revoked_at');
 select extensions.has_column('public','parcel_shares','revoked_at',
   'revoked_at is the canonical share lifecycle field');
-select extensions.ok(exists (
-  select 1 from pg_indexes
-  where schemaname='public' and indexname='parcel_shares_one_active_grantee_idx'
-), 'only one active grant can exist per parcel and delegate');
+select extensions.ok(
+  position('for update of parcel' in lower(pg_get_functiondef('public.resident_share_parcel(uuid,uuid)'::regprocedure))) > 0
+  and position('parcel_already_shared_with_delegate' in lower(pg_get_functiondef('public.resident_share_parcel(uuid,uuid)'::regprocedure))) > 0
+  and position('s.revoked_at is null' in lower(pg_get_functiondef('public.resident_share_parcel(uuid,uuid)'::regprocedure))) > 0,
+  'Share RPC serializes by Parcel and rejects duplicate active Owner/Delegate grants'
+);
 
 select extensions.has_column('public','parcel_collection_credentials','otp_hash',
   'collection credentials retain only a hashed OTP');
@@ -187,11 +189,12 @@ select extensions.ok(
 
 
 select extensions.ok(
-  exists (select 1 from pg_indexes where schemaname='public' and indexname='parcel_shares_parcel_history_idx')
-  and exists (select 1 from pg_indexes where schemaname='public' and indexname='parcel_shares_shared_with_history_idx')
-  and exists (select 1 from pg_indexes where schemaname='public' and indexname='parcel_collection_credentials_authorized_user_idx')
-  and exists (select 1 from pg_indexes where schemaname='app_private' and indexname='registration_access_keys_unit_id_idx'),
-  'full foreign-key indexes cover historical parcel/share/credential and Unit-key rows'
+  exists (select 1 from pg_indexes where schemaname='public' and indexname='ix_parcel_shares_parcels_created_at')
+  and exists (select 1 from pg_indexes where schemaname='public' and indexname='ix_parcel_share_owners_profiles_shares')
+  and exists (select 1 from pg_indexes where schemaname='public' and indexname='ix_parcel_share_recipients_profiles_shares')
+  and exists (select 1 from pg_indexes where schemaname='public' and indexname='ix_parcel_collection_credentials_profiles_parcels')
+  and exists (select 1 from pg_indexes where schemaname='app_private' and indexname='ix_registration_access_keys_residential_units_history'),
+  'target FK and normalized child indexes support Parcel history, sharing, credential and Unit-key lookups'
 );
 
 select * from extensions.finish();
