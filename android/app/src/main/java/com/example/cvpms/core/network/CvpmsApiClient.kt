@@ -423,15 +423,19 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     }
 
     private suspend fun visitors(): JsonObject {
-        val rows = asArray(select("visitor_records", mapOf("select" to "*,residential_units!visitor_records_unit_id_fkey(block_name,floor_label,unit_number)", "order" to "checked_in_at.desc")))
+        val rows = asArray(select("visitor_records", mapOf(
+            "select" to "visitor_records_id,visitor_pre_approvals_id,residential_units_id,visitor_name,visitor_phone,visitor_vehicle_no,entry_method,status,notes,residential_units!visitor_records_residential_units_id_fkey(block_name,floor_label,unit_number),visitor_record_check_ins!visitor_record_check_ins_visitor_records_id_fkey(checked_in_at),visitor_record_check_outs!visitor_record_check_outs_visitor_records_id_fkey(checked_out_at)",
+        )))
         val data = JsonArray()
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
             val source = row.asJsonObject
+            val checkIn = firstObject(source.get("visitor_record_check_ins") ?: JsonNull.INSTANCE)
+            val checkOut = firstObject(source.get("visitor_record_check_outs") ?: JsonNull.INSTANCE)
             val unit = objectOrNull(source, "residential_units")
             data.add(JsonObject().apply {
-                add("id", source.get("id") ?: JsonNull.INSTANCE)
-                add("unit_id", source.get("unit_id") ?: JsonNull.INSTANCE)
+                add("id", source.get("visitor_records_id") ?: JsonNull.INSTANCE)
+                add("unit_id", source.get("residential_units_id") ?: JsonNull.INSTANCE)
                 addProperty("unit_code", unitCode(unit))
                 addProperty("visitor_name", string(source, "visitor_name"))
                 addProperty("visitor_phone", string(source, "visitor_phone"))
@@ -439,44 +443,41 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 addProperty("purpose", string(source, "notes"))
                 addProperty("entry_method", string(source, "entry_method"))
                 addProperty("status", if (string(source, "status") == "checked_in") "CHECKED_IN" else "CHECKED_OUT")
-                addProperty("checked_in_at", string(source, "checked_in_at"))
-                addProperty("checked_out_at", string(source, "checked_out_at"))
+                addProperty("checked_in_at", checkIn?.let { string(it, "checked_in_at") }.orEmpty())
+                addProperty("checked_out_at", checkOut?.let { string(it, "checked_out_at") }.orEmpty())
             })
         }
         return success(data, "Visitor records loaded.")
     }
 
     private suspend fun preApprovals(): JsonObject {
-        val currentUserId = string(currentAuthUser(), "id")
+        val me = profileMe()
+        val profileId = required(me, "profiles_id")
+        val currentUserId = required(currentAuthUser(), "id")
         val rows = asArray(select("visitor_pre_approvals", mapOf(
-            "select" to "*,residential_units!visitor_pre_approvals_unit_id_fkey(block_name,floor_label,unit_number),visitor_passes!visitor_passes_preapproval_id_fkey(used_at,expires_at)",
+            "select" to "visitor_pre_approvals_id,residential_units_id,profiles_id,visitor_name,visitor_phone,visitor_vehicle_no,expected_at,expires_at,status,notes,created_at,updated_at,residential_units!visitor_pre_approvals_residential_units_id_fkey(block_name,floor_label,unit_number),visitor_passes!visitor_passes_visitor_pre_approvals_id_fkey(used_at,expires_at)",
+            "profiles_id" to "eq.$profileId",
             "order" to "created_at.desc",
         )))
         val data = JsonArray()
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
             val source = row.asJsonObject
-            val id = string(source, "id")
+            val id = string(source, "visitor_pre_approvals_id")
             val rawStatus = string(source, "status")
             val expiry = string(source, "expires_at")
-            val passElement = source.get("visitor_passes")
-            val pass = when {
-                passElement == null || passElement.isJsonNull -> null
-                passElement.isJsonObject -> passElement.asJsonObject
-                passElement.isJsonArray -> firstObject(passElement)
-                else -> null
-            }
+            val pass = firstObject(source.get("visitor_passes") ?: JsonNull.INSTANCE)
             val used = pass?.get("used_at")?.takeUnless { it.isJsonNull } != null
             val expired = runCatching { OffsetDateTime.parse(expiry).isBefore(OffsetDateTime.now()) }.getOrDefault(false)
             val eligible = rawStatus == "approved" && !used && !expired
             val savedToken = if (eligible) sessions.visitorPassToken(currentUserId, id) else null
             if (!eligible) sessions.removeVisitorPassToken(currentUserId, id)
             data.add(JsonObject().apply {
-                add("id", source.get("id") ?: JsonNull.INSTANCE)
-                add("unit_id", source.get("unit_id") ?: JsonNull.INSTANCE)
+                add("id", source.get("visitor_pre_approvals_id") ?: JsonNull.INSTANCE)
+                add("unit_id", source.get("residential_units_id") ?: JsonNull.INSTANCE)
                 addProperty("unit_code", unitCode(objectOrNull(source, "residential_units")))
                 addProperty("visitor_name", string(source, "visitor_name"))
-                addProperty("is_owner", string(source, "created_by") == currentUserId)
+                addProperty("is_owner", string(source, "profiles_id") == profileId)
                 addProperty("visitor_phone", string(source, "visitor_phone"))
                 addProperty("vehicle_plate", string(source, "visitor_vehicle_no"))
                 addProperty("purpose", string(source, "notes"))
