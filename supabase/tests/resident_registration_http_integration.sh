@@ -70,8 +70,14 @@ if [[ -z "$expected_unit_id" ]]; then
 fi
 
 key_count="$(psql "$DATABASE_URL" -X -A -t -q -v ON_ERROR_STOP=1 \
-  -v unit_id="$expected_unit_id" -v unit_key="$unit_key" \
-  -c "select count(*) from app_private.registration_access_keys where residential_units_id=:'unit_id'::uuid and key_value=:'unit_key' and is_active")"
+  -v unit_id="$expected_unit_id" -v unit_key="$unit_key" <<'SQL'
+select count(*)
+from app_private.registration_access_keys
+where residential_units_id = :'unit_id'::uuid
+  and key_value = :'unit_key'
+  and is_active;
+SQL
+)"
 if [[ "$key_count" != "1" ]]; then
   echo "Expected exactly one active seeded Unit Access Key for the registration fixture." >&2
   exit 1
