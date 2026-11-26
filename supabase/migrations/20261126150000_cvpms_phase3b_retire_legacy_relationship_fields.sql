@@ -413,6 +413,7 @@ $assert$;
 -- The old Unit create RPC bypasses generated access-key creation and is not
 -- used by the Android API. Keep only the target-aware Unit workflow.
 drop function if exists public.admin_create_unit(text, text, text);
+drop function if exists public.admin_create_unit(text, text, text, text);
 
 notify pgrst, 'reload schema';
 commit;
