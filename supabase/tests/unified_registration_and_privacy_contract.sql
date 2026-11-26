@@ -244,11 +244,16 @@ select extensions.ok(
 );
 select extensions.ok(
   exists (
-    select 1 from pg_indexes
-    where schemaname='app_private'
-      and indexname='uq_registration_access_keys_one_active_per_residential_unit'
-      and indexdef ilike '%(residential_units_id)%'
-      and indexdef ilike '%where is_active%'
+    select 1
+    from pg_index i
+    join pg_class idx on idx.oid = i.indexrelid
+    join pg_namespace ns on ns.oid = idx.relnamespace
+    where ns.nspname = 'app_private'
+      and idx.relname = 'uq_registration_access_keys_one_active_per_residential_unit'
+      and i.indisunique
+      and pg_get_indexdef(i.indexrelid) ilike '%(residential_units_id)%'
+      and pg_get_expr(i.indpred, i.indrelid) ilike '%is_active%'
+      and pg_get_expr(i.indpred, i.indrelid) ilike '%residential_units_id%'
   ),
   'active Unit Access Keys are unique by the target ResidentialUnits foreign key'
 );
