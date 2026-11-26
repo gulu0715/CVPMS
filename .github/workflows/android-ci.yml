@@ -77,7 +77,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if grep -q '^\\[inbucket\\]' supabase/config.toml; then
+          if grep -q '^\[inbucket\]' supabase/config.toml; then
             echo '::error::An [inbucket] section already exists; review its ports before changing CI.'
             exit 1
           fi
