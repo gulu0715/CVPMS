@@ -99,7 +99,7 @@ async function resolveOnly(req: Request, input: Record<string, unknown>) {
   return json(200, {
     success: true,
     data: {
-      unit_id: unit.unit_id,
+      residential_units_id: unit.residential_units_id,
       block_name: unit.block_name,
       floor_label: unit.floor_label,
       unit_number: unit.unit_number,
@@ -219,7 +219,7 @@ async function registerResident(req: Request, input: Record<string, unknown>) {
 
     const { error: membershipError } = await admin.rpc("resident_assign_unit_after_registration", {
       p_user_id: userId,
-      p_unit_id: unit.unit_id,
+      p_residential_units_id: unit.residential_units_id,
     });
     if (membershipError) throw membershipError;
 
@@ -370,7 +370,7 @@ async function changeResidentUnit(req: Request, input: Record<string, unknown>) 
 
   const { data, error } = await admin.rpc("resident_change_unit_after_key", {
     p_user_id: userData.user.id,
-    p_unit_id: unit.unit_id,
+    p_residential_units_id: unit.residential_units_id,
   });
   if (error) {
     console.error("Resident Unit change failed:", error);

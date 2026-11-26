@@ -339,7 +339,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 item.addProperty("key_status_unavailable", true)
             } else {
                 val keyStatusRow = keyStatuses.firstOrNull {
-                    it.isJsonObject && string(it.asJsonObject, "unit_id") == id
+                    it.isJsonObject && string(it.asJsonObject, "residential_units_id") == id
                 }?.asJsonObject
                 item.addProperty("has_active_access_key", keyStatusRow?.get("has_active_access_key")?.takeUnless { it.isJsonNull }?.asBoolean ?: false)
                 item.add("unit_key_version", keyStatusRow?.get("key_created_at")?.takeUnless { it.isJsonNull } ?: JsonNull.INSTANCE)
@@ -354,12 +354,6 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         val rows = asArray(rpc("admin_list_accounts"))
         // This read model is only reached through the Admin-only account routes.
         // Include active Unit links so Account Details can show the real assignment.
-        val profileRows = asArray(select("profiles", mapOf(
-            "select" to "profiles_id,id",
-        )))
-        val profileIdsByAuthId = profileRows.filter { it.isJsonObject }.associate {
-            string(it.asJsonObject, "id") to string(it.asJsonObject, "profiles_id")
-        }
         val membershipRows = asArray(select("unit_memberships", mapOf(
             "select" to "profiles_id,residential_units_id,is_active",
             "is_active" to "eq.true",
@@ -377,14 +371,14 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             val role = string(source, "app_role").lowercase()
             if (residentsOnly && role != "resident") return@forEach
             data.add(JsonObject().apply {
-                add("id", source.get("user_id") ?: JsonNull.INSTANCE)
+                add("id", source.get("id") ?: JsonNull.INSTANCE)
                 addProperty("display_name", string(source, "full_name", "CVPMS User"))
                 addProperty("email", string(source, "email"))
                 addProperty("phone", string(source, "phone"))
                 addProperty("role", upper(role))
                 addProperty("status", profileStatus(string(source, "account_status")))
                 addProperty("created_at", string(source, "created_at"))
-                val profileId = profileIdsByAuthId[string(source, "user_id")].orEmpty()
+                val profileId = string(source, "profiles_id")
                 addProperty("profiles_id", profileId)
                 val accountMemberships = membershipRows.filter { membership ->
                     membership.isJsonObject && string(membership.asJsonObject, "profiles_id") == profileId
@@ -797,7 +791,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             "admin/notifications", "notifications" -> notifications()
             else -> if (path.trim('/').matches(Regex("units/[^/]+/access-key"))) {
                 val unitId = path.trim('/').split('/')[1]
-                val key = rpc("admin_get_unit_access_key", rpcArgs("p_unit_id" to unitId))
+                val key = rpc("admin_get_unit_access_key", rpcArgs("p_residential_units_id" to unitId))
                 success(JsonObject().apply { addProperty("unit_access_key", key.asString) }, "Unit Access Key loaded.")
             } else if (path.trim('/').matches(Regex("parcels/[^/]+/shares"))) {
                 val parcelId = path.trim('/').split('/')[1]
@@ -886,19 +880,19 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 ))
                 val row = firstObject(result) ?: throw IOException("The Unit was not created.")
                 success(JsonObject().apply {
-                    add("id", row.get("unit_id") ?: JsonNull.INSTANCE)
+                    add("id", row.get("residential_units_id") ?: JsonNull.INSTANCE)
                     add("unit_access_key", row.get("unit_access_key") ?: JsonNull.INSTANCE)
                 }, "Residential unit created. The current Unit Access Key can be shown again from Unit Management.")
             }
             clean.matches(Regex("units/[^/]+/rotate-key")) -> {
                 val unitId = clean.split('/')[1]
-                val key = rpc("admin_rotate_unit_access_key", rpcArgs("p_unit_id" to unitId))
+                val key = rpc("admin_rotate_unit_access_key", rpcArgs("p_residential_units_id" to unitId))
                 success(JsonObject().apply { addProperty("unit_access_key", key.asString) },
                     "Unit Access Key rotated. The previous key is invalid; reveal the new key from Unit Management whenever needed.")
             }
             clean.matches(Regex("units/[^/]+/revoke-key")) -> {
                 val unitId = clean.split('/')[1]
-                rpc("admin_revoke_unit_access_key", rpcArgs("p_unit_id" to unitId))
+                rpc("admin_revoke_unit_access_key", rpcArgs("p_residential_units_id" to unitId))
                 success(message = "Unit Access Key revoked. Existing Unit memberships remain active.")
             }
             clean == "visitors" -> {
