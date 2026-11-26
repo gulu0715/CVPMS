@@ -31,14 +31,16 @@ select extensions.ok(
 
 select extensions.ok(
   position('request.jwt.claims' in pg_get_functiondef('public.resident_assign_unit_after_registration(uuid,uuid)'::regprocedure)) > 0
-  and position('pg_has_role' in pg_get_functiondef('public.resident_assign_unit_after_registration(uuid,uuid)'::regprocedure)) > 0,
-  'registration membership RPC supports modern JWT claims and preserves the service-role membership fallback'
+  and position('request.jwt.claim.role' in pg_get_functiondef('public.resident_assign_unit_after_registration(uuid,uuid)'::regprocedure)) > 0
+  and position('pg_has_role' in pg_get_functiondef('public.resident_assign_unit_after_registration(uuid,uuid)'::regprocedure)) = 0,
+  'registration membership RPC accepts legacy and modern JWT claims without relying on authenticator membership'
 );
 
 select extensions.ok(
   position('request.jwt.claims' in pg_get_functiondef('public.resident_change_unit_after_key(uuid,uuid)'::regprocedure)) > 0
-  and position('pg_has_role' in pg_get_functiondef('public.resident_change_unit_after_key(uuid,uuid)'::regprocedure)) > 0,
-  'Unit-change RPC supports modern JWT claims and preserves the service-role membership fallback'
+  and position('request.jwt.claim.role' in pg_get_functiondef('public.resident_change_unit_after_key(uuid,uuid)'::regprocedure)) > 0
+  and position('pg_has_role' in pg_get_functiondef('public.resident_change_unit_after_key(uuid,uuid)'::regprocedure)) = 0,
+  'Unit-change RPC accepts legacy and modern JWT claims without relying on authenticator membership'
 );
 
 select pg_catalog.set_config('request.jwt.claim.role', '', true);
