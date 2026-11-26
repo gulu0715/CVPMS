@@ -301,7 +301,7 @@ internal fun navigationFor(role: String): List<NavItem> = when (role) {
         NavItem("dashboard", "Dashboard", "Overview", Icons.Outlined.Dashboard),
         NavItem("accounts", "User Account Management", "Account access and roles", Icons.Outlined.PeopleAlt),
         NavItem("units", "Unit Management", "Create and manage residential units", Icons.Outlined.HomeWork),
-        NavItem("residents", "Resident Records", "Resident accounts and Unit memberships", Icons.Outlined.PeopleAlt),
+        NavItem("residents", "Resident Management", "Manage Resident accounts and Unit memberships", Icons.Outlined.PeopleAlt),
         NavItem("visitors", "Visitor Record Management", "Check-in and check-out", Icons.Outlined.Badge),
         NavItem("preapprovals", "Visitor Pre-Approval", "Visitor passes", Icons.Outlined.QrCode2),
         NavItem("parcels", "Parcel Receiving Management", "Received parcels", Icons.Outlined.Inventory2),
@@ -3017,7 +3017,7 @@ private fun routeTitle(route: String, role: String) = tx(
             "GUARD" -> "Residential Units"
             else -> "My Unit"
         }
-        "residents" -> "Resident Records"
+        "residents" -> "Resident Management"
         "visitors" -> if (role == "RESIDENT") "My Visitor Records" else "Visitor Record Management"
         "preapprovals" -> if (role == "RESIDENT") "My Visitor Passes" else "Visitor Pre-Approval Management"
         "parcels" -> if (role == "RESIDENT") "My Parcels" else "Parcel Receiving Management"
@@ -3036,7 +3036,7 @@ private fun routeTitle(route: String, role: String) = tx(
             "GUARD" -> "住宅单位"
             else -> "我的住宅单位"
         }
-        "residents" -> "住户资料"
+        "residents" -> "住户管理"
         "visitors" -> if (role == "RESIDENT") "我的访客记录" else "访客记录管理"
         "preapprovals" -> if (role == "RESIDENT") "我的访客通行证" else "访客预先批准管理"
         "parcels" -> if (role == "RESIDENT") "我的包裹" else "包裹接收管理"
