@@ -46,7 +46,7 @@ select extensions.ok(
 
 select extensions.ok(
   (select count(*) from public.visitor_record_check_outs)
-    = (select count(*) from public.visitor_records where checked_out_by is not null),
+    = (select count(*) from public.visitor_records where status='checked_out'::public.visitor_status),
   'Only checked-out VisitorRecords have one normalized check-out row'
 );
 
@@ -58,7 +58,7 @@ select extensions.ok(
 
 select extensions.ok(
   (select count(*) from public.parcel_recipients)
-    = (select count(*) from public.parcels where recipient_user_id is not null),
+    = (select count(*) from public.parcels where status in ('notified'::public.parcel_status,'collected'::public.parcel_status,'returned'::public.parcel_status)),
   'Only assigned Parcels have a normalized Owner relationship'
 );
 
@@ -129,16 +129,17 @@ select extensions.ok(
 );
 
 select extensions.ok(
-  (select count(*) = 4
-   from pg_trigger
-   where not tgisinternal
-     and tgname in (
-       'trg_sync_visitor_record_relationships',
-       'trg_sync_parcel_relationships',
-       'trg_sync_parcel_collection_relationships',
-       'trg_sync_parcel_share_relationships'
-     )),
-  'All four legacy-to-normalized synchronization triggers exist'
+  not exists (
+    select 1 from pg_trigger
+    where not tgisinternal
+      and tgname in (
+        'trg_sync_visitor_record_relationships',
+        'trg_sync_parcel_relationships',
+        'trg_sync_parcel_collection_relationships',
+        'trg_sync_parcel_share_relationships'
+      )
+  ),
+  'Legacy flattened-actor synchronization triggers are retired; child entities are authoritative'
 );
 
 select extensions.ok(

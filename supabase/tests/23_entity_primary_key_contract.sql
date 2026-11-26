@@ -143,33 +143,80 @@ select extensions.ok(
 );
 
 select extensions.ok(
-  (select count(*) = 13
-   from pg_indexes
-   where indexdef ilike 'CREATE UNIQUE INDEX%'
-     and indexname in (
-       'uq_profiles_legacy_id',
-       'uq_residential_units_legacy_id',
-       'uq_unit_memberships_legacy_id',
-       'uq_visitor_pre_approvals_legacy_id',
-       'uq_visitor_passes_legacy_id',
-       'uq_visitor_records_legacy_id',
-       'uq_parcels_legacy_id',
-       'uq_parcel_collection_credentials_legacy_id',
-       'uq_parcel_collections_legacy_id',
-       'uq_parcel_notifications_legacy_id',
-       'uq_parcel_shares_legacy_id',
-       'uq_audit_logs_legacy_id',
-       'uq_registration_access_keys_legacy_id'
-     )),
-  'All 13 old id columns needed by the existing API/FK graph remain unique compatibility keys'
+  not exists (
+    select 1
+    from information_schema.columns
+    where (table_schema,table_name,column_name) in (
+      ('public','residential_units','id'),
+      ('public','unit_memberships','id'),
+      ('public','visitor_pre_approvals','id'),
+      ('public','visitor_passes','id'),
+      ('public','visitor_records','id'),
+      ('public','parcels','id'),
+      ('public','parcel_collection_credentials','id'),
+      ('public','parcel_collections','id'),
+      ('public','parcel_notifications','id'),
+      ('public','parcel_shares','id'),
+      ('public','audit_logs','id'),
+      ('app_private','registration_access_keys','id')
+    )
+  ),
+  'Former row-ID aliases are removed; only Profiles.id and UserNotifications.id remain as Auth UUID fields'
 );
 
 select extensions.ok(
-  (select count(*) = 16
-   from pg_constraint
-   where contype = 'f'
-     and convalidated
-     and conname in (
+  (select count(*)=11
+   from information_schema.columns
+   where (table_schema,table_name,column_name) in (
+     ('public','profiles','profiles_id'),
+     ('public','residential_units','residential_units_id'),
+     ('public','unit_memberships','unit_memberships_id'),
+     ('public','visitor_pre_approvals','visitor_pre_approvals_id'),
+     ('public','visitor_passes','visitor_passes_id'),
+     ('public','visitor_records','visitor_records_id'),
+     ('public','parcels','parcels_id'),
+     ('public','parcel_collection_credentials','parcel_collection_credentials_id'),
+     ('public','parcel_collections','parcel_collections_id'),
+     ('public','parcel_notifications','parcel_notifications_id'),
+     ('public','parcel_shares','parcel_shares_id')
+   )
+   and is_generated='NEVER'
+   and generation_expression is null
+   and column_default is not null)
+  and exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='audit_logs'
+      and column_name='audit_logs_id' and is_identity='YES'
+  )
+  and exists (
+    select 1 from information_schema.columns
+    where table_schema='app_private' and table_name='registration_access_keys'
+      and column_name='registration_access_keys_id'
+      and is_generated='NEVER' and generation_expression is null and column_default is not null
+  ),
+  'Target identifiers are independent generated/default values; AuditLogs uses a target bigint identity'
+);
+
+select extensions.ok(
+  not exists (
+    select 1 from information_schema.columns
+    where table_schema in ('public','app_private')
+      and column_name in (
+        'unit_id','user_id','created_by','preapproval_id','parcel_id',
+        'authorized_user_id','recipient_user_id','actor_id','received_by',
+        'checked_in_by','checked_in_at','checked_out_by','checked_out_at',
+        'collected_by','verified_by','verified_at','owner_user_id_snapshot',
+        'shared_with_user_id'
+      )
+  ),
+  'No flattened relationship or actor fields remain in the physical CVPMS schema'
+);
+
+select extensions.ok(
+  (select count(*)=16
+   from pg_constraint fk
+   where fk.contype='f' and fk.convalidated
+     and fk.conname in (
        'unit_memberships_residential_units_id_fkey',
        'unit_memberships_profiles_id_fkey',
        'visitor_pre_approvals_residential_units_id_fkey',
@@ -186,72 +233,12 @@ select extensions.ok(
        'parcel_shares_parcels_id_fkey',
        'audit_logs_profiles_id_fkey',
        'registration_access_keys_residential_units_id_fkey'
-     ))
-  and not exists (
-    select 1
-    from pg_constraint fk
-    where fk.contype = 'f'
-      and fk.conname in (
-        'unit_memberships_residential_units_id_fkey',
-        'unit_memberships_profiles_id_fkey',
-        'visitor_pre_approvals_residential_units_id_fkey',
-        'visitor_pre_approvals_profiles_id_fkey',
-        'visitor_passes_visitor_pre_approvals_id_fkey',
-        'visitor_records_visitor_pre_approvals_id_fkey',
-        'visitor_records_residential_units_id_fkey',
-        'parcels_residential_units_id_fkey',
-        'parcel_collection_credentials_parcels_id_fkey',
-        'parcel_collection_credentials_profiles_id_fkey',
-        'parcel_collections_parcels_id_fkey',
-        'parcel_notifications_parcels_id_fkey',
-        'parcel_notifications_profiles_id_fkey',
-        'parcel_shares_parcels_id_fkey',
-        'audit_logs_profiles_id_fkey',
-        'registration_access_keys_residential_units_id_fkey'
-      )
-      and not exists (
-        select 1
-        from pg_constraint pk
-        where pk.contype = 'p'
-          and pk.conrelid = fk.confrelid
-          and pk.conkey = fk.confkey
-      )
-  ),
-  'All 16 target FK relationships now reference parent primary keys and remain validated'
-);
-
-select extensions.ok(
-  exists (
-    select 1 from pg_constraint fk
-    join pg_attribute source_col
-      on source_col.attrelid = fk.conrelid
-     and source_col.attnum = fk.conkey[1]
-    join pg_attribute parent_col
-      on parent_col.attrelid = fk.confrelid
-     and parent_col.attnum = fk.confkey[1]
-    where fk.contype = 'f'
-      and fk.conname = 'unit_memberships_user_id_fkey'
-      and fk.conrelid = 'public.unit_memberships'::regclass
-      and fk.confrelid = 'public.profiles'::regclass
-      and source_col.attname = 'user_id'
-      and parent_col.attname = 'id'
-  )
-  and exists (
-    select 1 from pg_constraint fk
-    join pg_attribute source_col
-      on source_col.attrelid = fk.conrelid
-     and source_col.attnum = fk.conkey[1]
-    join pg_attribute parent_col
-      on parent_col.attrelid = fk.confrelid
-     and parent_col.attnum = fk.confkey[1]
-    where fk.contype = 'f'
-      and fk.conname = 'parcels_unit_id_fkey'
-      and fk.conrelid = 'public.parcels'::regclass
-      and fk.confrelid = 'public.residential_units'::regclass
-      and source_col.attname = 'unit_id'
-      and parent_col.attname = 'id'
-  ),
-  'Legacy FK paths remain valid against the preserved unique old identifiers'
+     )
+     and exists (
+       select 1 from pg_constraint pk
+       where pk.contype='p' and pk.conrelid=fk.confrelid and pk.conkey=fk.confkey
+     )),
+  'All target relationship FKs point to actual parent PRIMARY KEYs'
 );
 
 select * from extensions.finish();

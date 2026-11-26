@@ -1,47 +1,32 @@
--- CVPMS 23-entity target FK-alignment contract.
--- Run only on the isolated local Supabase database after all source migrations.
+-- CVPMS final 23-entity target FK contract.
+-- Verifies target names, validated FKs, parent primary keys, nullability,
+-- and physical retirement of compatibility relationships.
 begin;
 create extension if not exists pgtap with schema extensions;
 select extensions.plan(22);
 
-select extensions.has_column('public','unit_memberships','residential_units_id',
-  'UnitMemberships exposes the target ResidentialUnits FK name');
-select extensions.has_column('public','unit_memberships','profiles_id',
-  'UnitMemberships exposes the target Profiles FK name');
-select extensions.has_column('public','visitor_pre_approvals','residential_units_id',
-  'VisitorPreApprovals exposes the target ResidentialUnits FK name');
-select extensions.has_column('public','visitor_pre_approvals','profiles_id',
-  'VisitorPreApprovals exposes the target Profiles FK name');
-select extensions.has_column('public','visitor_passes','visitor_pre_approvals_id',
-  'VisitorPasses exposes the target VisitorPreApprovals FK name');
-select extensions.has_column('public','visitor_records','visitor_pre_approvals_id',
-  'VisitorRecords exposes the target optional VisitorPreApprovals FK name');
-select extensions.has_column('public','visitor_records','residential_units_id',
-  'VisitorRecords exposes the target optional ResidentialUnits FK name');
-select extensions.has_column('public','parcels','residential_units_id',
-  'Parcels exposes the target ResidentialUnits FK name');
-select extensions.has_column('public','parcel_collection_credentials','parcels_id',
-  'ParcelCollectionCredentials exposes the target Parcels FK name');
-select extensions.has_column('public','parcel_collection_credentials','profiles_id',
-  'ParcelCollectionCredentials exposes the target Profiles FK name');
-select extensions.has_column('public','parcel_collections','parcels_id',
-  'ParcelCollections exposes the target Parcels FK name');
-select extensions.has_column('public','parcel_notifications','parcels_id',
-  'ParcelNotifications exposes the target Parcels FK name');
-select extensions.has_column('public','parcel_notifications','profiles_id',
-  'ParcelNotifications exposes the target Profiles FK name');
-select extensions.has_column('public','parcel_shares','parcels_id',
-  'ParcelShares exposes the target Parcels FK name');
-select extensions.has_column('public','audit_logs','profiles_id',
-  'AuditLogs exposes the target Profiles FK name');
-select extensions.has_column('app_private','registration_access_keys','residential_units_id',
-  'RegistrationAccessKeys exposes the target optional ResidentialUnits FK name');
+select extensions.has_column('public','unit_memberships','residential_units_id','UnitMemberships exposes its target ResidentialUnits FK');
+select extensions.has_column('public','unit_memberships','profiles_id','UnitMemberships exposes its target Profiles FK');
+select extensions.has_column('public','visitor_pre_approvals','residential_units_id','VisitorPreApprovals exposes its target ResidentialUnits FK');
+select extensions.has_column('public','visitor_pre_approvals','profiles_id','VisitorPreApprovals exposes its target Profiles FK');
+select extensions.has_column('public','visitor_passes','visitor_pre_approvals_id','VisitorPasses exposes its target VisitorPreApprovals FK');
+select extensions.has_column('public','visitor_records','visitor_pre_approvals_id','VisitorRecords exposes its optional target VisitorPreApprovals FK');
+select extensions.has_column('public','visitor_records','residential_units_id','VisitorRecords exposes its optional target ResidentialUnits FK');
+select extensions.has_column('public','parcels','residential_units_id','Parcels exposes its target ResidentialUnits FK');
+select extensions.has_column('public','parcel_collection_credentials','parcels_id','ParcelCollectionCredentials exposes its target Parcels FK');
+select extensions.has_column('public','parcel_collection_credentials','profiles_id','ParcelCollectionCredentials exposes its target Profiles FK');
+select extensions.has_column('public','parcel_collections','parcels_id','ParcelCollections exposes its target Parcels FK');
+select extensions.has_column('public','parcel_notifications','parcels_id','ParcelNotifications exposes its target Parcels FK');
+select extensions.has_column('public','parcel_notifications','profiles_id','ParcelNotifications exposes its target Profiles FK');
+select extensions.has_column('public','parcel_shares','parcels_id','ParcelShares exposes its target Parcels FK');
+select extensions.has_column('public','audit_logs','profiles_id','AuditLogs exposes its optional target Profiles FK');
+select extensions.has_column('app_private','registration_access_keys','residential_units_id','RegistrationAccessKeys exposes its optional target ResidentialUnits FK');
 
 select extensions.ok(
-  (select count(*) = 16
-   from pg_constraint
-   where contype = 'f'
-     and conname in (
+  (select count(*)=16
+   from pg_constraint fk
+   where fk.contype='f' and fk.convalidated
+     and fk.conname in (
        'unit_memberships_residential_units_id_fkey',
        'unit_memberships_profiles_id_fkey',
        'visitor_pre_approvals_residential_units_id_fkey',
@@ -58,103 +43,130 @@ select extensions.ok(
        'parcel_shares_parcels_id_fkey',
        'audit_logs_profiles_id_fkey',
        'registration_access_keys_residential_units_id_fkey'
+     )
+     and exists (
+       select 1 from pg_constraint pk
+       where pk.contype='p' and pk.conrelid=fk.confrelid and pk.conkey=fk.confkey
      )),
-  'Every required legacy-entity target FK alias is backed by a real FK constraint'
+  'All sixteen target FKs are validated and reference actual parent PRIMARY KEY columns'
 );
 
 select extensions.ok(
   not exists (
     select 1 from public.unit_memberships m
-    join public.residential_units u on u.id = m.unit_id
-    join public.profiles p on p.id = m.user_id
-    where m.residential_units_id is distinct from u.residential_units_id
-       or m.profiles_id is distinct from p.profiles_id
+    left join public.residential_units u on u.residential_units_id=m.residential_units_id
+    left join public.profiles p on p.profiles_id=m.profiles_id
+    where u.residential_units_id is null or p.profiles_id is null
   )
   and not exists (
     select 1 from public.visitor_pre_approvals v
-    join public.residential_units u on u.id = v.unit_id
-    join public.profiles p on p.id = v.created_by
-    where v.residential_units_id is distinct from u.residential_units_id
-       or v.profiles_id is distinct from p.profiles_id
+    left join public.residential_units u on u.residential_units_id=v.residential_units_id
+    left join public.profiles p on p.profiles_id=v.profiles_id
+    where u.residential_units_id is null or p.profiles_id is null
   )
   and not exists (
     select 1 from public.visitor_passes v
-    join public.visitor_pre_approvals p on p.id = v.preapproval_id
-    where v.visitor_pre_approvals_id is distinct from p.visitor_pre_approvals_id
+    left join public.visitor_pre_approvals p on p.visitor_pre_approvals_id=v.visitor_pre_approvals_id
+    where p.visitor_pre_approvals_id is null
+  )
+  and not exists (
+    select 1 from public.visitor_records v
+    left join public.visitor_pre_approvals p on p.visitor_pre_approvals_id=v.visitor_pre_approvals_id
+    left join public.residential_units u on u.residential_units_id=v.residential_units_id
+    where (v.visitor_pre_approvals_id is not null and p.visitor_pre_approvals_id is null)
+       or (v.residential_units_id is not null and u.residential_units_id is null)
   )
   and not exists (
     select 1 from public.parcels p
-    join public.residential_units u on u.id = p.unit_id
-    where p.residential_units_id is distinct from u.residential_units_id
+    left join public.residential_units u on u.residential_units_id=p.residential_units_id
+    where u.residential_units_id is null
   ),
-  'Membership, pre-approval, pass and parcel target FK values mirror the legacy IDs'
+  'Membership, pre-approval, pass, visitor and parcel relationships use target FK values'
 );
 
 select extensions.ok(
   not exists (
     select 1 from public.parcel_collection_credentials c
-    join public.parcels p on p.id = c.parcel_id
-    join public.profiles pr on pr.id = c.authorized_user_id
-    where c.parcels_id is distinct from p.parcels_id
-       or c.profiles_id is distinct from pr.profiles_id
+    left join public.parcels p on p.parcels_id=c.parcels_id
+    left join public.profiles pr on pr.profiles_id=c.profiles_id
+    where p.parcels_id is null or pr.profiles_id is null
   )
   and not exists (
     select 1 from public.parcel_collections c
-    join public.parcels p on p.id = c.parcel_id
-    where c.parcels_id is distinct from p.parcels_id
+    left join public.parcels p on p.parcels_id=c.parcels_id
+    where p.parcels_id is null
   )
   and not exists (
     select 1 from public.parcel_notifications n
-    join public.parcels p on p.id = n.parcel_id
-    join public.profiles pr on pr.id = n.recipient_user_id
-    where n.parcels_id is distinct from p.parcels_id
-       or n.profiles_id is distinct from pr.profiles_id
+    left join public.parcels p on p.parcels_id=n.parcels_id
+    left join public.profiles pr on pr.profiles_id=n.profiles_id
+    where p.parcels_id is null or pr.profiles_id is null
   )
   and not exists (
     select 1 from public.parcel_shares s
-    join public.parcels p on p.id = s.parcel_id
-    where s.parcels_id is distinct from p.parcels_id
+    left join public.parcels p on p.parcels_id=s.parcels_id
+    where p.parcels_id is null
   ),
-  'Credential, collection, notification and share target FK values mirror the legacy IDs'
+  'Credential, collection, notification and share relationships use target FK values'
 );
 
 select extensions.ok(
   not exists (
     select 1 from public.audit_logs a
-    left join public.profiles p on p.id = a.actor_id
-    where (a.actor_id is null and a.profiles_id is not null)
-       or (a.actor_id is not null and a.profiles_id is distinct from p.profiles_id)
+    left join public.profiles p on p.profiles_id=a.profiles_id
+    where a.profiles_id is not null and p.profiles_id is null
+  )
+  and not exists (
+    select 1 from app_private.registration_access_keys k
+    left join public.residential_units u on u.residential_units_id=k.residential_units_id
+    where k.residential_units_id is not null and u.residential_units_id is null
   ),
-  'AuditLogs target actor FK mirrors Profiles when the legacy actor exists'
+  'AuditLogs Profile and RegistrationAccessKeys Unit relationships retain optional semantics'
 );
 
 select extensions.ok(
   not exists (
-    select 1 from app_private.registration_access_keys k
-    left join public.residential_units u on u.id = k.unit_id
-    where (k.unit_id is null and k.residential_units_id is not null)
-       or (k.unit_id is not null and k.residential_units_id is distinct from u.residential_units_id)
+    select 1 from information_schema.columns
+    where (table_schema,table_name,column_name) in (
+      ('public','unit_memberships','unit_id'),('public','unit_memberships','user_id'),
+      ('public','visitor_pre_approvals','unit_id'),('public','visitor_pre_approvals','created_by'),
+      ('public','visitor_passes','preapproval_id'),
+      ('public','visitor_records','preapproval_id'),('public','visitor_records','unit_id'),
+      ('public','visitor_records','checked_in_by'),('public','visitor_records','checked_in_at'),
+      ('public','visitor_records','checked_out_by'),('public','visitor_records','checked_out_at'),
+      ('public','parcels','unit_id'),('public','parcels','received_by'),('public','parcels','recipient_user_id'),
+      ('public','parcel_collection_credentials','parcel_id'),('public','parcel_collection_credentials','authorized_user_id'),
+      ('public','parcel_collections','parcel_id'),('public','parcel_collections','collected_by'),
+      ('public','parcel_collections','verified_by'),('public','parcel_collections','verified_at'),
+      ('public','parcel_notifications','parcel_id'),('public','parcel_notifications','recipient_user_id'),
+      ('public','parcel_shares','parcel_id'),('public','parcel_shares','owner_user_id_snapshot'),
+      ('public','parcel_shares','shared_with_user_id'),('public','audit_logs','actor_id'),
+      ('app_private','registration_access_keys','unit_id')
+    )
   ),
-  'RegistrationAccessKeys target Unit FK mirrors existing optional Unit binding'
+  'Legacy flattened relationship and actor columns have been physically retired'
 );
 
 select extensions.ok(
-  (select count(*) = 11 from pg_trigger
-   where not tgisinternal
-     and tgname in (
-       'trg_unit_memberships_sync_target_fks',
-       'trg_visitor_pre_approvals_sync_target_fks',
-       'trg_visitor_passes_sync_target_fks',
-       'trg_visitor_records_sync_target_fks',
-       'trg_parcels_sync_target_fks',
-       'trg_parcel_collection_credentials_sync_target_fks',
-       'trg_parcel_collections_sync_target_fks',
-       'trg_parcel_notifications_sync_target_fks',
-       'trg_parcel_shares_sync_target_fks',
-       'trg_audit_logs_sync_target_fks',
-       'trg_registration_access_keys_sync_target_fks'
-     )),
-  'All legacy-to-target FK synchronization triggers exist'
+  not exists (
+    select 1 from pg_trigger
+    where not tgisinternal
+      and tgname in (
+        'trg_sync_visitor_record_relationships','trg_sync_parcel_relationships',
+        'trg_sync_parcel_collection_relationships','trg_sync_parcel_share_relationships',
+        'trg_unit_memberships_sync_target_fks','trg_visitor_pre_approvals_sync_target_fks',
+        'trg_visitor_passes_sync_target_fks','trg_visitor_records_sync_target_fks',
+        'trg_parcels_sync_target_fks','trg_parcel_collection_credentials_sync_target_fks',
+        'trg_parcel_collections_sync_target_fks','trg_parcel_notifications_sync_target_fks',
+        'trg_parcel_shares_sync_target_fks','trg_audit_logs_sync_target_fks',
+        'trg_registration_access_keys_sync_target_fks'
+      )
+  )
+  and to_regprocedure('app_private.sync_visitor_record_relationships()') is null
+  and to_regprocedure('app_private.sync_parcel_relationships()') is null
+  and to_regprocedure('app_private.sync_parcel_collection_relationships()') is null
+  and to_regprocedure('app_private.sync_parcel_share_relationships()') is null,
+  'Legacy relationship synchronization triggers and functions are retired'
 );
 
 select * from extensions.finish();
