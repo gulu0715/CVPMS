@@ -280,8 +280,8 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 data.addProperty("Parcels awaiting collection", parcels.size())
             }
             "GUARD" -> {
-                val visitors = asArray(select("visitor_records", mapOf("select" to "visitor_pre_approvals_id", "status" to "eq.checked_in")))
-                val parcels = asArray(select("parcels", mapOf("select" to "id", "status" to "in.(received,notified)")))
+                val visitors = asArray(select("visitor_records", mapOf("select" to "visitor_records_id", "status" to "eq.checked_in")))
+                val parcels = asArray(select("parcels", mapOf("select" to "parcels_id", "status" to "in.(received,notified)")))
                 val since = java.time.Instant.now().minus(1, java.time.temporal.ChronoUnit.DAYS)
                 val collections = asArray(select("parcel_collections", mapOf("select" to "parcel_collections_id", "verified_at" to "gte.$since")))
                 data.addProperty("Visitors on site", visitors.size())
@@ -290,8 +290,8 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             }
             else -> {
                 val units = asArray(select("unit_memberships", mapOf("select" to "residential_units_id", "is_active" to "eq.true")))
-                val preapprovals = asArray(select("visitor_pre_approvals", mapOf("select" to "id")))
-                val visitors = asArray(select("visitor_records", mapOf("select" to "id")))
+                val preapprovals = asArray(select("visitor_pre_approvals", mapOf("select" to "visitor_pre_approvals_id")))
+                val visitors = asArray(select("visitor_records", mapOf("select" to "visitor_records_id")))
                 val parcels = asArray(select("parcels", mapOf("select" to "id", "status" to "in.(received,notified)")))
                 val notifications = asArray(select("parcel_notifications", mapOf("select" to "parcel_notifications_id", "read_at" to "is.null")))
                 data.addProperty("My units", units.size())
