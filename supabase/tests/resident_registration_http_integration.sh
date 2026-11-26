@@ -105,7 +105,8 @@ fi
 # Exercise the exact rate-limit RPC through PostgREST with the service-role
 # credential before starting Deno. This separates database/RPC issues from
 # Edge Runtime networking and environment-variable issues.
-rpc_fingerprint="$(printf '%s' "$SUPABASE_SERVICE_ROLE_KEY:203.0.113.20" | sha256sum | cut -c1-64)"
+rpc_nonce="${GITHUB_RUN_ID:-local-$(date +%s)-$}:${GITHUB_RUN_ATTEMPT:-1}"
+rpc_fingerprint="$(printf '%s' "$SUPABASE_SERVICE_ROLE_KEY:$rpc_nonce:203.0.113.20" | sha256sum | cut -c1-64)"
 rpc_payload="$(jq -n --arg fingerprint "$rpc_fingerprint" \
   '{p_ip_fingerprint:$fingerprint,p_max_attempts:1,p_window_seconds:900}')"
 rpc_status="$(curl --silent --show-error --max-time 20 \
