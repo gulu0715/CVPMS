@@ -175,6 +175,7 @@ jobs:
           set -euo pipefail
           mkdir -p artifacts
           cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/app-debug.apk
+          apksigner verify --verbose artifacts/app-debug.apk
           sha256sum artifacts/app-debug.apk > artifacts/SHA256SUMS.txt
 
       - name: Release local Supabase containers and reclaim runner disk space
@@ -281,6 +282,7 @@ jobs:
           sha256sum "${checksum_files[@]}" > artifacts/SHA256SUMS.txt
 
       - name: Package clean source ZIP
+        if: ${{ always() }}
         run: |
           set -euo pipefail
           git archive --format=zip --output artifacts/CVPMS-source.zip HEAD
