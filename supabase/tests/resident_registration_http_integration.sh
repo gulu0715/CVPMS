@@ -52,7 +52,9 @@ trap cleanup EXIT
 
 # CI-only temporary Edge Function credentials are written with owner-only permissions.
 {
-  printf 'SUPABASE_URL=%s\n' "$SUPABASE_URL"
+  # Edge Function workers run inside the Supabase Docker network. Use the
+  # internal API gateway here; the host-side API_URL is only for curl below.
+  printf 'SUPABASE_URL=%s\n' "http://kong:8000"
   printf 'SUPABASE_ANON_KEY=%s\n' "$SUPABASE_ANON_KEY"
   printf 'SUPABASE_SERVICE_ROLE_KEY=%s\n' "$SUPABASE_SERVICE_ROLE_KEY"
 } > "$env_file"
