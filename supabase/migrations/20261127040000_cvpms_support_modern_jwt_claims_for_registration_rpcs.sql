@@ -9,18 +9,8 @@ do $migration$
 declare
   v_signature regprocedure;
   v_definition text;
-  v_old_verbose constant text := $old$
-if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role'
-     and not pg_has_role(session_user, 'service_role', 'member') then
-$old$;
-  v_new_verbose constant text := $new$
-if coalesce(
-       nullif(current_setting('request.jwt.claim.role', true), ''),
-       (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role'),
-       ''
-     ) <> 'service_role'
-     and not pg_catalog.pg_has_role(session_user, 'service_role', 'member') then
-$new$;
+  v_old_verbose constant text := 'if coalesce(current_setting(''request.jwt.claim.role'', true), '''') <> ''service_role'' and not pg_has_role(session_user, ''service_role'', ''member'') then';
+  v_new_verbose constant text := 'if coalesce(nullif(current_setting(''request.jwt.claim.role'', true), ''''), (nullif(current_setting(''request.jwt.claims'', true), '''')::jsonb ->> ''role''), '''') <> ''service_role'' and not pg_catalog.pg_has_role(session_user, ''service_role'', ''member'') then';
   v_old_compact constant text := 'if coalesce(current_setting(''request.jwt.claim.role'',true),'''')<>''service_role''and not pg_has_role(session_user,''service_role'',''member'')then';
   v_new_compact constant text := 'if coalesce(nullif(current_setting(''request.jwt.claim.role'',true),''''),(nullif(current_setting(''request.jwt.claims'',true),'''')::jsonb->>''role''),'''')<>''service_role''and not pg_catalog.pg_has_role(session_user,''service_role'',''member'')then';
 begin
