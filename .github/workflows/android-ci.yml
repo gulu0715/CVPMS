@@ -178,17 +178,44 @@ jobs:
           docker system prune --all --force --volumes
           df -h /
 
+      # GitHub-hosted Linux VMs include /dev/kvm, but the runner user is not
+      # granted access by default. Enable the documented udev rule so the
+      # emulator uses hardware virtualization instead of unsupported/slow TCG.
+      - name: Enable KVM access for Android Emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm || {
+            echo "::error::This runner does not expose /dev/kvm; Android UI tests require a KVM-capable runner."
+            exit 1
+          }
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo chmod 666 /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          ls -l /dev/kvm
+          id
+
       - name: Run Android Compose UI smoke tests
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          # Hosted Linux runners do not expose KVM; Emulator 37.3 requires
-          # explicit opt-in before using its software CPU emulator (TCG).
-          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
+          target: default
           arch: x86_64
           disk-size: 2048M
-          script: cd android && ./gradlew --no-daemon connectedDebugAndroidTest
+          emulator-boot-timeout: 600
+          script: |
+            set -euo pipefail
+            echo "Android emulator: $ANDROID_SERIAL"
+            adb -s "$ANDROID_SERIAL" wait-for-device
+            api_level="$(adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\\r')"
+            boot_completed="$(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\\r')"
+            echo "Emulator API level: $api_level; boot completed: $boot_completed"
+            test "$api_level" = "35"
+            test "$boot_completed" = "1"
+            cd android
+            ./gradlew --no-daemon connectedDebugAndroidTest
 
       - name: Prepare Android release signing keystore
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
