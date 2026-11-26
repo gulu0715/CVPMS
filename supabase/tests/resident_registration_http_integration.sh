@@ -134,7 +134,7 @@ fi
 # Stage-by-stage service preflight. This deliberately bypasses the Edge Function
 # so Auth, Profile/PostgREST, Membership RPC and password Session can be
 # confirmed independently before the HTTP registration path is exercised.
-stage_run_id="${GITHUB_RUN_ID:-local-$(date +%s)-$}"
+stage_run_id="${GITHUB_RUN_ID:-local-$(date +%s)}"
 stage_attempt="${GITHUB_RUN_ATTEMPT:-1}"
 stage_email="ci.stage-probe.${stage_run_id}.${stage_attempt}@cvpms.test"
 stage_password='CVPMS-Register-Test-2026#'
