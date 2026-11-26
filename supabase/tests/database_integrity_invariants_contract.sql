@@ -2,7 +2,7 @@
 -- Run only against the disposable local Supabase database.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(7);
+select extensions.plan(9);
 
 select extensions.ok(
   exists (
@@ -82,6 +82,54 @@ select extensions.ok(
       and indexdef ilike 'CREATE UNIQUE INDEX%'
   ),
   'A Parcel has at most one credential record per Owner or Delegate Profile'
+);
+
+
+select extensions.ok(
+  not exists (
+    select 1
+    from (values
+      ('public','profiles'),
+      ('public','residential_units'),
+      ('public','unit_memberships'),
+      ('public','visitor_pre_approvals'),
+      ('public','visitor_passes'),
+      ('public','visitor_records'),
+      ('public','visitor_record_check_ins'),
+      ('public','visitor_record_check_outs'),
+      ('public','parcels'),
+      ('public','parcel_receivers'),
+      ('public','parcel_recipients'),
+      ('public','parcel_collection_credentials'),
+      ('public','parcel_collections'),
+      ('public','parcel_collection_collectors'),
+      ('public','parcel_collection_verifiers'),
+      ('public','parcel_notifications'),
+      ('public','parcel_shares'),
+      ('public','parcel_share_owners'),
+      ('public','parcel_share_recipients'),
+      ('public','user_notifications'),
+      ('public','audit_logs')
+    ) as expected(schema_name, table_name)
+    left join pg_namespace n on n.nspname = expected.schema_name
+    left join pg_class c on c.relnamespace = n.oid and c.relname = expected.table_name
+    where c.oid is null or not c.relrowsecurity
+  ),
+  'RLS is enabled on every one of the 21 exposed public CVPMS entity tables'
+);
+
+select extensions.ok(
+  (select count(*) = 2
+   from pg_class c
+   join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'app_private'
+     and c.relname in ('registration_access_keys','unit_access_key_rate_limits')
+     and c.relrowsecurity)
+  and not has_table_privilege('anon','app_private.registration_access_keys','SELECT')
+  and not has_table_privilege('authenticated','app_private.registration_access_keys','SELECT')
+  and not has_table_privilege('anon','app_private.unit_access_key_rate_limits','SELECT')
+  and not has_table_privilege('authenticated','app_private.unit_access_key_rate_limits','SELECT'),
+  'Both private security tables have RLS and are not directly readable by client roles'
 );
 
 select * from extensions.finish();
