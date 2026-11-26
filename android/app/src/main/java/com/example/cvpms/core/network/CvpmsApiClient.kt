@@ -612,8 +612,10 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     }
 
     private suspend fun notifications(): JsonObject {
+        val profileId = required(profileMe(), "profiles_id")
         val parcelRows = asArray(select("parcel_notifications", mapOf(
-            "select" to "*,parcels!parcel_notifications_parcel_id_fkey(id,recipient_name_snapshot,courier_name)",
+            "select" to "parcel_notifications_id,parcels_id,profiles_id,notification_type,title,message,read_at,created_at,parcels!parcel_notifications_parcels_id_fkey(parcels_id,recipient_name_snapshot,courier_name)",
+            "profiles_id" to "eq.$profileId",
             "order" to "created_at.desc",
         )))
         val userRows = asArray(select("user_notifications", mapOf(
@@ -626,9 +628,9 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             val source = row.asJsonObject
             val createdAt = string(source, "created_at")
             combined += createdAt to JsonObject().apply {
-                add("id", source.get("id") ?: JsonNull.INSTANCE)
-                add("parcel_id", source.get("parcel_id") ?: JsonNull.INSTANCE)
-                add("related_entity_id", source.get("parcel_id") ?: JsonNull.INSTANCE)
+                add("id", source.get("parcel_notifications_id") ?: JsonNull.INSTANCE)
+                add("parcel_id", source.get("parcels_id") ?: JsonNull.INSTANCE)
+                add("related_entity_id", source.get("parcels_id") ?: JsonNull.INSTANCE)
                 addProperty("notification_type", string(source, "notification_type", "parcel_notification"))
                 addProperty("source", "PARCEL")
                 addProperty("title", string(source, "title"))
