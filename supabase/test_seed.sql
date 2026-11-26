@@ -559,12 +559,12 @@ begin
 
   -- Visitor/pass UserNotifications keep Auth UUID in UserNotifications.id.
   insert into public.user_notifications(id,notification_type,title,message,related_entity_type,related_entity_id)
-  select v_alicia_auth,'visitor_pass_created','Visitor pass approved','Your visitor QR pass is ready.','VISITOR_PRE_APPROVAL',v_pre_approved::text
-  where not exists(select 1 from public.user_notifications where id=v_alicia_auth and related_entity_type='VISITOR_PRE_APPROVAL' and related_entity_id=v_pre_approved::text);
+  select v_alicia_auth,'visitor_pass_created','Visitor pass approved','Your visitor QR pass is ready.','VISITOR_PRE_APPROVAL',v_pre_approved
+  where not exists(select 1 from public.user_notifications where id=v_alicia_auth and related_entity_type='VISITOR_PRE_APPROVAL' and related_entity_id=v_pre_approved);
 
   insert into public.user_notifications(id,notification_type,title,message,related_entity_type,related_entity_id)
-  select v_brandon_auth,'visitor_preapproval_pending','Visitor request pending','Your visitor request is awaiting review.','VISITOR_PRE_APPROVAL',v_pre_pending::text
-  where not exists(select 1 from public.user_notifications where id=v_brandon_auth and related_entity_type='VISITOR_PRE_APPROVAL' and related_entity_id=v_pre_pending::text);
+  select v_brandon_auth,'visitor_preapproval_pending','Visitor request pending','Your visitor request is awaiting review.','VISITOR_PRE_APPROVAL',v_pre_pending
+  where not exists(select 1 from public.user_notifications where id=v_brandon_auth and related_entity_type='VISITOR_PRE_APPROVAL' and related_entity_id=v_pre_pending);
 
   -- A small operational audit trail uses Profiles.profiles_id, not Auth UUIDs.
   insert into public.audit_logs(profiles_id,action,entity_type,entity_id,metadata)
