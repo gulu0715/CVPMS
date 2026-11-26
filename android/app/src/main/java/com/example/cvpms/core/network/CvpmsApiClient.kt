@@ -1008,6 +1008,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val table = if (parts[1] == "user") "user_notifications" else "parcel_notifications"
                 val notificationId = parts[2]
                 val userId = required(currentAuthUser(), "id")
+                val profileId = required(profileMe(), "profiles_id")
                 val update = JsonObject().apply { addProperty("read_at", Instant.now().toString()) }
                 val filters = if (parts[1] == "user") {
                     mapOf(
@@ -1017,8 +1018,8 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     )
                 } else {
                     mapOf(
-                        "id" to "eq.$notificationId",
-                        "recipient_user_id" to "eq.$userId",
+                        "parcel_notifications_id" to "eq.$notificationId",
+                        "profiles_id" to "eq.$profileId",
                         "read_at" to "is.null",
                     )
                 }
@@ -1030,12 +1031,13 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             }
             clean == "notifications/read-all" -> {
                 val userId = required(currentAuthUser(), "id")
+                val profileId = required(profileMe(), "profiles_id")
                 val update = JsonObject().apply { addProperty("read_at", Instant.now().toString()) }
                 listOf("parcel_notifications", "user_notifications").forEach { table ->
                     val filters = if (table == "user_notifications") {
                         mapOf("id" to "eq.$userId", "read_at" to "is.null")
                     } else {
-                        mapOf("recipient_user_id" to "eq.$userId", "read_at" to "is.null")
+                        mapOf("profiles_id" to "eq.$profileId", "read_at" to "is.null")
                     }
                     val response = authenticated { auth ->
                         api.patch(table, filters, apiKey, auth, "return=minimal", update)
