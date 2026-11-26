@@ -51,11 +51,21 @@ cleanup() {
 trap cleanup EXIT
 
 print_edge_log() {
-  echo "---- resident-registration Edge Function log (last 120 lines) ----" >&2
+  echo "---- resident-registration CLI log (last 120 lines) ----" >&2
   if [[ -f "$edge_log" ]]; then
     tail -n 120 "$edge_log" >&2 || true
   else
-    echo "Edge Function log file is missing." >&2
+    echo "Edge Function CLI log file is missing." >&2
+  fi
+
+  # functions serve forwards request handling to Supabase's Edge Runtime
+  # container; runtime exceptions are written to that container's stdout.
+  if command -v docker >/dev/null 2>&1; then
+    while IFS= read -r container_name; do
+      [[ -n "$container_name" ]] || continue
+      echo "---- Docker logs: $container_name (last 120 lines) ----" >&2
+      docker logs --tail 120 "$container_name" 2>&1 >&2 || true
+    done < <(docker ps -a --format '{{.Names}}' | grep -Ei 'edge.?runtime|functions' || true)
   fi
 }
 
@@ -89,6 +99,27 @@ SQL
 )"
 if [[ "$key_count" != "1" ]]; then
   echo "Expected exactly one active seeded Unit Access Key for the registration fixture." >&2
+  exit 1
+fi
+
+# Exercise the exact rate-limit RPC through PostgREST with the service-role
+# credential before starting Deno. This separates database/RPC issues from
+# Edge Runtime networking and environment-variable issues.
+rpc_fingerprint="$(printf '%s' "$SUPABASE_SERVICE_ROLE_KEY:203.0.113.20" | sha256sum | cut -c1-64)"
+rpc_payload="$(jq -n --arg fingerprint "$rpc_fingerprint" \
+  '{p_ip_fingerprint:$fingerprint,p_max_attempts:1,p_window_seconds:900}')"
+rpc_status="$(curl --silent --show-error --max-time 20 \
+  --output "$work_dir/rate-limit-rpc.json" \
+  --write-out '%{http_code}' \
+  -X POST \
+  -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+  -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+  -H "Content-Type: application/json" \
+  --data "$rpc_payload" \
+  "$SUPABASE_URL/rest/v1/rpc/consume_unit_access_key_attempt")"
+if [[ "$rpc_status" != "200" ]] || ! jq -e '. == true' "$work_dir/rate-limit-rpc.json" >/dev/null; then
+  echo "Service-role rate-limit RPC preflight failed (HTTP $rpc_status)." >&2
+  jq . "$work_dir/rate-limit-rpc.json" >&2 || true
   exit 1
 fi
 
