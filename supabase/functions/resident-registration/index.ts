@@ -79,7 +79,6 @@ async function resolveUnitKey(rawKey: string) {
 
 async function resolveOnly(req: Request, input: Record<string, unknown>) {
   if (!(await enforceKeyAttemptLimit(req))) {
-    stageLog(registrationStage, "rejected");
     return json(429, {
       success: false,
       code: "too_many_attempts",
@@ -132,6 +131,7 @@ async function registerResident(req: Request, input: Record<string, unknown>) {
   };
   stageLog(registrationStage, "start");
   if (!(await enforceKeyAttemptLimit(req))) {
+    stageLog(registrationStage, "rejected");
     return json(429, {
       success: false,
       code: "too_many_attempts",
