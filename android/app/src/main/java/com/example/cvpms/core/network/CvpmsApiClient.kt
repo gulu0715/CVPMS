@@ -505,41 +505,64 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         }.getOrDefault(value)
 
     private suspend fun parcels(): JsonObject {
-        val currentUserId = string(currentAuthUser(), "id")
-        val rows = asArray(select("parcels", mapOf("select" to "*,residential_units!parcels_unit_id_fkey(block_name,floor_label,unit_number),parcel_collections!parcel_collections_parcel_id_fkey(collected_by,verified_by,verified_at)", "order" to "received_at.desc")))
-        val shares = asArray(select("parcel_shares", mapOf("select" to "id,parcel_id,owner_user_id_snapshot,shared_with_user_id,revoked_at", "revoked_at" to "is.null")))
+        val me = profileMe()
+        val currentProfileId = required(me, "profiles_id")
+        val currentAuthId = required(currentAuthUser(), "id")
+        val rows = asArray(select("parcels", mapOf(
+            "select" to "parcels_id,residential_units_id,recipient_name_snapshot,courier_name,tracking_reference,description,status,received_at,notified_at,parcel_label,residential_units!parcels_residential_units_id_fkey(block_name,floor_label,unit_number),parcel_recipients!parcel_recipients_parcels_id_fkey(profiles_id),parcel_collections!parcel_collections_parcels_id_fkey(parcel_collections_id,parcel_collection_verifiers!parcel_collection_verifiers_parcel_collections_id_fkey(verified_at))",
+            "order" to "received_at.desc",
+        )))
+        val shares = asArray(select("parcel_shares", mapOf(
+            "select" to "parcel_shares_id,parcels_id,revoked_at,parcel_share_owners!parcel_share_owners_parcel_shares_id_fkey(profiles_id),parcel_share_recipients!parcel_share_recipients_parcel_shares_id_fkey(profiles_id)",
+            "revoked_at" to "is.null",
+        )))
         val data = JsonArray()
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
             val source = row.asJsonObject
-            val parcelId = string(source, "id")
-            val owned = source.get("recipient_user_id")?.takeUnless { it.isJsonNull }?.asString
-            val parcelShares = shares.filter { it.isJsonObject && string(it.asJsonObject, "parcel_id") == parcelId }
-            val shared = parcelShares.firstOrNull { it.isJsonObject && string(it.asJsonObject, "shared_with_user_id") == currentUserId }
-                ?: parcelShares.firstOrNull { it.isJsonObject && string(it.asJsonObject, "owner_user_id_snapshot") == currentUserId }
+            val parcelId = string(source, "parcels_id")
+            val recipient = firstObject(source.get("parcel_recipients") ?: JsonNull.INSTANCE)
+            val ownerProfilesId = recipient?.let { string(it, "profiles_id") }.orEmpty()
+            val parcelShares = shares.filter { it.isJsonObject && string(it.asJsonObject, "parcels_id") == parcelId }
+            val shared = parcelShares.firstOrNull { item ->
+                val delegate = firstObject(item.asJsonObject.get("parcel_share_recipients") ?: JsonNull.INSTANCE)
+                delegate?.let { string(it, "profiles_id") == currentProfileId } == true
+            } ?: parcelShares.firstOrNull { item ->
+                val owner = firstObject(item.asJsonObject.get("parcel_share_owners") ?: JsonNull.INSTANCE)
+                owner?.let { string(it, "profiles_id") == currentProfileId } == true
+            }
+            val sharedDelegate = shared?.asJsonObject?.let {
+                firstObject(it.get("parcel_share_recipients") ?: JsonNull.INSTANCE)
+            }
+            val collection = firstObject(source.get("parcel_collections") ?: JsonNull.INSTANCE)
+            val verifier = collection?.let {
+                firstObject(it.get("parcel_collection_verifiers") ?: JsonNull.INSTANCE)
+            }
+            val ownerApiId = if (ownerProfilesId == currentProfileId) currentAuthId else ownerProfilesId
             data.add(JsonObject().apply {
-                add("id", source.get("id") ?: JsonNull.INSTANCE)
-                add("unit_id", source.get("unit_id") ?: JsonNull.INSTANCE)
+                add("id", source.get("parcels_id") ?: JsonNull.INSTANCE)
+                add("unit_id", source.get("residential_units_id") ?: JsonNull.INSTANCE)
                 addProperty("unit_code", unitCode(objectOrNull(source, "residential_units")))
                 val recipientNameSnapshot = string(source, "recipient_name_snapshot")
-                addProperty("recipient_name", if (owned == null) "Unassigned" else recipientNameSnapshot.ifBlank { "Resident" })
-                addProperty("recipient_user_id", owned ?: "")
-                addProperty("is_owner", owned == currentUserId)
-                addProperty("is_shared_with_me", shared != null && string(shared.asJsonObject, "shared_with_user_id") == currentUserId)
-                addProperty("share_id", shared?.asJsonObject?.let { string(it, "id") } ?: "")
-                addProperty("shared_with_user_id", shared?.asJsonObject?.let { string(it, "shared_with_user_id") } ?: "")
+                addProperty("recipient_name", if (ownerProfilesId.isBlank()) "Unassigned" else recipientNameSnapshot.ifBlank { "Resident" })
+                addProperty("recipient_user_id", ownerApiId)
+                addProperty("recipient_profiles_id", ownerProfilesId)
+                addProperty("is_owner", ownerProfilesId == currentProfileId)
+                addProperty("is_shared_with_me", sharedDelegate?.let { string(it, "profiles_id") == currentProfileId } == true)
+                addProperty("share_id", shared?.asJsonObject?.let { string(it, "parcel_shares_id") } ?: "")
+                addProperty("shared_with_profiles_id", sharedDelegate?.let { string(it, "profiles_id") }.orEmpty())
                 addProperty("active_share_count", parcelShares.size)
                 addProperty("parcel_label", string(source, "parcel_label"))
                 addProperty("courier_company", string(source, "courier_name"))
                 addProperty("tracking_number", string(source, "tracking_reference"))
                 addProperty("description", string(source, "description"))
                 val notifiedAt = string(source, "notified_at")
-                addProperty("notification_status", parcelNotificationStatus(!owned.isNullOrBlank(), notifiedAt))
+                addProperty("notification_status", parcelNotificationStatus(ownerProfilesId.isNotBlank(), notifiedAt))
                 addProperty("notification_created_at", notifiedAt)
                 addProperty("access_type", when {
-                    owned == currentUserId -> "OWNER"
-                    shared != null && string(shared.asJsonObject, "shared_with_user_id") == currentUserId -> "DELEGATE"
-                    owned.isNullOrBlank() -> "UNASSIGNED"
+                    ownerProfilesId == currentProfileId -> "OWNER"
+                    sharedDelegate?.let { string(it, "profiles_id") == currentProfileId } == true -> "DELEGATE"
+                    ownerProfilesId.isBlank() -> "UNASSIGNED"
                     else -> "STAFF"
                 })
                 addProperty("status", when (string(source, "status")) {
@@ -547,13 +570,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     else -> upper(string(source, "status"))
                 })
                 addProperty("received_at", string(source, "received_at"))
-                val collectionValue = source.get("parcel_collections")
-                val collection = when {
-                    collectionValue?.isJsonObject == true -> collectionValue.asJsonObject
-                    collectionValue?.isJsonArray == true -> collectionValue.asJsonArray.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
-                    else -> null
-                }
-                addProperty("collected_at", collection?.let { string(it, "verified_at") }.orEmpty())
+                addProperty("collected_at", verifier?.let { string(it, "verified_at") }.orEmpty())
             })
         }
         return success(data, "Parcel records loaded.")
@@ -564,19 +581,21 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         val data = JsonArray()
         if (role == "GUARD") {
             val rows = asArray(select("parcels", mapOf(
-                "select" to "id,unit_id,recipient_user_id,recipient_name_snapshot,parcel_label,courier_name,tracking_reference,description,status,received_at,residential_units!parcels_unit_id_fkey(block_name,floor_label,unit_number)",
+                "select" to "parcels_id,residential_units_id,recipient_name_snapshot,parcel_label,courier_name,tracking_reference,description,status,received_at,residential_units!parcels_residential_units_id_fkey(block_name,floor_label,unit_number),parcel_recipients!parcel_recipients_parcels_id_fkey(profiles_id)",
                 "status" to "in.(received,notified)",
-                "recipient_user_id" to "not.is.null",
                 "order" to "received_at.asc",
             )))
             rows.forEach { row ->
                 if (!row.isJsonObject) return@forEach
                 val source = row.asJsonObject
+                val owner = firstObject(source.get("parcel_recipients") ?: JsonNull.INSTANCE)
+                if (owner == null) return@forEach
                 val unit = objectOrNull(source, "residential_units")
                 data.add(JsonObject().apply {
-                    add("id", source.get("id") ?: JsonNull.INSTANCE)
-                    add("parcel_id", source.get("id") ?: JsonNull.INSTANCE)
-                    add("recipient_user_id", source.get("recipient_user_id") ?: JsonNull.INSTANCE)
+                    add("id", source.get("parcels_id") ?: JsonNull.INSTANCE)
+                    add("parcel_id", source.get("parcels_id") ?: JsonNull.INSTANCE)
+                    add("recipient_profiles_id", owner.get("profiles_id") ?: JsonNull.INSTANCE)
+                    add("recipient_user_id", owner.get("profiles_id") ?: JsonNull.INSTANCE)
                     addProperty("unit_code", unitCode(unit))
                     addProperty("recipient_name", string(source, "recipient_name_snapshot").ifBlank { "Resident" })
                     addProperty("parcel_label", string(source, "parcel_label"))
@@ -590,21 +609,24 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             }
             return success(data, "Parcels awaiting secure handover loaded.")
         }
-        val rows = asArray(select("parcel_collections", mapOf("select" to "*,parcels!parcel_collections_parcel_id_fkey(id,unit_id,recipient_name_snapshot,parcel_label,courier_name,tracking_reference,description,residential_units!parcels_unit_id_fkey(block_name,floor_label,unit_number))", "order" to "verified_at.desc")))
+        val rows = asArray(select("parcel_collections", mapOf(
+            "select" to "parcel_collections_id,parcels_id,parcels!parcel_collections_parcels_id_fkey(parcels_id,residential_units_id,recipient_name_snapshot,parcel_label,courier_name,tracking_reference,description,residential_units!parcels_residential_units_id_fkey(block_name,floor_label,unit_number)),parcel_collection_verifiers!parcel_collection_verifiers_parcel_collections_id_fkey(verified_at)",
+        )))
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
             val source = row.asJsonObject
             val parcel = objectOrNull(source, "parcels")
+            val verifier = firstObject(source.get("parcel_collection_verifiers") ?: JsonNull.INSTANCE)
             data.add(JsonObject().apply {
-                add("id", source.get("id") ?: JsonNull.INSTANCE)
-                add("parcel_id", source.get("parcel_id") ?: JsonNull.INSTANCE)
-                addProperty("unit_code", unitCode(parcel?.getAsJsonObject("residential_units")))
+                add("id", source.get("parcel_collections_id") ?: JsonNull.INSTANCE)
+                add("parcel_id", parcel?.get("parcels_id") ?: JsonNull.INSTANCE)
+                addProperty("unit_code", unitCode(parcel?.let { objectOrNull(it, "residential_units") }))
                 addProperty("recipient_name", string(parcel ?: JsonObject(), "recipient_name_snapshot"))
                 addProperty("parcel_label", string(parcel ?: JsonObject(), "parcel_label"))
                 addProperty("courier_company", string(parcel ?: JsonObject(), "courier_name"))
                 addProperty("tracking_number", string(parcel ?: JsonObject(), "tracking_reference"))
                 addProperty("description", string(parcel ?: JsonObject(), "description"))
-                addProperty("collected_at", string(source, "verified_at"))
+                addProperty("collected_at", verifier?.let { string(it, "verified_at") }.orEmpty())
                 addProperty("status", "COLLECTED")
             })
         }
