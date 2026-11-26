@@ -134,9 +134,9 @@ fi
 # Stage-by-stage service preflight. This deliberately bypasses the Edge Function
 # so Auth, Profile/PostgREST, Membership RPC and password Session can be
 # confirmed independently before the HTTP registration path is exercised.
-stage_run_id="\${GITHUB_RUN_ID:-local-$(date +%s)-$}"
-stage_attempt="\${GITHUB_RUN_ATTEMPT:-1}"
-stage_email="ci.stage-probe.\${stage_run_id}.\${stage_attempt}@cvpms.test"
+stage_run_id="${GITHUB_RUN_ID:-local-$(date +%s)-$}"
+stage_attempt="${GITHUB_RUN_ATTEMPT:-1}"
+stage_email="ci.stage-probe.${stage_run_id}.${stage_attempt}@cvpms.test"
 stage_password='CVPMS-Register-Test-2026#'
 stage_user_id=""
 
@@ -147,14 +147,14 @@ stage_request() {
   local key="$4"
   local body="$5"
   local output="$6"
-  local prefer="\${7:-}"
+  local prefer="${7:-}"
   local status
   local -a headers
   headers=(-H "apikey: $key" -H "Authorization: Bearer $key" -H "Content-Type: application/json")
   if [[ -n "$prefer" ]]; then headers+=(-H "Prefer: $prefer"); fi
   status="$(curl --silent --show-error --max-time 30 \
     --output "$output" --write-out '%{http_code}' \
-    -X "$method" "\${headers[@]}" --data "$body" "$url")"
+    -X "$method" "${headers[@]}" --data "$body" "$url")"
   echo "Registration stage probe [$label]: HTTP $status" >&2
   if [[ "$status" != 2* ]]; then
     jq '{code,error,error_code,message,msg,hint,details}' "$output" >&2 2>/dev/null || cat "$output" >&2
