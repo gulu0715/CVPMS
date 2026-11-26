@@ -3,7 +3,7 @@
 -- and physical retirement of compatibility relationships.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(22);
+select extensions.plan(24);
 
 select extensions.has_column('public','unit_memberships','residential_units_id','UnitMemberships exposes its target ResidentialUnits FK');
 select extensions.has_column('public','unit_memberships','profiles_id','UnitMemberships exposes its target Profiles FK');
@@ -167,6 +167,27 @@ select extensions.ok(
   and to_regprocedure('app_private.sync_parcel_collection_relationships()') is null
   and to_regprocedure('app_private.sync_parcel_share_relationships()') is null,
   'Legacy relationship synchronization triggers and functions are retired'
+);
+
+select extensions.ok(
+  not exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname in ('public','app_private')
+      and p.prosrc ~* '(^|[^a-z0-9_])(unit_id|user_id|created_by|preapproval_id|parcel_id|authorized_user_id|recipient_user_id|actor_id|received_by|checked_in_by|checked_out_by|collected_by|verified_by|owner_user_id_snapshot|shared_with_user_id)([^a-z0-9_]|$)'
+  ),
+  'No active RPC or trigger function body references any retired flattened relationship or actor column'
+);
+
+select extensions.ok(
+  not exists (
+    select 1
+    from pg_policies
+    where coalesce(qual,'') || ' ' || coalesce(with_check,'')
+      ~* '(^|[^a-z0-9_])(unit_id|user_id|created_by|preapproval_id|parcel_id|authorized_user_id|recipient_user_id|actor_id|received_by|checked_in_by|checked_out_by|collected_by|verified_by|owner_user_id_snapshot|shared_with_user_id)([^a-z0-9_]|$)'
+  ),
+  'No active RLS policy expression references any retired flattened relationship or actor column'
 );
 
 select * from extensions.finish();
