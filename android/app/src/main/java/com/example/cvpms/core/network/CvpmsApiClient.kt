@@ -294,8 +294,19 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 data.addProperty("Collections (last 24 hours)", collections.size())
             }
             else -> {
-                val units = asArray(select("unit_memberships", mapOf("select" to "residential_units_id", "is_active" to "eq.true")))
-                val preapprovals = asArray(select("visitor_pre_approvals", mapOf("select" to "visitor_pre_approvals_id")))
+                val profileId = required(me, "profiles_id")
+                // RLS intentionally lets Residents inspect other active memberships and
+                // visitor pre-approvals in their shared Unit. Dashboard "My" counters
+                // must still match the personal My Unit / My Visitor Passes read models.
+                val units = asArray(select("unit_memberships", mapOf(
+                    "select" to "residential_units_id",
+                    "profiles_id" to "eq.$profileId",
+                    "is_active" to "eq.true",
+                )))
+                val preapprovals = asArray(select("visitor_pre_approvals", mapOf(
+                    "select" to "visitor_pre_approvals_id",
+                    "profiles_id" to "eq.$profileId",
+                )))
                 val visitors = asArray(select("visitor_records", mapOf("select" to "visitor_records_id")))
                 val parcels = asArray(select("parcels", mapOf("select" to "parcels_id", "status" to "in.(received,notified)")))
                 val notifications = asArray(select("parcel_notifications", mapOf("select" to "parcel_notifications_id", "read_at" to "is.null")))
