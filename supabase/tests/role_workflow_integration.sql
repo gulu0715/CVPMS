@@ -355,5 +355,15 @@ select extensions.ok(
        where parcels_id=current_setting('cvpms.test.workflow_parcel_id')::uuid
          and profiles_id=current_setting('cvpms.test.alicia_profiles_id')::uuid) = 0,
   'parcel receipt, share and revocation notifications remain private to their named recipients');
+select extensions.ok(
+  exists (
+    select 1 from public.parcels parcel
+    join public.parcel_receivers receiver on receiver.parcels_id=parcel.parcels_id
+    join public.parcel_recipients recipient on recipient.parcels_id=parcel.parcels_id
+    where parcel.parcels_id=current_setting('cvpms.test.workflow_parcel_id')::uuid
+      and receiver.profiles_id=current_setting('cvpms.test.guard_profiles_id')::uuid
+      and recipient.profiles_id=current_setting('cvpms.test.chloe_profiles_id')::uuid
+  ),
+  'Guard parcel intake stores the receiving staff and selected Resident Owner in separate normalized entities');
 select * from extensions.finish();
 rollback;
