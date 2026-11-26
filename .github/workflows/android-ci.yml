@@ -201,6 +201,8 @@ jobs:
       - name: Build signed Release APK and AAB
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_FILE: ${{ github.workspace }}/android/release.keystore
         run: ./gradlew --no-daemon assembleRelease bundleRelease
 
       - name: Verify signed Release outputs
@@ -223,7 +225,10 @@ jobs:
           mkdir -p artifacts
           cp android/app/build/outputs/apk/release/app-release.apk artifacts/
           cp android/app/build/outputs/bundle/release/app-release.aab artifacts/
-          sha256sum artifacts/* > artifacts/SHA256SUMS.txt
+          checksum_files=(artifacts/app-debug.apk)
+          if [[ -s artifacts/app-release.apk ]]; then checksum_files+=(artifacts/app-release.apk); fi
+          if [[ -s artifacts/app-release.aab ]]; then checksum_files+=(artifacts/app-release.aab); fi
+          sha256sum "${checksum_files[@]}" > artifacts/SHA256SUMS.txt
 
       - name: Package clean source ZIP
         run: |
