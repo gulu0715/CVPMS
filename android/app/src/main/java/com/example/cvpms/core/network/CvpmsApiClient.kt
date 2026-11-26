@@ -213,7 +213,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     }
 
     private fun normalizeUnit(unit: JsonObject): JsonObject = JsonObject().apply {
-        add("id", unit.get("id") ?: JsonNull.INSTANCE)
+        add("id", unit.get("residential_units_id") ?: JsonNull.INSTANCE)
         addProperty("unit_code", unitCode(unit))
         addProperty("block", string(unit, "block_name"))
         addProperty("unit_number", string(unit, "unit_number"))
@@ -226,12 +226,14 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         val userId = string(authUser, "id")
         if (userId.isBlank()) throw IOException("The authenticated user ID was not returned.")
         val profileRows = asArray(
-            select("profiles", mapOf("select" to "id,full_name,phone,app_role,account_status,created_at", "id" to "eq.$userId"))
+            select("profiles", mapOf("select" to "profiles_id,id,full_name,phone,app_role,account_status,created_at", "id" to "eq.$userId"))
         )
         val profile = profileRows.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
             ?: throw IOException("Your CVPMS profile has not been created. Please contact the administrator.")
+        val profileId = string(profile, "profiles_id")
+        if (profileId.isBlank()) throw IOException("Your CVPMS Profile identifier is missing.")
         val memberships = asArray(
-            select("unit_memberships", mapOf("select" to "unit_id", "user_id" to "eq.$userId", "is_active" to "eq.true"))
+            select("unit_memberships", mapOf("select" to "residential_units_id", "profiles_id" to "eq.$profileId", "is_active" to "eq.true"))
         )
         val role = string(profile, "app_role", "resident").uppercase()
         val status = profileStatus(string(profile, "account_status", "pending"))
@@ -246,11 +248,11 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         }
         if (role == "RESIDENT") {
             val activeMembership = memberships.firstOrNull { it.isJsonObject }
-            val unitId = activeMembership?.asJsonObject?.let { string(it, "unit_id") }.orEmpty()
+            val unitId = activeMembership?.asJsonObject?.let { string(it, "residential_units_id") }.orEmpty()
             if (unitId.isNotBlank()) {
                 val unit = firstObject(select("residential_units", mapOf(
-                    "select" to "id,block_name,unit_number,floor_label",
-                    "id" to "eq.$unitId",
+                    "select" to "residential_units_id,block_name,unit_number,floor_label",
+                    "residential_units_id" to "eq.$unitId",
                 )))
                 if (unit != null) {
                     data.addProperty("unit_id", unitId)
@@ -268,9 +270,9 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         when (role) {
             "ADMIN" -> {
                 val accounts = asArray(rpc("admin_list_accounts"))
-                val units = asArray(select("residential_units", mapOf("select" to "id")))
-                val visitors = asArray(select("visitor_records", mapOf("select" to "id", "status" to "eq.checked_in")))
-                val parcels = asArray(select("parcels", mapOf("select" to "id", "status" to "in.(received,notified)")))
+                val units = asArray(select("residential_units", mapOf("select" to "residential_units_id")))
+                val visitors = asArray(select("visitor_records", mapOf("select" to "visitor_records_id", "status" to "eq.checked_in")))
+                val parcels = asArray(select("parcels", mapOf("select" to "parcels_id", "status" to "in.(received,notified)")))
                 data.addProperty("Accounts", accounts.size())
                 data.addProperty("Residents", accounts.count { it.isJsonObject && string(it.asJsonObject, "app_role") == "resident" && string(it.asJsonObject, "account_status") == "active" })
                 data.addProperty("Residential units", units.size())
@@ -278,20 +280,20 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 data.addProperty("Parcels awaiting collection", parcels.size())
             }
             "GUARD" -> {
-                val visitors = asArray(select("visitor_records", mapOf("select" to "id", "status" to "eq.checked_in")))
+                val visitors = asArray(select("visitor_records", mapOf("select" to "visitor_pre_approvals_id", "status" to "eq.checked_in")))
                 val parcels = asArray(select("parcels", mapOf("select" to "id", "status" to "in.(received,notified)")))
                 val since = java.time.Instant.now().minus(1, java.time.temporal.ChronoUnit.DAYS)
-                val collections = asArray(select("parcel_collections", mapOf("select" to "id", "verified_at" to "gte.$since")))
+                val collections = asArray(select("parcel_collections", mapOf("select" to "parcel_collections_id", "verified_at" to "gte.$since")))
                 data.addProperty("Visitors on site", visitors.size())
                 data.addProperty("Parcels awaiting collection", parcels.size())
                 data.addProperty("Collections (last 24 hours)", collections.size())
             }
             else -> {
-                val units = asArray(select("unit_memberships", mapOf("select" to "unit_id", "is_active" to "eq.true")))
+                val units = asArray(select("unit_memberships", mapOf("select" to "residential_units_id", "is_active" to "eq.true")))
                 val preapprovals = asArray(select("visitor_pre_approvals", mapOf("select" to "id")))
                 val visitors = asArray(select("visitor_records", mapOf("select" to "id")))
                 val parcels = asArray(select("parcels", mapOf("select" to "id", "status" to "in.(received,notified)")))
-                val notifications = asArray(select("parcel_notifications", mapOf("select" to "id", "read_at" to "is.null")))
+                val notifications = asArray(select("parcel_notifications", mapOf("select" to "parcel_notifications_id", "read_at" to "is.null")))
                 data.addProperty("My units", units.size())
                 data.addProperty("Visitor passes", preapprovals.size())
                 data.addProperty("Visitor records", visitors.size())
@@ -305,8 +307,11 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     }
 
     private suspend fun units(): JsonObject {
-        val rows = asArray(select("residential_units", mapOf("select" to "*", "order" to "block_name.asc,unit_number.asc")))
-        val memberships = asArray(select("unit_memberships", mapOf("select" to "unit_id", "is_active" to "eq.true")))
+        val rows = asArray(select("residential_units", mapOf(
+            "select" to "residential_units_id,block_name,unit_number,floor_label,is_active,created_at,updated_at",
+            "order" to "block_name.asc,unit_number.asc",
+        )))
+        val memberships = asArray(select("unit_memberships", mapOf("select" to "residential_units_id", "is_active" to "eq.true")))
         val currentRole = string(profileMe(), "role", "")
         // Older hosted schemas may not yet expose this Admin-only RPC. A missing
         // RPC/schema-cache entry must not block the Units page or be treated as
@@ -325,7 +330,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             if (!row.isJsonObject) return@forEach
             val item = normalizeUnit(row.asJsonObject)
             val id = string(item, "id")
-            item.addProperty("member_count", memberships.count { it.isJsonObject && string(it.asJsonObject, "unit_id") == id })
+            item.addProperty("member_count", memberships.count { it.isJsonObject && string(it.asJsonObject, "residential_units_id") == id })
             if (keyStatuses == null) {
                 item.add("has_active_access_key", JsonNull.INSTANCE)
                 item.addProperty("key_status_unavailable", true)
@@ -346,15 +351,21 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         val rows = asArray(rpc("admin_list_accounts"))
         // This read model is only reached through the Admin-only account routes.
         // Include active Unit links so Account Details can show the real assignment.
+        val profileRows = asArray(select("profiles", mapOf(
+            "select" to "profiles_id,id",
+        )))
+        val profileIdsByAuthId = profileRows.filter { it.isJsonObject }.associate {
+            string(it.asJsonObject, "id") to string(it.asJsonObject, "profiles_id")
+        }
         val membershipRows = asArray(select("unit_memberships", mapOf(
-            "select" to "user_id,unit_id,is_active",
+            "select" to "profiles_id,residential_units_id,is_active",
             "is_active" to "eq.true",
         )))
         val unitRows = asArray(select("residential_units", mapOf(
-            "select" to "id,block_name,floor_label,unit_number",
+            "select" to "residential_units_id,block_name,floor_label,unit_number",
         )))
         val unitCodes = unitRows.filter { it.isJsonObject }.associate { unit ->
-            string(unit.asJsonObject, "id") to unitCode(unit.asJsonObject)
+            string(unit.asJsonObject, "residential_units_id") to unitCode(unit.asJsonObject)
         }
         val data = JsonArray()
         rows.forEach { row ->
@@ -370,16 +381,18 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 addProperty("role", upper(role))
                 addProperty("status", profileStatus(string(source, "account_status")))
                 addProperty("created_at", string(source, "created_at"))
+                val profileId = profileIdsByAuthId[string(source, "user_id")].orEmpty()
+                addProperty("profiles_id", profileId)
                 val accountMemberships = membershipRows.filter { membership ->
-                    membership.isJsonObject && string(membership.asJsonObject, "user_id") == string(source, "user_id")
+                    membership.isJsonObject && string(membership.asJsonObject, "profiles_id") == profileId
                 }
                 val linkedUnits = accountMemberships.mapNotNull { membership ->
-                    val code = unitCodes[string(membership.asJsonObject, "unit_id")].orEmpty()
+                    val code = unitCodes[string(membership.asJsonObject, "residential_units_id")].orEmpty()
                     code.takeIf { it.isNotBlank() }
                 }
                 addProperty("units", linkedUnits.joinToString(", ").ifBlank { "Not assigned" })
                 addProperty("unit", linkedUnits.joinToString(", ").ifBlank { "Not assigned" })
-                addProperty("unit_id", accountMemberships.firstOrNull()?.asJsonObject?.let { string(it, "unit_id") }.orEmpty())
+                addProperty("unit_id", accountMemberships.firstOrNull()?.asJsonObject?.let { string(it, "residential_units_id") }.orEmpty())
                 addProperty("active_unit_count", accountMemberships.size)
             })
         }
