@@ -50,6 +50,15 @@ cleanup() {
 }
 trap cleanup EXIT
 
+print_edge_log() {
+  echo "---- resident-registration Edge Function log (last 120 lines) ----" >&2
+  if [[ -f "$edge_log" ]]; then
+    tail -n 120 "$edge_log" >&2 || true
+  else
+    echo "Edge Function log file is missing." >&2
+  fi
+}
+
 # CI-only temporary Edge Function credentials are written with owner-only permissions.
 {
   # Edge Function workers run inside the Supabase Docker network. Use the
@@ -133,6 +142,7 @@ if [[ "$http_status" != "200" ]] || ! jq -e \
    .data.unit_number == "F1-U1"' "$resolve_response" >/dev/null; then
   echo "Valid Unit Access Key did not resolve to the expected Unit (HTTP $http_status)." >&2
   jq 'del(.data.access,.data.refresh)' "$resolve_response" >&2 || true
+  print_edge_log
   exit 1
 fi
 
@@ -143,6 +153,7 @@ if [[ "$http_status" != "403" ]] || ! jq -e \
   '.success == false and .code == "invalid_unit_access_key"' "$invalid_response" >/dev/null; then
   echo "Invalid Unit Access Key did not return invalid_unit_access_key (HTTP $http_status)." >&2
   jq '{success,code,message}' "$invalid_response" >&2 || true
+  print_edge_log
   exit 1
 fi
 
@@ -165,6 +176,7 @@ if [[ "$http_status" != "200" ]] || ! jq -e \
    (.data.refresh | type == "string" and length > 0)' "$register_response" >/dev/null; then
   echo "Resident registration did not complete successfully (HTTP $http_status)." >&2
   jq '{success,code,message,unit:.data.unit}' "$register_response" >&2 || true
+  print_edge_log
   exit 1
 fi
 
