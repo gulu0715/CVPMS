@@ -2,7 +2,7 @@
 -- Runs only in the isolated local Supabase CI database.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(7);
+select extensions.plan(8);
 
 select extensions.ok(
   not exists (
