@@ -633,9 +633,64 @@ revoke all on function app_private.sync_parcel_collection_relationships() from p
 revoke all on function app_private.sync_parcel_share_relationships() from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
--- 6. Lock down the new relationship tables. Access is through reviewed RPCs
---    and trusted database functions only, not direct Android table access.
+-- 6. Expose relationship rows only through parent-record authorization.
+--    The app can read normalized children, but cannot write them directly.
 -- ---------------------------------------------------------------------------
+
+-- Parcel access is derived from the canonical split Owner/Delegate relations.
+-- Auth user UUIDs remain Profiles.id; normalized child FKs use Profiles.profiles_id.
+create or replace function app_private.can_access_parcel(
+  p_parcel_id uuid,
+  p_user_id uuid
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $function$
+  select
+    p_user_id is not null
+    and exists (
+      select 1
+      from public.parcels parcel
+      join public.profiles viewer
+        on viewer.id = p_user_id
+       and viewer.app_role = 'resident'::public.app_role
+       and viewer.account_status = 'active'::public.account_status
+      join public.parcel_recipients owner_link
+        on owner_link.parcels_id = parcel.parcels_id
+      join public.profiles owner_profile
+        on owner_profile.profiles_id = owner_link.profiles_id
+      where parcel.parcels_id = p_parcel_id
+        and (
+          owner_profile.id = p_user_id
+          or exists (
+            select 1
+            from public.parcel_shares share_row
+            join public.parcel_share_owners share_owner
+              on share_owner.parcel_shares_id = share_row.parcel_shares_id
+             and share_owner.profiles_id = owner_profile.profiles_id
+            join public.parcel_share_recipients share_recipient
+              on share_recipient.parcel_shares_id = share_row.parcel_shares_id
+            join public.profiles delegate_profile
+              on delegate_profile.profiles_id = share_recipient.profiles_id
+             and delegate_profile.id = p_user_id
+             and delegate_profile.app_role = 'resident'::public.app_role
+             and delegate_profile.account_status = 'active'::public.account_status
+            join public.unit_memberships membership
+              on membership.user_id = delegate_profile.id
+             and membership.unit_id = parcel.unit_id
+             and membership.is_active
+            where share_row.parcels_id = parcel.parcels_id
+              and share_row.revoked_at is null
+          )
+        )
+    );
+$function$;
+
+revoke all on function app_private.can_access_parcel(uuid, uuid)
+  from public, anon, authenticated, service_role;
 
 alter table public.visitor_record_check_ins enable row level security;
 alter table public.visitor_record_check_outs enable row level security;
@@ -655,9 +710,98 @@ revoke all on table
   public.parcel_collection_verifiers,
   public.parcel_share_owners,
   public.parcel_share_recipients
-from public, anon, authenticated, service_role;
+from public, anon, service_role;
 
--- Explicitly retain access for the migration/database owner only; no app role
--- receives table grants in Phase 1.
+grant select on table
+  public.visitor_record_check_ins,
+  public.visitor_record_check_outs,
+  public.parcel_receivers,
+  public.parcel_recipients,
+  public.parcel_collection_collectors,
+  public.parcel_collection_verifiers,
+  public.parcel_share_owners,
+  public.parcel_share_recipients
+to authenticated;
+
+drop policy if exists visitor_record_check_ins_read_parent on public.visitor_record_check_ins;
+create policy visitor_record_check_ins_read_parent
+on public.visitor_record_check_ins for select to authenticated
+using (
+  exists (
+    select 1 from public.visitor_records vr
+    where vr.visitor_records_id = visitor_record_check_ins.visitor_records_id
+  )
+);
+
+drop policy if exists visitor_record_check_outs_read_parent on public.visitor_record_check_outs;
+create policy visitor_record_check_outs_read_parent
+on public.visitor_record_check_outs for select to authenticated
+using (
+  exists (
+    select 1 from public.visitor_records vr
+    where vr.visitor_records_id = visitor_record_check_outs.visitor_records_id
+  )
+);
+
+drop policy if exists parcel_receivers_read_staff on public.parcel_receivers;
+create policy parcel_receivers_read_staff
+on public.parcel_receivers for select to authenticated
+using (
+  (select app_private.is_guard()) or (select app_private.is_admin())
+);
+
+drop policy if exists parcel_recipients_read_authorized_parent on public.parcel_recipients;
+create policy parcel_recipients_read_authorized_parent
+on public.parcel_recipients for select to authenticated
+using (
+  exists (
+    select 1 from public.parcels p
+    where p.parcels_id = parcel_recipients.parcels_id
+  )
+);
+
+drop policy if exists parcel_collection_collectors_read_authorized_parent on public.parcel_collection_collectors;
+create policy parcel_collection_collectors_read_authorized_parent
+on public.parcel_collection_collectors for select to authenticated
+using (
+  exists (
+    select 1
+    from public.parcel_collections c
+    where c.parcel_collections_id = parcel_collection_collectors.parcel_collections_id
+  )
+);
+
+drop policy if exists parcel_collection_verifiers_read_authorized_parent on public.parcel_collection_verifiers;
+create policy parcel_collection_verifiers_read_authorized_parent
+on public.parcel_collection_verifiers for select to authenticated
+using (
+  exists (
+    select 1
+    from public.parcel_collections c
+    where c.parcel_collections_id = parcel_collection_verifiers.parcel_collections_id
+  )
+);
+
+drop policy if exists parcel_share_owners_read_authorized_parent on public.parcel_share_owners;
+create policy parcel_share_owners_read_authorized_parent
+on public.parcel_share_owners for select to authenticated
+using (
+  exists (
+    select 1 from public.parcel_shares s
+    where s.parcel_shares_id = parcel_share_owners.parcel_shares_id
+  )
+);
+
+drop policy if exists parcel_share_recipients_read_authorized_parent on public.parcel_share_recipients;
+create policy parcel_share_recipients_read_authorized_parent
+on public.parcel_share_recipients for select to authenticated
+using (
+  exists (
+    select 1 from public.parcel_shares s
+    where s.parcel_shares_id = parcel_share_recipients.parcel_shares_id
+  )
+);
+
+notify pgrst, 'reload schema';
 
 commit;
