@@ -61,9 +61,9 @@ begin
     );
   end loop;
 
-  insert into public.residential_units(block_name, unit_number, floor_label)
+  insert into public.residential_units as inserted_unit (block_name, unit_number, floor_label)
   values (trim(p_block_name), trim(p_unit_number), trim(p_floor_label))
-  returning residential_units_id into v_residential_units_id;
+  returning inserted_unit.residential_units_id into v_residential_units_id;
 
   insert into app_private.registration_access_keys(
     residential_units_id, key_hash, key_value, label, is_active
