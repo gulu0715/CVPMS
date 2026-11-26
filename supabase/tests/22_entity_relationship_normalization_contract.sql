@@ -1,4 +1,4 @@
--- CVPMS 23-entity Phase 1 relationship normalization contract.
+-- CVPMS 22-entity Phase 1 relationship normalization contract.
 -- Run only against the isolated local Supabase database after all migrations
 -- and the local demo fixture seed.
 begin;

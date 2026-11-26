@@ -1,4 +1,4 @@
--- CVPMS final 23-entity target FK contract.
+-- CVPMS final 22-entity target FK contract.
 -- Verifies target names, validated FKs, parent primary keys, nullability,
 -- and physical retirement of compatibility relationships.
 begin;

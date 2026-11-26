@@ -46,7 +46,7 @@ select extensions.ok(
      and actual.column_name=expected.column_name
     where actual.column_name is null or actual.is_nullable <> 'NO'
   ),
-  'All required Auth identity and target relationship FKs are NOT NULL across the 23-entity model'
+  'All required Auth identity and target relationship FKs are NOT NULL across the 22-entity model'
 );
 
 select extensions.ok(
