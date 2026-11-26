@@ -61,7 +61,7 @@ The `id` column is intentionally retained only as an Auth UUID FK on `profiles` 
 
 ## 5. Trusted Edge Function internal RPCs
 
-Only the trusted `resident-registration` Edge Function may invoke these using server-side service-role credentials. They are not public Android RPCs:
+Only the trusted `resident-registration` Edge Function may invoke these using server-side service-role credentials. They are not public Android RPCs: The database role guards recognize both the legacy `request.jwt.claim.role` setting and the modern `request.jwt.claims` JSON claim; each RPC still retains its service-role-only execution grant.
 
 - `consume_unit_access_key_attempt(...)` — rate-limits key resolve / registration attempts by recording allowed attempts in `public.audit_logs` under `action = 'unit_access_key_attempt'` and `entity_type = 'registration_rate_limit'`. The HMAC-based IP fingerprint is stored in `entity_id`; a transaction-level advisory lock serializes requests for the same fingerprint. Any still-active legacy window counts are backfilled during migration. Rate-limit rows older than 24 hours are pruned; ordinary business audit rows are untouched. No separate rate-limit table remains.
 - `resolve_unit_access_key(p_unit_access_key text)` — returns the exact active `residential_units_id` and Block/Floor/Unit preview.
