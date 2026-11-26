@@ -151,14 +151,21 @@ jobs:
           fi
           echo "Supabase publishable key is configured (value hidden)."
 
-      - name: Build and test Android app
+      - name: Build installable Debug APK
         working-directory: android
         env:
           SUPABASE_URL: https://kungburtizbyaxiifkck.supabase.co
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace clean testDebugUnitTest assembleDebug
+          ./gradlew --no-daemon --stacktrace clean assembleDebug
+
+      - name: Run Android unit tests
+        working-directory: android
+        env:
+          SUPABASE_URL: https://kungburtizbyaxiifkck.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: ./gradlew --no-daemon --stacktrace testDebugUnitTest
 
       # Preserve an installable Debug APK even when optional Release signing secrets are absent.
       - name: Package installable Debug APK
@@ -178,24 +185,27 @@ jobs:
           docker system prune --all --force --volumes
           df -h /
 
-      # GitHub-hosted Linux VMs include /dev/kvm, but the runner user is not
-      # granted access by default. Enable the documented udev rule so the
-      # emulator uses hardware virtualization instead of unsupported/slow TCG.
-      - name: Enable KVM access for Android Emulator
+      # Prefer KVM when the runner exposes it. Fall back to TCG on runners
+      # without accessible /dev/kvm; recent Emulator releases require explicit
+      # opt-in before accepting software CPU emulation.
+      - name: Enable KVM or allow TCG fallback for Android Emulator
         shell: bash
         run: |
           set -euo pipefail
-          test -e /dev/kvm || {
-            echo "::error::This runner does not expose /dev/kvm; Android UI tests require a KVM-capable runner."
-            exit 1
-          }
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          sudo chmod 666 /dev/kvm
-          test -r /dev/kvm && test -w /dev/kvm
-          ls -l /dev/kvm
-          id
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            sudo chmod 666 /dev/kvm
+          fi
+
+          if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+            echo "KVM is available; Android Emulator will use hardware acceleration."
+            ls -l /dev/kvm
+          else
+            echo "::warning::KVM is unavailable to this runner; Android Emulator will use slower TCG mode."
+            echo "ANDROID_I_WANT_MY_TCG=yes" >> "$GITHUB_ENV"
+          fi
 
       - name: Run Android Compose UI smoke tests
         uses: reactivecircus/android-emulator-runner@v2
@@ -205,15 +215,28 @@ jobs:
           arch: x86_64
           disk-size: 2048M
           emulator-boot-timeout: 600
+          disable-linux-hw-accel: auto
           script: |
             set -euo pipefail
             echo "Android emulator: $ANDROID_SERIAL"
             adb -s "$ANDROID_SERIAL" wait-for-device
-            api_level="$(adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\\r')"
-            boot_completed="$(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\\r')"
-            echo "Emulator API level: $api_level; boot completed: $boot_completed"
-            test "$api_level" = "35"
-            test "$boot_completed" = "1"
+            ready=false
+            for attempt in $(seq 1 20); do
+              api_level="$(timeout 20s adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r' || true)"
+              boot_completed="$(timeout 20s adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              echo "Emulator readiness attempt $attempt: API=$api_level boot_completed=$boot_completed"
+              if [[ "$api_level" == "35" && "$boot_completed" == "1" ]]; then
+                ready=true
+                break
+              fi
+              adb reconnect offline >/dev/null 2>&1 || true
+              sleep 5
+            done
+            if [[ "$ready" != "true" ]]; then
+              echo "::error::Android Emulator did not expose a responsive API 35 device."
+              adb devices -l
+              exit 1
+            fi
             cd android
             ./gradlew --no-daemon connectedDebugAndroidTest
 
