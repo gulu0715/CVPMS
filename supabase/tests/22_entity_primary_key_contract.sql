@@ -2,7 +2,7 @@
 -- Runs only in the isolated local Supabase CI database.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(14);
+select extensions.plan(16);
 
 select extensions.ok(
   not exists (
@@ -128,6 +128,15 @@ select extensions.ok(
       and tablename = 'audit_logs'
       and indexname = 'idx_audit_logs_unit_access_key_attempts'
   )
+  and exists (
+    select 1 from pg_indexes
+    where schemaname = 'public'
+      and tablename = 'audit_logs'
+      and indexname = 'idx_audit_logs_unit_access_key_attempts_expiry'
+  )
+  and position('interval ''1 day''' in lower(pg_get_functiondef(
+    'public.consume_unit_access_key_attempt(text,integer,integer)'::regprocedure
+  ))) > 0
   and position('pg_advisory_xact_lock' in lower(pg_get_functiondef(
     'public.consume_unit_access_key_attempt(text,integer,integer)'::regprocedure
   ))) > 0
@@ -299,6 +308,37 @@ select extensions.is(
   public.consume_unit_access_key_attempt(repeat('b', 64), 3, 900),
   true,
   'A different IP fingerprint has an independent rate-limit window'
+);
+
+insert into public.audit_logs (
+  profiles_id, action, entity_type, entity_id, metadata, created_at
+)
+values (
+  null,
+  'unit_access_key_attempt',
+  'registration_rate_limit',
+  repeat('c', 64),
+  jsonb_build_object(
+    'window_started_at', (pg_catalog.clock_timestamp() - interval '2 days')::text,
+    'max_attempts', 3,
+    'window_seconds', 900
+  ),
+  pg_catalog.clock_timestamp() - interval '2 days'
+);
+
+select extensions.is(
+  public.consume_unit_access_key_attempt(repeat('c', 64), 3, 900),
+  true,
+  'A fingerprint whose previous rate-limit record is older than 24 hours can attempt again'
+);
+select extensions.is(
+  (select count(*)::integer
+   from public.audit_logs
+   where action = 'unit_access_key_attempt'
+     and entity_type = 'registration_rate_limit'
+     and entity_id = repeat('c', 64)),
+  1,
+  'Expired rate-limit audit rows are pruned and replaced by one current attempt record'
 );
 
 select * from extensions.finish();

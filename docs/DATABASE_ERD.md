@@ -61,7 +61,7 @@ The CVPMS model contains **22 application-owned entities**. Supabase Auth's `aut
 
 - The 21 public entities have RLS enabled. `RegistrationAccessKeys` is kept in the private `app_private` schema and is not directly readable by client roles.
 - `AuditLogs` records trusted Unit Access Key attempt events using a keyed, non-reversible IP fingerprint. The attempt counter is derived from recent audit events inside a transaction-serialized fixed window; there is no separate rate-limit entity or table.
-- The Edge Function is the only caller of the rate-limit RPC and supplies the fingerprint derived from the trusted proxy IP. The raw IP address is not stored in `AuditLogs`.
+- The Edge Function is the only caller of the rate-limit RPC and supplies the fingerprint derived from the trusted proxy IP. Each allowed attempt is recorded in AuditLogs; only these transient rate-limit entries are pruned after 24 hours. The raw IP address and plaintext Unit Access Key are never stored.
 - `auth.users` remains Supabase-managed and outside the 22 application-owned entities.
 
 ## Physically retired

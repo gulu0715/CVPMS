@@ -8,6 +8,11 @@ create index if not exists idx_audit_logs_unit_access_key_attempts
   where action = 'unit_access_key_attempt'
     and entity_type = 'registration_rate_limit';
 
+create index if not exists idx_audit_logs_unit_access_key_attempts_expiry
+  on public.audit_logs (created_at)
+  where action = 'unit_access_key_attempt'
+    and entity_type = 'registration_rate_limit';
+
 create or replace function public.consume_unit_access_key_attempt(
   p_ip_fingerprint text,
   p_max_attempts integer default 60,
@@ -38,6 +43,13 @@ begin
   );
 
   v_now := pg_catalog.clock_timestamp();
+
+  -- Preserve the previous 24-hour operational-state retention. Only these
+  -- transient rate-limit entries are pruned; business audit history is untouched.
+  delete from public.audit_logs
+  where action = 'unit_access_key_attempt'
+    and entity_type = 'registration_rate_limit'
+    and created_at < v_now - interval '1 day';
 
   select
     nullif(l.metadata ->> 'window_started_at', '')::timestamptz

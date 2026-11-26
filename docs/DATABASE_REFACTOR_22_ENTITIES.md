@@ -61,7 +61,7 @@ This entity had the largest naming collision in the old schema. Previously, `id`
 
 The standalone `app_private.unit_access_key_rate_limits` table is retired by the forward migration `20261127020000_cvpms_consolidate_registration_rate_limits_into_audit_logs.sql`. The trusted `consume_unit_access_key_attempt(...)` RPC now records each allowed attempt in `public.audit_logs` using the HMAC-based IP fingerprint in `entity_id` and the fixed-window metadata in `metadata`.
 
-A transaction-level advisory lock serializes attempts for the same fingerprint before the recent audit events are counted. This preserves the per-IP fixed-window limit under concurrent requests without adding another CVPMS entity. The raw IP address and the plaintext Unit Access Key are not written to AuditLogs. Requests beyond the configured limit are rejected without creating additional audit rows.
+A transaction-level advisory lock serializes attempts for the same fingerprint before the recent audit events are counted. This preserves the per-IP fixed-window limit under concurrent requests without adding another CVPMS entity. The raw IP address and the plaintext Unit Access Key are not written to AuditLogs. Rate-limit records older than 24 hours are pruned, matching the previous operational-state retention; ordinary business audit records are never removed by this cleanup.
 
 ### Former row IDs
 
