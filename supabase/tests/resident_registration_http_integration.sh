@@ -23,7 +23,6 @@ for command_name in curl jq psql sha256sum supabase; do
 done
 
 work_dir="$(mktemp -d)"
-env_file="$work_dir/edge.env"
 edge_log="$work_dir/edge-runtime.log"
 resolve_response="$work_dir/resolve.json"
 invalid_response="$work_dir/invalid.json"
@@ -51,33 +50,44 @@ cleanup() {
 trap cleanup EXIT
 
 print_edge_log() {
-  echo "---- resident-registration CLI log (last 120 lines) ----" >&2
+  echo "---- resident-registration CLI log (last 160 lines) ----" >&2
   if [[ -f "$edge_log" ]]; then
-    tail -n 120 "$edge_log" >&2 || true
+    tail -n 160 "$edge_log" >&2 || true
   else
     echo "Edge Function CLI log file is missing." >&2
   fi
 
-  # functions serve forwards request handling to Supabase's Edge Runtime
-  # container; runtime exceptions are written to that container's stdout.
+  if [[ -n "$edge_pid" ]]; then
+    if kill -0 "$edge_pid" 2>/dev/null; then
+      echo "Edge Function CLI process is still running (PID $edge_pid)." >&2
+      ps -o pid,ppid,stat,etime,args -p "$edge_pid" >&2 || true
+    else
+      echo "Edge Function CLI process exited (PID $edge_pid)." >&2
+      wait "$edge_pid" 2>/dev/null
+      echo "Edge Function CLI exit code: $?" >&2
+    fi
+  fi
+
+  # Include all Supabase container names/statuses because CLI/runtime naming
+  # may change between Supabase CLI versions.
   if command -v docker >/dev/null 2>&1; then
-    while IFS= read -r container_name; do
-      [[ -n "$container_name" ]] || continue
-      echo "---- Docker logs: $container_name (last 120 lines) ----" >&2
-      docker logs --tail 120 "$container_name" 2>&1 >&2 || true
-    done < <(docker ps -a --format '{{.Names}}' | grep -Ei 'edge.?runtime|functions' || true)
+    echo "---- Supabase Docker containers ----" >&2
+    docker ps -a --no-trunc --format '{{.ID}} {{.Names}} {{.Status}}' |
+      grep -Ei 'supabase|edge.?runtime|functions' >&2 || true
+    while IFS= read -r container_id; do
+      [[ -n "$container_id" ]] || continue
+      echo "---- Docker logs: $container_id (last 160 lines) ----" >&2
+      docker logs --tail 160 "$container_id" 2>&1 >&2 || true
+    done < <(docker ps -a --no-trunc --format '{{.ID}} {{.Names}}' |
+      awk 'tolower($0) ~ /edge.?runtime|functions/ {print $1}' || true)
   fi
 }
 
-# CI-only temporary Edge Function credentials are written with owner-only permissions.
-{
-  # Edge Function workers run inside the Supabase Docker network. Use the
-  # internal API gateway here; the host-side API_URL is only for curl below.
-  printf 'SUPABASE_URL=%s\n' "http://kong:8000"
-  printf 'SUPABASE_ANON_KEY=%s\n' "$SUPABASE_ANON_KEY"
-  printf 'SUPABASE_SERVICE_ROLE_KEY=%s\n' "$SUPABASE_SERVICE_ROLE_KEY"
-} > "$env_file"
-chmod 600 "$env_file"
+# The Supabase CLI injects SUPABASE_URL, SUPABASE_ANON_KEY and
+# SUPABASE_SERVICE_ROLE_KEY into the local Edge Runtime automatically.
+# Do not pass those reserved SUPABASE_* names through --env-file: the CLI
+# explicitly rejects them and a successful OPTIONS response can be a Kong
+# preflight response even while the function upstream is unavailable.
 
 # The seed fixture defines this 32-character key deterministically for Block A / Floor 1 / Unit 1.
 unit_key="$(printf '%s' 'MAPLE-UNIT:A:1:1' | sha256sum | cut -c1-32)"
@@ -124,29 +134,44 @@ if [[ "$rpc_status" != "200" ]] || ! jq -e '. == true' "$work_dir/rate-limit-rpc
   exit 1
 fi
 
-supabase functions serve resident-registration --env-file "$env_file" >"$edge_log" 2>&1 &
+supabase functions serve resident-registration >"$edge_log" 2>&1 &
 edge_pid="$!"
 
+# OPTIONS may be answered by Kong even when the Edge Function upstream is
+# missing. Probe the actual Deno handler with an intentionally unknown action;
+# its stable 400 response proves the function is serving without consuming a
+# Unit Access Key rate-limit attempt.
+probe_payload='{"action":"__cvpms_readiness_probe__"}'
 ready=0
 for attempt in $(seq 1 60); do
-  if curl --silent --show-error --fail --max-time 3 \
-    -X OPTIONS \
+  if ! kill -0 "$edge_pid" 2>/dev/null; then
+    echo "Resident registration Edge Function CLI exited before the handler became ready." >&2
+    print_edge_log
+    exit 1
+  fi
+
+  probe_status="$(curl --silent --show-error --max-time 3 \
+    --output "$work_dir/readiness.json" \
+    --write-out '%{http_code}' \
+    -X POST \
     -H "apikey: $SUPABASE_ANON_KEY" \
-    "$SUPABASE_URL/functions/v1/resident-registration" \
-    >/dev/null 2>&1; then
+    -H "Content-Type: application/json" \
+    --data "$probe_payload" \
+    "$SUPABASE_URL/functions/v1/resident-registration" 2>/dev/null || true)"
+
+  if [[ "$probe_status" == "400" ]] && jq -e \
+    '.success == false and .message == "Unknown registration action."' \
+    "$work_dir/readiness.json" >/dev/null 2>&1; then
     ready=1
     break
-  fi
-  if ! kill -0 "$edge_pid" 2>/dev/null; then
-    echo "Resident registration Edge Function exited before becoming ready:" >&2
-    cat "$edge_log" >&2
-    exit 1
   fi
   sleep 2
 done
 if [[ "$ready" != "1" ]]; then
-  echo "Resident registration Edge Function did not become ready:" >&2
-  cat "$edge_log" >&2
+  echo "Resident registration Edge Function handler did not become ready." >&2
+  echo "Last readiness HTTP status: ${probe_status:-none}" >&2
+  jq . "$work_dir/readiness.json" >&2 2>/dev/null || true
+  print_edge_log
   exit 1
 fi
 
