@@ -33,6 +33,12 @@ edge_pid=""
 created_user_id=""
 
 cleanup() {
+  if [[ -n "${stage_user_id:-}" ]]; then
+    curl --silent --show-error --max-time 20 -X DELETE \
+      -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+      -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+      "$SUPABASE_URL/auth/v1/admin/users/$stage_user_id" >/dev/null || true
+  fi
   if [[ -n "$created_user_id" ]]; then
     curl --silent --show-error --fail-with-body \
       -X DELETE \
@@ -115,6 +121,107 @@ if [[ "$key_count" != "1" ]]; then
   echo "Expected exactly one active seeded Unit Access Key for the registration fixture." >&2
   exit 1
 fi
+
+# Stage-by-stage service preflight. This deliberately bypasses the Edge Function
+# so Auth, Profile/PostgREST, Membership RPC and password Session can be
+# confirmed independently before the HTTP registration path is exercised.
+stage_run_id="\${GITHUB_RUN_ID:-local-$(date +%s)-$}"
+stage_attempt="\${GITHUB_RUN_ATTEMPT:-1}"
+stage_email="ci.stage-probe.\${stage_run_id}.\${stage_attempt}@cvpms.test"
+stage_password='CVPMS-Register-Test-2026#'
+stage_user_id=""
+
+stage_request() {
+  local label="$1"
+  local method="$2"
+  local url="$3"
+  local key="$4"
+  local body="$5"
+  local output="$6"
+  local prefer="\${7:-}"
+  local status
+  local -a headers
+  headers=(-H "apikey: $key" -H "Authorization: Bearer $key" -H "Content-Type: application/json")
+  if [[ -n "$prefer" ]]; then headers+=(-H "Prefer: $prefer"); fi
+  status="$(curl --silent --show-error --max-time 30 \
+    --output "$output" --write-out '%{http_code}' \
+    -X "$method" "\${headers[@]}" --data "$body" "$url")"
+  echo "Registration stage probe [$label]: HTTP $status" >&2
+  if [[ "$status" != 2* ]]; then
+    jq '{code,error,error_code,message,msg,hint,details}' "$output" >&2 2>/dev/null || cat "$output" >&2
+    return 1
+  fi
+  return 0
+}
+
+# A. Auth Admin createUser
+stage_auth_payload="$(jq -n --arg email "$stage_email" --arg password "$stage_password" \
+  '{email:$email,password:$password,email_confirm:true,user_metadata:{full_name:"CI Stage Probe",phone:"012-555-0198"}}')"
+stage_request "Auth.createUser" POST "$SUPABASE_URL/auth/v1/admin/users" \
+  "$SUPABASE_SERVICE_ROLE_KEY" "$stage_auth_payload" "$work_dir/stage-auth.json"
+stage_user_id="$(jq -er '.id' "$work_dir/stage-auth.json")"
+echo "Registration stage probe [Auth.createUser]: user created (id recorded, not printed)." >&2
+
+# B. Profile upsert via PostgREST, using the same payload and conflict key as the Edge Function.
+stage_profile_payload="$(jq -n --arg id "$stage_user_id" \
+  '{id:$id,full_name:"CI Stage Probe",phone:"012-555-0198",app_role:"resident",account_status:"active"}')"
+stage_request "Profile.upsert" POST \
+  "$SUPABASE_URL/rest/v1/profiles?on_conflict=id" "$SUPABASE_SERVICE_ROLE_KEY" \
+  "$stage_profile_payload" "$work_dir/stage-profile.json" "resolution=merge-duplicates,return=representation"
+if ! jq -e --arg id "$stage_user_id" \
+  'length == 1 and .[0].id == $id and .[0].app_role == "resident" and .[0].account_status == "active"' \
+  "$work_dir/stage-profile.json" >/dev/null; then
+  echo "Registration stage probe [Profile.upsert]: response did not contain the expected active Resident profile." >&2
+  jq . "$work_dir/stage-profile.json" >&2 || true
+  exit 1
+fi
+echo "Registration stage probe [Profile.upsert]: active Resident profile confirmed." >&2
+
+# C. Membership assignment RPC
+stage_membership_payload="$(jq -n --arg user_id "$stage_user_id" --arg unit_id "$expected_unit_id" \
+  '{p_user_id:$user_id,p_residential_units_id:$unit_id}')"
+stage_request "Membership RPC" POST \
+  "$SUPABASE_URL/rest/v1/rpc/resident_assign_unit_after_registration" \
+  "$SUPABASE_SERVICE_ROLE_KEY" "$stage_membership_payload" "$work_dir/stage-membership.json"
+stage_membership_state="$(psql "$DATABASE_URL" -X -A -t -q -v ON_ERROR_STOP=1 \
+  -v user_id="$stage_user_id" -v unit_id="$expected_unit_id" <<'SQL'
+select case when exists (
+  select 1 from public.profiles p
+  join public.unit_memberships m on m.profiles_id = p.profiles_id
+  where p.id = :'user_id'::uuid
+    and m.residential_units_id = :'unit_id'::uuid
+    and m.is_active
+) then 'ok' else 'missing_active_membership' end;
+SQL
+)"
+if [[ "$stage_membership_state" != "ok" ]]; then
+  echo "Registration stage probe [Membership RPC]: RPC returned success but active membership is missing ($stage_membership_state)." >&2
+  exit 1
+fi
+echo "Registration stage probe [Membership RPC]: active Unit membership confirmed." >&2
+
+# D. Password Session creation with the public/publishable key
+stage_session_payload="$(jq -n --arg email "$stage_email" --arg password "$stage_password" \
+  '{email:$email,password:$password}')"
+stage_request "Session.password grant" POST \
+  "$SUPABASE_URL/auth/v1/token?grant_type=password" "$SUPABASE_ANON_KEY" \
+  "$stage_session_payload" "$work_dir/stage-session.json"
+if ! jq -e '.access_token|type == "string" and length > 0' "$work_dir/stage-session.json" >/dev/null ||
+   ! jq -e '.refresh_token|type == "string" and length > 0' "$work_dir/stage-session.json" >/dev/null; then
+  echo "Registration stage probe [Session.password grant]: access/refresh token missing." >&2
+  jq '{error,error_code,message}' "$work_dir/stage-session.json" >&2 || true
+  exit 1
+fi
+echo "Registration stage probe [Session.password grant]: access and refresh tokens confirmed." >&2
+
+# Remove the probe identity before the actual Edge Function registration test.
+curl --silent --show-error --max-time 20 --fail-with-body \
+  -X DELETE -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+  -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+  "$SUPABASE_URL/auth/v1/admin/users/$stage_user_id" >/dev/null
+stage_user_id=""
+echo "Registration stage probes passed independently: Auth -> Profile -> Membership RPC -> Session." >&2
+
 
 # Exercise the exact rate-limit RPC through PostgREST with the service-role
 # credential before starting Deno. This separates database/RPC issues from
