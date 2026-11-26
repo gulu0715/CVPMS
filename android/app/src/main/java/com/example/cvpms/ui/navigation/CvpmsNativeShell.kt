@@ -225,42 +225,30 @@ private fun nativeMenuSections(role: String): List<NativeNavSection> = when (rol
     )
     else -> listOf(
         NativeNavSection("OVERVIEW", "概览", listOf("dashboard")),
-        NativeNavSection("HOUSEHOLD", "家庭", listOf("household")),
+        NativeNavSection("UNIT & HOUSEHOLD", "住宅与家庭", listOf("units", "household")),
         NativeNavSection("VISITOR MANAGEMENT", "访客管理", listOf("preapprovals", "visitors")),
         NativeNavSection("PARCEL MANAGEMENT", "包裹管理", listOf("parcels", "collections")),
         NativeNavSection("ACCOUNT & UPDATES", "账号与通知", listOf("notifications", "profile")),
     )
 }
 
-private fun nativeNavigationFor(role:String):List<NativeNavItem> = when(role) {
-    "ADMIN"->listOf(
-        NativeNavItem("dashboard","Dashboard","Community overview",Icons.Outlined.Dashboard),
-        NativeNavItem("accounts","User Account Management","Account access and roles",Icons.Outlined.PeopleAlt),
-        NativeNavItem("units","Unit Management","Residential units",Icons.Outlined.HomeWork),
-        NativeNavItem("residents","Resident Management","Resident membership",Icons.Outlined.PeopleAlt),
-        NativeNavItem("visitors","Visitor Record Management","Check-in and check-out",Icons.Outlined.Badge),
-        NativeNavItem("preapprovals","Visitor Pre-Approval Management","Visitor passes",Icons.Outlined.QrCode2),
-        NativeNavItem("parcels","Parcel Receiving Management","Received parcels",Icons.Outlined.Inventory2),
-        NativeNavItem("collections","Parcel Collection Management","Verified collections",Icons.Outlined.Verified),
-        NativeNavItem("notifications","Notifications","Parcel notifications",Icons.Outlined.Notifications),
-        NativeNavItem("profile","Profile","Account settings",Icons.Outlined.AccountCircle))
-    "GUARD"->listOf(
-        NativeNavItem("dashboard","Dashboard","Gate operations",Icons.Outlined.Dashboard),
-        NativeNavItem("units","Residential Units","Browse Block, Floor and Unit",Icons.Outlined.HomeWork),
-        NativeNavItem("visitors","Visitor Record Management","Walk-in and visitor history",Icons.Outlined.Badge),
-        NativeNavItem("qrvalidate","Visitor QR Validation","Scan one-time pass",Icons.Outlined.QrCodeScanner),
-        NativeNavItem("parcels","Parcel Receiving Management","Receive parcel",Icons.Outlined.Inventory2),
-        NativeNavItem("collections","Parcel Collection Management","Verify collection code",Icons.Outlined.Verified),
-        NativeNavItem("profile","Profile","Account settings",Icons.Outlined.AccountCircle))
-    else->listOf(
-        NativeNavItem("dashboard","Home","Your community",Icons.Outlined.Dashboard),
-        NativeNavItem("household","Household Members","Residents linked to your Unit",Icons.Outlined.PeopleAlt),
-        NativeNavItem("preapprovals","My Visitor Passes","Create passes for your visitors",Icons.Outlined.QrCode2),
-        NativeNavItem("visitors","My Visitor Records","Review your visitor history",Icons.Outlined.Badge),
-        NativeNavItem("parcels","My Parcels","Your parcels and shared parcels",Icons.Outlined.Inventory2),
-        NativeNavItem("collections","My Collection Records","Completed parcel collections",Icons.Outlined.Verified),
-        NativeNavItem("notifications","Notifications","Your personal updates",Icons.Outlined.Notifications),
-        NativeNavItem("profile","Profile","Account settings",Icons.Outlined.AccountCircle))
+private fun nativeNavigationFor(role: String): List<NativeNavItem> {
+    val catalog = listOf(
+        NativeNavItem("dashboard", "Dashboard", "Community overview", Icons.Outlined.Dashboard),
+        NativeNavItem("accounts", "User Account Management", "Account access and roles", Icons.Outlined.PeopleAlt),
+        NativeNavItem("units", "Unit Management", "Residential units", Icons.Outlined.HomeWork),
+        NativeNavItem("residents", "Resident Management", "Resident membership", Icons.Outlined.PeopleAlt),
+        NativeNavItem("household", "Household Members", "Residents linked to your Unit", Icons.Outlined.PeopleAlt),
+        NativeNavItem("visitors", "Visitor Record Management", "Check-in and check-out", Icons.Outlined.Badge),
+        NativeNavItem("preapprovals", "Visitor Pre-Approval Management", "Visitor passes", Icons.Outlined.QrCode2),
+        NativeNavItem("qrvalidate", "Visitor QR Validation", "Scan one-time pass", Icons.Outlined.QrCodeScanner),
+        NativeNavItem("parcels", "Parcel Receiving Management", "Received parcels", Icons.Outlined.Inventory2),
+        NativeNavItem("collections", "Parcel Collection Management", "Verified collections", Icons.Outlined.Verified),
+        NativeNavItem("notifications", "Notifications", "Personal updates", Icons.Outlined.Notifications),
+        NativeNavItem("profile", "Profile", "Account settings", Icons.Outlined.AccountCircle),
+    ).associateBy { it.route }
+
+    return nativeNavigationRouteIds(role).mapNotNull(catalog::get)
 }
 private fun bottomLabel(route:String, role:String)=when(route){
     "dashboard" -> "Home"
@@ -282,6 +270,7 @@ private fun localizedRouteTitle(route:String, role:String):String = tx(
         route == "visitors" && role == "RESIDENT" -> "My Visitor Records"
         route == "parcels" && role == "RESIDENT" -> "My Parcels"
         route == "notifications" && role == "RESIDENT" -> "Notifications"
+        route == "units" && role == "RESIDENT" -> "My Unit"
         route == "dashboard" -> "Dashboard"
         route == "accounts" -> "User Account Management"
         route == "residents" -> "Resident Management"
@@ -302,6 +291,7 @@ private fun localizedRouteTitle(route:String, role:String):String = tx(
         route == "visitors" && role == "RESIDENT" -> "我的访客记录"
         route == "parcels" && role == "RESIDENT" -> "我的包裹"
         route == "notifications" && role == "RESIDENT" -> "通知"
+        route == "units" && role == "RESIDENT" -> "我的住宅单位"
         route == "dashboard" -> "控制台"
         route == "accounts" -> "用户账号管理"
         route == "residents" -> "住户管理"
@@ -325,6 +315,7 @@ private fun localizedRouteSubtitle(route:String, role:String):String = tx(
         route == "visitors" && role == "RESIDENT" -> "Review your visitor history"
         route == "parcels" && role == "RESIDENT" -> "Parcels assigned to you or shared with you"
         route == "notifications" && role == "RESIDENT" -> "Updates about visitors and parcels"
+        route == "units" && role == "RESIDENT" -> "View your active residential Unit"
         route == "dashboard" -> "Community overview"
         route == "accounts" -> "Account access and roles"
         route == "residents" -> "Manage resident membership records"
@@ -344,6 +335,7 @@ private fun localizedRouteSubtitle(route:String, role:String):String = tx(
         route == "visitors" && role == "RESIDENT" -> "查看访客出入记录"
         route == "parcels" && role == "RESIDENT" -> "分配给你或与你共享的包裹"
         route == "notifications" && role == "RESIDENT" -> "访客与包裹动态"
+        route == "units" && role == "RESIDENT" -> "查看已关联的住宅单位"
         route == "dashboard" -> "社区概览"
         route == "accounts" -> "账号与权限"
         route == "residents" -> "管理已关联单位的住户资料"
