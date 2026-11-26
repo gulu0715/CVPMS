@@ -3,7 +3,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(5);
+select extensions.plan(7);
 
 select extensions.ok(
   exists (
@@ -27,6 +27,18 @@ select extensions.ok(
   position('request.jwt.claim.role' in pg_get_functiondef('public.consume_unit_access_key_attempt(text,integer,integer)'::regprocedure)) > 0
   and position('request.jwt.claims' in pg_get_functiondef('public.consume_unit_access_key_attempt(text,integer,integer)'::regprocedure)) > 0,
   'role guard supports both legacy and modern PostgREST JWT claim settings'
+);
+
+select extensions.ok(
+  position('request.jwt.claims' in pg_get_functiondef('public.resident_assign_unit_after_registration(uuid,uuid)'::regprocedure)) > 0
+  and position('pg_has_role' in pg_get_functiondef('public.resident_assign_unit_after_registration(uuid,uuid)'::regprocedure)) > 0,
+  'registration membership RPC supports modern JWT claims and preserves the service-role membership fallback'
+);
+
+select extensions.ok(
+  position('request.jwt.claims' in pg_get_functiondef('public.resident_change_unit_after_key(uuid,uuid)'::regprocedure)) > 0
+  and position('pg_has_role' in pg_get_functiondef('public.resident_change_unit_after_key(uuid,uuid)'::regprocedure)) > 0,
+  'Unit-change RPC supports modern JWT claims and preserves the service-role membership fallback'
 );
 
 select pg_catalog.set_config('request.jwt.claim.role', '', true);
