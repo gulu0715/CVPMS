@@ -432,6 +432,11 @@ declare
   v_checkin_profiles_id uuid;
   v_checkout_profiles_id uuid;
 begin
+  if new.checked_in_by is null and new.checked_in_at is null
+     and new.checked_out_by is null and new.checked_out_at is null then
+    return new;
+  end if;
+
   select p.profiles_id into v_checkin_profiles_id
   from public.profiles p
   where p.id = new.checked_in_by;
@@ -491,6 +496,8 @@ declare
   v_receiver_profiles_id uuid;
   v_recipient_profiles_id uuid;
 begin
+  if new.received_by is null then return new; end if;
+
   select p.profiles_id into v_receiver_profiles_id
   from public.profiles p
   where p.id = new.received_by;
@@ -536,6 +543,10 @@ declare
   v_collector_profiles_id uuid;
   v_verifier_profiles_id uuid;
 begin
+  if new.collected_by is null and new.verified_by is null and new.verified_at is null then
+    return new;
+  end if;
+
   select p.profiles_id into v_collector_profiles_id
   from public.profiles p
   where p.id = new.collected_by;
@@ -574,6 +585,10 @@ declare
   v_owner_profiles_id uuid;
   v_recipient_profiles_id uuid;
 begin
+  if new.owner_user_id_snapshot is null and new.shared_with_user_id is null then
+    return new;
+  end if;
+
   select p.profiles_id into v_owner_profiles_id
   from public.profiles p
   where p.id = new.owner_user_id_snapshot;
@@ -682,7 +697,7 @@ as $function$
               on membership.user_id = delegate_profile.id
              and membership.unit_id = parcel.unit_id
              and membership.is_active
-            where share_row.parcels_id = parcel.parcels_id
+            where share_row.parcel_id = parcel.id
               and share_row.revoked_at is null
           )
         )

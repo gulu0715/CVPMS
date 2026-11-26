@@ -1838,8 +1838,8 @@ private fun ShareParcelDialog(
     var expanded by remember { mutableStateOf(false) }
     val eligible = members.filter {
         it.isJsonObject &&
-            it.asJsonObject.get("user_id")?.asString != ownerUserId &&
-            it.asJsonObject.get("unit_id")?.asString == unitId
+            it.asJsonObject.get("profiles_id")?.asString != ownerUserId &&
+            it.asJsonObject.get("residential_units_id")?.asString == unitId
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1863,7 +1863,7 @@ private fun ShareParcelDialog(
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         eligible.forEach { element ->
                             val member = element.asJsonObject
-                            val id = member.get("user_id")?.asString.orEmpty()
+                            val id = member.get("profiles_id")?.asString.orEmpty()
                             val label = displayOrDash(member.get("display_name")?.takeUnless { it.isJsonNull }?.asString)
                             DropdownMenuItem(text = { Text(label) }, onClick = {
                                 selectedId = id
@@ -2210,7 +2210,7 @@ private fun ParcelReceiveDialog(
                                 loadingResidents = false
                                 if (loadedResidents.size() == 1 && loadedResidents[0].isJsonObject) {
                                     val onlyResident = loadedResidents[0].asJsonObject
-                                    selectedResidentId = onlyResident.get("user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                    selectedResidentId = onlyResident.get("profiles_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                                     selectedResidentLabel = displayOrDash(onlyResident.get("full_name")?.takeUnless { it.isJsonNull }?.asString)
                                 }
                             }
@@ -2255,7 +2255,7 @@ private fun ParcelReceiveDialog(
                                 DropdownMenuItem(
                                     text = { Text(displayOrDash(resident.get("full_name")?.takeUnless { it.isJsonNull }?.asString)) },
                                     onClick = {
-                                        selectedResidentId = resident.get("user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                        selectedResidentId = resident.get("profiles_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                                         selectedResidentLabel = displayOrDash(resident.get("full_name")?.takeUnless { it.isJsonNull }?.asString)
                                         unassignedRecipient = false
                                         residentExpanded = false
@@ -2312,8 +2312,8 @@ private fun ParcelReceiveDialog(
                 onClick = {
                     onSubmit(JsonObject().apply {
                         addProperty("unit_id", selectedUnitId)
-                        if (unassignedRecipient) add("recipient_user_id", JsonNull.INSTANCE)
-                        else addProperty("recipient_user_id", selectedResidentId)
+                        if (unassignedRecipient) add("recipient_profiles_id", JsonNull.INSTANCE)
+                        else addProperty("recipient_profiles_id", selectedResidentId)
                         addProperty("courier_company", courierValue)
                         addProperty("parcel_label", parcelLabel.trim())
                         if (tracking.isNotBlank()) addProperty("tracking_number", tracking.trim())
@@ -2688,7 +2688,7 @@ private fun VerifyCollectionDialog(
     onConfirm: (String, String) -> Unit,
 ) {
     val soleCollector = if (collectors.size() == 1 && collectors[0].isJsonObject) collectors[0].asJsonObject else null
-    val soleCollectorId = soleCollector?.get("user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+    val soleCollectorId = soleCollector?.get("profiles_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
     val soleCollectorName = displayOrDash(soleCollector?.get("full_name")?.takeUnless { it.isJsonNull }?.asString)
     val soleCollectorType = displayOrDash(soleCollector?.get("authorization_type")?.takeUnless { it.isJsonNull }?.asString)
     var selectedCollectorId by remember(collectors) { mutableStateOf(soleCollectorId) }
@@ -2770,7 +2770,7 @@ private fun VerifyCollectionDialog(
                                 collectors.forEach { element ->
                                     if (element.isJsonObject) {
                                         val collector = element.asJsonObject
-                                        val id = collector.get("user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                        val id = collector.get("profiles_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                                         val label = "${displayOrDash(collector.get("full_name")?.takeUnless { it.isJsonNull }?.asString)} · ${displayOrDash(collector.get("authorization_type")?.takeUnless { it.isJsonNull }?.asString)}"
                                         DropdownMenuItem(text = { Text(label) }, onClick = {
                                             selectedCollectorId = id
@@ -3500,7 +3500,7 @@ private fun AssignParcelOwnerDialog(
                                 DropdownMenuItem(
                                     text = { Text(displayOrDash(resident.get("full_name")?.takeUnless { it.isJsonNull }?.asString)) },
                                     onClick = {
-                                        selectedId = resident.get("user_id")?.asString.orEmpty()
+                                        selectedId = resident.get("profiles_id")?.asString.orEmpty()
                                         selectedName = displayOrDash(resident.get("full_name")?.takeUnless { it.isJsonNull }?.asString)
                                         expanded = false
                                     },

@@ -75,22 +75,8 @@ revoke all on function app_private.can_access_parcel(uuid, uuid) from public, an
 grant execute on function app_private.can_access_parcel(uuid, uuid) to authenticated;
 
 -- Retire both legacy-to-child and legacy-to-target-FK synchronization triggers.
-drop trigger if exists trg_sync_visitor_record_relationships on public.visitor_records;
-drop trigger if exists trg_sync_parcel_relationships on public.parcels;
-drop trigger if exists trg_sync_parcel_collection_relationships on public.parcel_collections;
-drop trigger if exists trg_sync_parcel_share_relationships on public.parcel_shares;
-drop trigger if exists trg_unit_memberships_sync_target_fks on public.unit_memberships;
-drop trigger if exists trg_visitor_pre_approvals_sync_target_fks on public.visitor_pre_approvals;
-drop trigger if exists trg_visitor_passes_sync_target_fks on public.visitor_passes;
-drop trigger if exists trg_visitor_records_sync_target_fks on public.visitor_records;
-drop trigger if exists trg_parcels_sync_target_fks on public.parcels;
-drop trigger if exists trg_parcel_collection_credentials_sync_target_fks on public.parcel_collection_credentials;
-drop trigger if exists trg_parcel_collections_sync_target_fks on public.parcel_collections;
-drop trigger if exists trg_parcel_notifications_sync_target_fks on public.parcel_notifications;
-drop trigger if exists trg_parcel_shares_sync_target_fks on public.parcel_shares;
-drop trigger if exists trg_audit_logs_sync_target_fks on public.audit_logs;
 
--- The old columns are now historical compatibility values, not required write inputs.
+-- Old columns remain nullable compatibility fields; new RPCs write the target keys and split entities.
 alter table public.unit_memberships alter column unit_id drop not null, alter column user_id drop not null;
 alter table public.visitor_pre_approvals alter column unit_id drop not null, alter column created_by drop not null;
 alter table public.visitor_passes alter column preapproval_id drop not null;
@@ -967,6 +953,182 @@ end;
 $function$;
 revoke all on function public.resident_get_household_overview() from public, anon;
 grant execute on function public.resident_get_household_overview() to authenticated;
+
+
+drop function if exists public.admin_update_unit(uuid, text, text, text, boolean);
+create function public.admin_update_unit(
+  p_residential_units_id uuid,
+  p_block_name text,
+  p_unit_number text,
+  p_floor_label text,
+  p_is_active boolean
+)
+returns void language plpgsql security definer set search_path = ''
+as $function$
+declare
+  v_was_active boolean;
+  v_cancelled integer := 0;
+  v_admin_profiles_id uuid := (select app_private.current_profile_id());
+begin
+  if not (select app_private.is_admin()) then raise exception 'admin_required'; end if;
+  select is_active into v_was_active
+  from public.residential_units
+  where residential_units_id = p_residential_units_id for update;
+  if not found then raise exception 'unit_not_found'; end if;
+
+  update public.residential_units
+  set block_name = trim(p_block_name), unit_number = trim(p_unit_number),
+      floor_label = nullif(trim(p_floor_label), ''), is_active = p_is_active, updated_at = now()
+  where residential_units_id = p_residential_units_id;
+
+  if v_was_active and not p_is_active then
+    update public.visitor_pre_approvals
+    set status = 'cancelled', updated_at = now()
+    where residential_units_id = p_residential_units_id
+      and status in ('pending'::public.preapproval_status, 'approved'::public.preapproval_status);
+    get diagnostics v_cancelled = row_count;
+  end if;
+
+  insert into public.audit_logs(profiles_id, action, entity_type, entity_id, metadata)
+  values (
+    v_admin_profiles_id, 'unit_updated', 'residential_unit', p_residential_units_id::text,
+    jsonb_build_object('is_active', p_is_active, 'cancelled_preapprovals', v_cancelled)
+  );
+end;
+$function$;
+revoke all on function public.admin_update_unit(uuid, text, text, text, boolean) from public, anon;
+grant execute on function public.admin_update_unit(uuid, text, text, text, boolean) to authenticated;
+
+drop function if exists public.admin_remove_resident_from_unit(uuid, uuid);
+create function public.admin_remove_resident_from_unit(p_profiles_id uuid, p_residential_units_id uuid)
+returns jsonb language plpgsql security definer set search_path = ''
+as $function$
+declare
+  v_role public.app_role;
+  v_unit_active boolean;
+  v_share record;
+  v_other_profiles_id uuid;
+  v_new_key text;
+  v_revoked_shares integer := 0;
+  v_revoked_credentials integer := 0;
+  v_unassigned_parcels integer := 0;
+  v_admin_profiles_id uuid := (select app_private.current_profile_id());
+begin
+  if not (select app_private.is_admin()) then raise exception 'admin_required'; end if;
+
+  select app_role into v_role from public.profiles
+  where profiles_id = p_profiles_id for update;
+  if not found then raise exception 'resident_profile_not_found'; end if;
+  if v_role <> 'resident'::public.app_role then raise exception 'resident_account_required'; end if;
+
+  select is_active into v_unit_active from public.residential_units
+  where residential_units_id = p_residential_units_id for update;
+  if not found then raise exception 'unit_not_found'; end if;
+
+  perform 1 from public.unit_memberships
+  where profiles_id = p_profiles_id and residential_units_id = p_residential_units_id and is_active
+  for update;
+  if not found then raise exception 'active_unit_membership_not_found'; end if;
+
+  perform 1 from public.parcels p
+  where p.residential_units_id = p_residential_units_id
+    and (
+      exists (select 1 from public.parcel_recipients r where r.parcels_id = p.parcels_id and r.profiles_id = p_profiles_id)
+      or exists (
+        select 1 from public.parcel_shares s
+        join public.parcel_share_owners o on o.parcel_shares_id = s.parcel_shares_id
+        join public.parcel_share_recipients d on d.parcel_shares_id = s.parcel_shares_id
+        where s.parcels_id = p.parcels_id and s.revoked_at is null
+          and (o.profiles_id = p_profiles_id or d.profiles_id = p_profiles_id)
+      )
+    )
+  order by p.parcels_id for update;
+
+  for v_share in
+    select s.parcel_shares_id, s.parcels_id,
+           o.profiles_id as owner_profiles_id, d.profiles_id as delegate_profiles_id
+    from public.parcel_shares s
+    join public.parcels p on p.parcels_id = s.parcels_id
+    join public.parcel_share_owners o on o.parcel_shares_id = s.parcel_shares_id
+    join public.parcel_share_recipients d on d.parcel_shares_id = s.parcel_shares_id
+    where p.residential_units_id = p_residential_units_id and s.revoked_at is null
+      and (o.profiles_id = p_profiles_id or d.profiles_id = p_profiles_id)
+    order by s.parcel_shares_id for update of s
+  loop
+    update public.parcel_shares set revoked_at = now()
+    where parcel_shares_id = v_share.parcel_shares_id;
+    v_other_profiles_id := case when v_share.owner_profiles_id = p_profiles_id
+      then v_share.delegate_profiles_id else v_share.owner_profiles_id end;
+    insert into public.parcel_notifications(
+      parcels_id, profiles_id, notification_type, title, message
+    ) values (
+      v_share.parcels_id, v_other_profiles_id, 'parcel_share_revoked',
+      'Parcel sharing ended',
+      'Parcel access changed because a Resident Unit membership changed. Open CVPMS to review your parcel access.'
+    );
+    v_revoked_shares := v_revoked_shares + 1;
+  end loop;
+
+  update public.parcel_collection_credentials c
+  set revoked_at = now()
+  where c.revoked_at is null and c.used_at is null
+    and c.parcels_id in (
+      select p.parcels_id from public.parcels p
+      where p.residential_units_id = p_residential_units_id
+        and (
+          c.profiles_id = p_profiles_id
+          or exists (select 1 from public.parcel_recipients r
+            where r.parcels_id = p.parcels_id and r.profiles_id = p_profiles_id)
+        )
+    );
+  get diagnostics v_revoked_credentials = row_count;
+
+  delete from public.parcel_recipients r
+  using public.parcels p
+  where r.parcels_id = p.parcels_id and r.profiles_id = p_profiles_id
+    and p.residential_units_id = p_residential_units_id
+    and p.status in ('received'::public.parcel_status, 'notified'::public.parcel_status);
+  get diagnostics v_unassigned_parcels = row_count;
+
+  update public.parcels p
+  set status = 'received'::public.parcel_status, notified_at = null, updated_at = now()
+  where p.residential_units_id = p_residential_units_id
+    and p.status in ('received'::public.parcel_status, 'notified'::public.parcel_status)
+    and not exists (select 1 from public.parcel_recipients r where r.parcels_id = p.parcels_id);
+
+  update public.unit_memberships
+  set is_active = false
+  where profiles_id = p_profiles_id and residential_units_id = p_residential_units_id and is_active;
+  if not found then raise exception 'active_unit_membership_not_found'; end if;
+
+  if v_unit_active then
+    v_new_key := public.admin_rotate_unit_access_key(p_residential_units_id);
+  else
+    update app_private.registration_access_keys
+    set is_active = false
+    where residential_units_id = p_residential_units_id and is_active;
+    v_new_key := null;
+  end if;
+
+  insert into public.audit_logs(profiles_id, action, entity_type, entity_id, metadata)
+  values (
+    v_admin_profiles_id, 'resident_removed_from_unit', 'unit_membership', p_profiles_id::text,
+    jsonb_build_object(
+      'residential_units_id', p_residential_units_id, 'profiles_id', p_profiles_id,
+      'unassigned_parcels', v_unassigned_parcels, 'revoked_shares', v_revoked_shares,
+      'revoked_credentials', v_revoked_credentials, 'unit_key_rotated', v_new_key is not null,
+      'unit_key_revoked', not v_unit_active
+    )
+  );
+  return jsonb_build_object(
+    'unit_access_key', v_new_key, 'unit_key_revoked', not v_unit_active,
+    'unassigned_parcels', v_unassigned_parcels, 'revoked_shares', v_revoked_shares,
+    'revoked_credentials', v_revoked_credentials, 'membership_status', 'inactive'
+  );
+end;
+$function$;
+revoke all on function public.admin_remove_resident_from_unit(uuid, uuid) from public, anon;
+grant execute on function public.admin_remove_resident_from_unit(uuid, uuid) to authenticated;
 
 notify pgrst, 'reload schema';
 commit;

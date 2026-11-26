@@ -2,14 +2,15 @@
 -- Run only against an isolated local Supabase database after all migrations.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(38);
+select extensions.plan(40);
 
 select extensions.has_column('public','parcels','recipient_name_snapshot',
   'parcel recipient display name is explicitly a historical snapshot');
-select extensions.ok(not exists (
+select extensions.ok(exists (
   select 1 from information_schema.columns
   where table_schema='public' and table_name='parcels' and column_name='recipient_name'
-), 'legacy live-copy recipient_name column is removed');
+    and is_nullable='YES'
+), 'legacy recipient_name compatibility column is nullable during normalized cutover');
 select extensions.ok(not exists (
   select 1 from information_schema.columns
   where table_schema='public' and table_name='parcels' and column_name='collected_by'
@@ -19,8 +20,10 @@ select extensions.ok(not exists (
   where table_schema='public' and table_name='parcels' and column_name='collected_at'
 ), 'collection timestamp is stored only on parcel_collections');
 
-select extensions.has_column('public','parcel_shares','owner_user_id_snapshot',
-  'share history preserves the Owner identity as a snapshot');
+select extensions.has_column('public','parcel_share_owners','profiles_id',
+  'share Owner is represented by ParcelShareOwners');
+select extensions.has_column('public','parcel_share_recipients','profiles_id',
+  'Delegate is represented by ParcelShareRecipients');
 select extensions.ok(not exists (
   select 1 from information_schema.columns
   where table_schema='public' and table_name='parcel_shares' and column_name='owner_user_id'
@@ -38,20 +41,22 @@ select extensions.ok(exists (
 
 select extensions.has_column('public','parcel_collection_credentials','otp_hash',
   'collection credentials retain only a hashed OTP');
-select extensions.has_column('public','parcel_collection_credentials','authorized_user_id',
-  'each collection credential belongs to one authorized Resident');
+select extensions.has_column('public','parcel_collection_credentials','profiles_id',
+  'each collection credential belongs to one authorized Profile');
 select extensions.ok(not exists (
   select 1 from information_schema.columns
   where table_schema='public' and table_name='parcel_collection_credentials'
     and column_name in ('credential_type','created_by')
 ), 'credential role and creator duplicates are removed and derived from current authorization');
 
-select extensions.has_column('public','parcel_collections','collected_by',
-  'canonical collection event stores the actual Resident collector');
-select extensions.has_column('public','parcel_collections','verified_by',
-  'canonical collection event stores the verifying staff account');
-select extensions.has_column('public','parcel_collections','verified_at',
-  'canonical collection event stores the verification timestamp');
+select extensions.has_column('public','parcel_collections','parcels_id',
+  'canonical collection event references its Parcel');
+select extensions.has_column('public','parcel_collection_collectors','profiles_id',
+  'actual Resident collector is represented by ParcelCollectionCollectors');
+select extensions.has_column('public','parcel_collection_verifiers','profiles_id',
+  'verifying staff Profile is represented by ParcelCollectionVerifiers');
+select extensions.has_column('public','parcel_collection_verifiers','verified_at',
+  'verification timestamp is stored on ParcelCollectionVerifiers');
 
 select extensions.ok((select relrowsecurity from pg_class where oid='public.parcels'::regclass),
   'RLS is enabled on parcels');
@@ -78,14 +83,14 @@ select extensions.ok(exists (
   select 1 from pg_policies
   where schemaname='public' and tablename='parcel_shares'
     and policyname='parcel_shares_read_related'
-    and cmd='SELECT' and qual ilike '%owner_user_id_snapshot%'
+    and cmd='SELECT' and qual ilike '%can_access_parcel%'
     and qual ilike '%revoked_at%'
 ), 'share SELECT policy preserves Owner history and only exposes active Delegate grants');
 select extensions.ok(exists (
   select 1 from pg_policies
   where schemaname='public' and tablename='parcel_notifications'
     and policyname='notifications_read_own'
-    and cmd='SELECT' and qual ilike '%auth.uid%'
+    and cmd='SELECT' and qual ilike '%profiles_id%'
     and qual not ilike '%is_admin%'
     and qual not ilike '%is_guard%'
 ), 'notification inbox is strictly private to its named recipient');
@@ -93,8 +98,8 @@ select extensions.ok(exists (
   select 1 from pg_policies
   where schemaname='public' and tablename='parcel_notifications'
     and policyname='notifications_update_own'
-    and cmd='UPDATE' and qual ilike '%recipient_user_id%'
-    and with_check ilike '%recipient_user_id%'
+    and cmd='UPDATE' and qual ilike '%profiles_id%'
+    and with_check ilike '%profiles_id%'
 ), 'a Resident can update only their own notification row');
 
 select extensions.ok(
@@ -139,25 +144,26 @@ select extensions.ok(
   'private parcel authorization helper is callable by authenticated policies but not anonymous users');
 
 select extensions.ok(
-  position('recipient_name_snapshot' in pg_get_functiondef('public.guard_register_parcel_for_resident(uuid,uuid,text,text,text)'::regprocedure)) > 0
+  position('recipient_name_snapshot' in pg_get_functiondef('public.guard_register_parcel_for_resident(uuid,uuid,text,text,text,text)'::regprocedure)) > 0
   and position('return query select v_id, null::text, null::timestamptz' in pg_get_functiondef('public.guard_register_parcel_for_resident(uuid,uuid,text,text,text)'::regprocedure)) > 0,
   'Guard intake writes the historical name snapshot and never returns OTP plaintext');
 select extensions.ok(
-  position('owner_user_id_snapshot' in pg_get_functiondef('public.resident_share_parcel(uuid,uuid)'::regprocedure)) > 0
-  and position('revoked_at' in pg_get_functiondef('public.resident_share_parcel(uuid,uuid)'::regprocedure)) > 0,
+  position('parcel_share_owners' in pg_get_functiondef('public.resident_share_parcel(uuid,uuid)'::regprocedure)) > 0
+  and position('parcel_share_recipients' in pg_get_functiondef('public.resident_share_parcel(uuid,uuid)'::regprocedure)) > 0,
   'parcel sharing writes immutable Owner history and uses revoked_at for active state');
 select extensions.ok(
   position('credential_type' in lower(pg_get_functiondef('public.resident_generate_parcel_collection_otp(uuid)'::regprocedure))) = 0
   and position('revoked_at' in lower(pg_get_functiondef('public.resident_generate_parcel_collection_otp(uuid)'::regprocedure))) > 0,
   'OTP generation derives authorization from the current Owner/Delegate relationship');
 select extensions.ok(
-  position('recipient_user_id' in lower(pg_get_functiondef('public.guard_verify_parcel_collection_otp(uuid,uuid,text)'::regprocedure))) > 0
-  and position('parcel_collections' in lower(pg_get_functiondef('public.guard_verify_parcel_collection_otp(uuid,uuid,text)'::regprocedure))) > 0
-  and position('collected_at' in lower(pg_get_functiondef('public.guard_verify_parcel_collection_otp(uuid,uuid,text)'::regprocedure))) = 0,
+  position('p_collector_profiles_id' in lower(pg_get_functiondef('public.guard_verify_parcel_collection_otp(uuid,uuid,text)'::regprocedure))) > 0
+  and position('parcel_collection_collectors' in lower(pg_get_functiondef('public.guard_verify_parcel_collection_otp(uuid,uuid,text)'::regprocedure))) > 0
+  and position('parcel_collection_verifiers' in lower(pg_get_functiondef('public.guard_verify_parcel_collection_otp(uuid,uuid,text)'::regprocedure))) > 0,
   'OTP verification rechecks current authorization and writes collection facts only to parcel_collections');
 select extensions.ok(
   position('revoked_at' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) > 0
-  and position('recipient_user_id = null' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) > 0
+  and position('profiles_id' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) > 0
+  and position('parcel_recipients' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) > 0
   and position('recipient_name_snapshot = null' in lower(pg_get_functiondef('public.admin_remove_resident_from_unit(uuid,uuid)'::regprocedure))) = 0,
   'Admin Unit removal revokes shares, returns pending parcels to staff-only queue, and preserves historical name snapshots');
 select extensions.ok(

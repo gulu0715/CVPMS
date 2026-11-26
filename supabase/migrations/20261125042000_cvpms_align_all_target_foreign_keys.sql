@@ -537,4 +537,158 @@ comment on column public.audit_logs.profiles_id is
 comment on column app_private.registration_access_keys.residential_units_id is
   'Normalized ResidentialUnit FK. Nullable for retained legacy/unbound keys; newly generated active Unit keys are Unit-bound.';
 
+
+-- Target-first FK bridge. During the transition, old fixtures/registration SQL may
+-- still send legacy FK columns. New application RPCs may send target FK columns.
+-- These BEFORE INSERT triggers preserve a supplied target FK when legacy columns
+-- are NULL; the compatibility triggers are removed after the remaining old RPCs
+-- and seed scripts are migrated.
+create or replace function app_private.sync_unit_memberships_target_fks()
+returns trigger language plpgsql security definer set search_path = ''
+as $
+begin
+  if new.unit_id is not null then
+    select u.residential_units_id into new.residential_units_id from public.residential_units u where u.id = new.unit_id;
+  end if;
+  if new.user_id is not null then
+    select p.profiles_id into new.profiles_id from public.profiles p where p.id = new.user_id;
+  end if;
+  if new.residential_units_id is null or new.profiles_id is null then raise exception 'UnitMembership target relationships could not be resolved'; end if;
+  return new;
+end;
+$;
+
+create or replace function app_private.sync_visitor_pre_approvals_target_fks()
+returns trigger language plpgsql security definer set search_path = ''
+as $
+begin
+  if new.unit_id is not null then
+    select u.residential_units_id into new.residential_units_id from public.residential_units u where u.id = new.unit_id;
+  end if;
+  if new.created_by is not null then
+    select p.profiles_id into new.profiles_id from public.profiles p where p.id = new.created_by;
+  end if;
+  if new.residential_units_id is null or new.profiles_id is null then raise exception 'VisitorPreApproval target relationships could not be resolved'; end if;
+  return new;
+end;
+$;
+
+create or replace function app_private.sync_visitor_passes_target_fks()
+returns trigger language plpgsql security definer set search_path = ''
+as $
+begin
+  if new.preapproval_id is not null then
+    select v.visitor_pre_approvals_id into new.visitor_pre_approvals_id from public.visitor_pre_approvals v where v.id = new.preapproval_id;
+  end if;
+  if new.visitor_pre_approvals_id is null then raise exception 'VisitorPass parent VisitorPreApproval could not be resolved'; end if;
+  return new;
+end;
+$;
+
+create or replace function app_private.sync_visitor_records_target_fks()
+returns trigger language plpgsql security definer set search_path = ''
+as $
+begin
+  if new.preapproval_id is not null then
+    select v.visitor_pre_approvals_id into new.visitor_pre_approvals_id from public.visitor_pre_approvals v where v.id = new.preapproval_id;
+    if new.visitor_pre_approvals_id is null then raise exception 'VisitorRecord pre-approval could not be resolved'; end if;
+  end if;
+  if new.unit_id is not null then
+    select u.residential_units_id into new.residential_units_id from public.residential_units u where u.id = new.unit_id;
+    if new.residential_units_id is null then raise exception 'VisitorRecord ResidentialUnit could not be resolved'; end if;
+  end if;
+  return new;
+end;
+$;
+
+create or replace function app_private.sync_parcels_target_fks()
+returns trigger language plpgsql security definer set search_path = ''
+as $
+begin
+  if new.unit_id is not null then
+    select u.residential_units_id into new.residential_units_id from public.residential_units u where u.id = new.unit_id;
+  end if;
+  if new.residential_units_id is null then raise exception 'Parcel ResidentialUnit could not be resolved'; end if;
+  return new;
+end;
+$;
+
+create or replace function app_private.sync_parcel_collection_credentials_target_fks()
+returns trigger language plpgsql security definer set search_path = ''
+as $
+begin
+  if new.parcel_id is not null then
+    select p.parcels_id into new.parcels_id from public.parcels p where p.id = new.parcel_id;
+  end if;
+  if new.authorized_user_id is not null then
+    select pr.profiles_id into new.profiles_id from public.profiles pr where pr.id = new.authorized_user_id;
+  end if;
+  if new.parcels_id is null or new.profiles_id is null then raise exception 'ParcelCollectionCredential target relationships could not be resolved'; end if;
+  return new;
+end;
+$;
+
+create or replace function app_private.sync_parcel_collections_target_fks()
+returns trigger language plpgsql security definer set search_path = ''
+as $
+begin
+  if new.parcel_id is not null then
+    select p.parcels_id into new.parcels_id from public.parcels p where p.id = new.parcel_id;
+  end if;
+  if new.parcels_id is null then raise exception 'ParcelCollection parent Parcel could not be resolved'; end if;
+  return new;
+end;
+$;
+
+create or replace function app_private.sync_parcel_notifications_target_fks()
+returns trigger language plpgsql security definer set search_path = ''
+as $
+begin
+  if new.parcel_id is not null then
+    select p.parcels_id into new.parcels_id from public.parcels p where p.id = new.parcel_id;
+  end if;
+  if new.recipient_user_id is not null then
+    select pr.profiles_id into new.profiles_id from public.profiles pr where pr.id = new.recipient_user_id;
+  end if;
+  if new.parcels_id is null or new.profiles_id is null then raise exception 'ParcelNotification target relationships could not be resolved'; end if;
+  return new;
+end;
+$;
+
+create or replace function app_private.sync_parcel_shares_target_fks()
+returns trigger language plpgsql security definer set search_path = ''
+as $
+begin
+  if new.parcel_id is not null then
+    select p.parcels_id into new.parcels_id from public.parcels p where p.id = new.parcel_id;
+  end if;
+  if new.parcels_id is null then raise exception 'ParcelShare parent Parcel could not be resolved'; end if;
+  return new;
+end;
+$;
+
+create or replace function app_private.sync_audit_logs_target_fks()
+returns trigger language plpgsql security definer set search_path = ''
+as $
+begin
+  if new.actor_id is not null then
+    select p.profiles_id into new.profiles_id from public.profiles p where p.id = new.actor_id;
+    if new.profiles_id is null then raise exception 'AuditLog actor Profile could not be resolved'; end if;
+  end if;
+  return new;
+end;
+$;
+
+create or replace function app_private.sync_registration_access_keys_target_fks()
+returns trigger language plpgsql security definer set search_path = ''
+as $
+begin
+  if new.unit_id is not null then
+    select u.residential_units_id into new.residential_units_id from public.residential_units u where u.id = new.unit_id;
+    if new.residential_units_id is null then raise exception 'RegistrationAccessKey ResidentialUnit could not be resolved'; end if;
+  end if;
+  return new;
+end;
+$;
+
 commit;
