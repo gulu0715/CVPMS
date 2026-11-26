@@ -254,7 +254,7 @@ begin
   end if;
 
   v_token := encode(extensions.gen_random_bytes(32), 'hex');
-  insert into public.visitor_pre_approvals(
+  insert into public.visitor_pre_approvals as inserted_preapproval(
     residential_units_id, profiles_id, visitor_name, visitor_phone,
     visitor_vehicle_no, expected_at, expires_at, status, notes
   )
@@ -263,7 +263,7 @@ begin
     nullif(trim(p_visitor_phone), ''), nullif(trim(p_vehicle_no), ''),
     p_expected_at, p_expires_at, 'approved', nullif(trim(p_notes), '')
   )
-  returning visitor_pre_approvals_id into v_id;
+  returning inserted_preapproval.visitor_pre_approvals_id into v_id;
 
   insert into public.visitor_passes(visitor_pre_approvals_id, token_hash, expires_at)
   values (v_id, encode(extensions.digest(v_token, 'sha256'), 'hex'), p_expires_at);
@@ -373,7 +373,7 @@ begin
   update public.visitor_passes set used_at = now()
   where visitor_passes_id = v_pass.visitor_passes_id;
 
-  insert into public.visitor_records(
+  insert into public.visitor_records as inserted_record(
     visitor_pre_approvals_id, residential_units_id, visitor_name, visitor_phone,
     visitor_vehicle_no, entry_method, status, notes
   )
@@ -381,7 +381,7 @@ begin
     v_pre.visitor_pre_approvals_id, v_pre.residential_units_id, v_pre.visitor_name,
     v_pre.visitor_phone, v_pre.visitor_vehicle_no, 'qr', 'checked_in', v_pre.notes
   )
-  returning visitor_records_id into v_record;
+  returning inserted_record.visitor_records_id into v_record;
 
   insert into public.visitor_record_check_ins(visitor_records_id, profiles_id, checked_in_at)
   values (v_record, v_guard_profile_id, now());
@@ -412,14 +412,14 @@ begin
   end if;
   if nullif(trim(p_visitor_name), '') is null then raise exception 'visitor_name_required'; end if;
 
-  insert into public.visitor_records(
+  insert into public.visitor_records as inserted_record(
     residential_units_id, visitor_name, visitor_phone, visitor_vehicle_no, entry_method, status, notes
   )
   values (
     p_residential_units_id, trim(p_visitor_name), nullif(trim(p_visitor_phone), ''),
     nullif(trim(p_vehicle_no), ''), 'walk_in', 'checked_in', nullif(trim(p_notes), '')
   )
-  returning visitor_records_id into v_id;
+  returning inserted_record.visitor_records_id into v_id;
 
   insert into public.visitor_record_check_ins(visitor_records_id, profiles_id, checked_in_at)
   values (v_id, v_guard_profile_id, now());
@@ -485,7 +485,7 @@ begin
     if v_recipient_name is null then raise exception 'recipient_not_active_in_unit'; end if;
   end if;
 
-  insert into public.parcels(
+  insert into public.parcels as inserted_parcel(
     residential_units_id, recipient_name_snapshot, courier_name,
     tracking_reference, description, parcel_label, status, received_at, notified_at
   )
@@ -496,7 +496,7 @@ begin
     case when p_recipient_profiles_id is null then 'received'::public.parcel_status else 'notified'::public.parcel_status end,
     now(), case when p_recipient_profiles_id is null then null else now() end
   )
-  returning parcels_id into v_parcels_id;
+  returning inserted_parcel.parcels_id into v_parcels_id;
 
   insert into public.parcel_receivers(parcels_id, profiles_id)
   values (v_parcels_id, v_receiver_profiles_id);
@@ -736,8 +736,8 @@ begin
   update public.parcels set status = 'collected'::public.parcel_status, updated_at = now()
   where parcels_id = p_parcels_id;
 
-  insert into public.parcel_collections(parcels_id)
-  values (p_parcels_id) returning parcel_collections_id into v_collection_id;
+  insert into public.parcel_collections as inserted_collection(parcels_id)
+  values (p_parcels_id) returning inserted_collection.parcel_collections_id into v_collection_id;
   insert into public.parcel_collection_collectors(parcel_collections_id, profiles_id)
   values (v_collection_id, p_collector_profiles_id);
   insert into public.parcel_collection_verifiers(parcel_collections_id, profiles_id, verified_at)
@@ -794,8 +794,8 @@ begin
       and so.profiles_id = v_owner_profiles_id and sr.profiles_id = p_shared_with_profiles_id
   ) then raise exception 'parcel_already_shared_with_delegate'; end if;
 
-  insert into public.parcel_shares(parcels_id, created_at)
-  values (p_parcels_id, now()) returning parcel_shares_id into v_share_id;
+  insert into public.parcel_shares as inserted_share(parcels_id, created_at)
+  values (p_parcels_id, now()) returning inserted_share.parcel_shares_id into v_share_id;
   insert into public.parcel_share_owners(parcel_shares_id, profiles_id)
   values (v_share_id, v_owner_profiles_id);
   insert into public.parcel_share_recipients(parcel_shares_id, profiles_id)
