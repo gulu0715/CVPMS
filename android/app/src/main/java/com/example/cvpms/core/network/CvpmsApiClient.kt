@@ -283,7 +283,10 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val visitors = asArray(select("visitor_records", mapOf("select" to "visitor_records_id", "status" to "eq.checked_in")))
                 val parcels = asArray(select("parcels", mapOf("select" to "parcels_id", "status" to "in.(received,notified)")))
                 val since = java.time.Instant.now().minus(1, java.time.temporal.ChronoUnit.DAYS)
-                val collections = asArray(select("parcel_collections", mapOf("select" to "parcel_collections_id", "verified_at" to "gte.$since")))
+                val collections = asArray(select("parcel_collections", mapOf(
+                    "select" to "parcel_collections_id,parcel_collection_verifiers!inner(verified_at)",
+                    "parcel_collection_verifiers.verified_at" to "gte.$since",
+                )))
                 data.addProperty("Visitors on site", visitors.size())
                 data.addProperty("Parcels awaiting collection", parcels.size())
                 data.addProperty("Collections (last 24 hours)", collections.size())
@@ -292,7 +295,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val units = asArray(select("unit_memberships", mapOf("select" to "residential_units_id", "is_active" to "eq.true")))
                 val preapprovals = asArray(select("visitor_pre_approvals", mapOf("select" to "visitor_pre_approvals_id")))
                 val visitors = asArray(select("visitor_records", mapOf("select" to "visitor_records_id")))
-                val parcels = asArray(select("parcels", mapOf("select" to "id", "status" to "in.(received,notified)")))
+                val parcels = asArray(select("parcels", mapOf("select" to "parcels_id", "status" to "in.(received,notified)")))
                 val notifications = asArray(select("parcel_notifications", mapOf("select" to "parcel_notifications_id", "read_at" to "is.null")))
                 data.addProperty("My units", units.size())
                 data.addProperty("Visitor passes", preapprovals.size())
@@ -704,18 +707,18 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         return when (string(me, "role", "RESIDENT")) {
             "ADMIN" -> {
                 val membershipRows = asArray(select("unit_memberships", mapOf(
-                    "select" to "user_id",
-                    "unit_id" to "eq.$unitId",
+                    "select" to "profiles_id",
+                    "residential_units_id" to "eq.$unitId",
                     "is_active" to "eq.true",
                 )))
-                val memberIds = membershipRows.mapNotNull { row ->
-                    if (row.isJsonObject) string(row.asJsonObject, "user_id").takeIf { it.isNotBlank() } else null
+                val memberProfileIds = membershipRows.mapNotNull { row ->
+                    if (row.isJsonObject) string(row.asJsonObject, "profiles_id").takeIf { it.isNotBlank() } else null
                 }.distinct()
-                if (memberIds.isEmpty()) JsonArray()
+                if (memberProfileIds.isEmpty()) JsonArray()
                 else {
                     val profiles = asArray(select("profiles", mapOf(
-                        "select" to "id,full_name",
-                        "id" to "in.(${memberIds.joinToString(",")})",
+                        "select" to "profiles_id,id,full_name",
+                        "profiles_id" to "in.(${memberProfileIds.joinToString(",")})",
                         "app_role" to "eq.resident",
                         "account_status" to "eq.active",
                     )))
@@ -723,6 +726,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                         profiles.forEach { row ->
                             if (row.isJsonObject) add(JsonObject().apply {
                                 add("user_id", row.asJsonObject.get("id") ?: JsonNull.INSTANCE)
+                                add("profiles_id", row.asJsonObject.get("profiles_id") ?: JsonNull.INSTANCE)
                                 addProperty("display_name", string(row.asJsonObject, "full_name", "Resident"))
                                 addProperty("is_current_user", false)
                             })
