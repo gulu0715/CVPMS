@@ -71,23 +71,23 @@ jobs:
         with:
           version: 3.1.0
 
-      # GitHub-hosted runners may already reserve Supabase's default Inbucket SMTP port.
-      # Move only the CI-local mail-capture ports; developer defaults remain unchanged.
+      # GitHub-hosted runners may already reserve Supabase's default local mail-capture port.
+      # Override the current [local_smtp] section only in CI; developer defaults remain unchanged.
       - name: Configure isolated Inbucket ports for CI
         shell: bash
         run: |
           set -euo pipefail
-          if grep -q '^\[inbucket\]' supabase/config.toml; then
-            echo '::error::An [inbucket] section already exists; review its ports before changing CI.'
+          if grep -q '^\[local_smtp\]' supabase/config.toml || grep -q '^\[inbucket\]' supabase/config.toml; then
+            echo '::error::A local SMTP section already exists; review its ports before changing CI.'
             exit 1
           fi
           cat >> supabase/config.toml <<'EOF'
 
-          [inbucket]
+          [local_smtp]
           enabled = true
-          port = 56326
-          smtp_port = 56324
-          pop3_port = 56325
+          port = 56324
+          smtp_port = 56325
+          pop3_port = 56326
           EOF
 
       - name: Start isolated local Supabase stack
