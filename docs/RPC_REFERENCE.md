@@ -1,6 +1,6 @@
 # CVPMS RPC Reference — 22-Entity target schema
 
-This document describes the current source contract after the 22-entity relationship cutover. It is aligned with the forward migrations on `feature/database-22-entity-normalization`; it does not imply that those migrations have been applied to hosted Supabase.
+This document describes the current source contract after the 22-entity relationship cutover. It is aligned with the forward migrations on `feature/database-23-entity-normalization`; it does not imply that those migrations have been applied to hosted Supabase.
 
 ## 1. Identity and identifier rules
 
@@ -75,7 +75,7 @@ The service-role key must never be placed in the Android app or public build art
 - All 22 CVPMS entities have their target-named identifier as an actual single-column PostgreSQL PRIMARY KEY. `auth.users` remains an external Auth entity.
 - Target foreign keys reference the target-named parent PKs, not old `id` aliases.
 - The eight normalized child entities own check-in/out actors, parcel receiver/recipient, collection collector/verifier and share Owner/Delegate facts.
-- Direct relationship-table reads are protected by RLS. Sensitive writes use role/ownership-checked RPCs; OTP credential rows and the private RegistrationAccessKeys table is not directly readable by Android clients; Unit Access Key attempt events are written to AuditLogs, whose rows are Admin-readable only..
+- Direct relationship-table reads are protected by RLS. Sensitive writes use role/ownership-checked RPCs; OTP credential rows and the private RegistrationAccessKeys table is not directly readable by Android clients; Unit Access Key attempt events are written to AuditLogs, whose rows are Admin-readable only.
 - Each Resident has at most one active Unit membership; inactive membership history is retained. Each active Unit Access Key is bound to one Unit.
 - QR passes are expiring and one-time. Each Parcel has at most one collection event and at most one credential row per Profile.
 - Collection OTP is hashed, expires after 15 minutes, and locks for 15 minutes after five incorrect attempts. Each active Owner/Delegate generates their own credential.

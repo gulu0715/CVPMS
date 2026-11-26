@@ -23,7 +23,6 @@ declare
   v_window integer := greatest(60, least(coalesce(p_window_seconds, 900), 3600));
   v_limit integer := greatest(1, least(coalesce(p_max_attempts, 60), 100));
   v_window_started_at timestamptz;
-  v_last_event_created_at timestamptz;
   v_attempts integer := 0;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
@@ -41,10 +40,8 @@ begin
   v_now := pg_catalog.clock_timestamp();
 
   select
-    l.created_at,
     nullif(l.metadata ->> 'window_started_at', '')::timestamptz
   into
-    v_last_event_created_at,
     v_window_started_at
   from public.audit_logs l
   where l.action = 'unit_access_key_attempt'
@@ -54,8 +51,8 @@ begin
   limit 1;
 
   if not found
-     or v_last_event_created_at < v_now - make_interval(secs => v_window)
-     or v_window_started_at is null then
+     or v_window_started_at is null
+     or v_window_started_at < v_now - make_interval(secs => v_window) then
     v_window_started_at := v_now;
     v_attempts := 0;
   else

@@ -2,7 +2,7 @@
 -- Runs only in the isolated local Supabase CI database.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(13);
+select extensions.plan(14);
 
 select extensions.ok(
   not exists (
@@ -279,6 +279,21 @@ select extensions.is(
   public.consume_unit_access_key_attempt(repeat('a', 64), 3, 900),
   false,
   'The fourth Unit Access Key attempt is blocked at the configured limit'
+);
+update public.audit_logs
+set metadata = jsonb_set(
+  metadata,
+  '{window_started_at}',
+  to_jsonb((pg_catalog.clock_timestamp() - interval '16 minutes')::text)
+)
+where action = 'unit_access_key_attempt'
+  and entity_type = 'registration_rate_limit'
+  and entity_id = repeat('a', 64);
+
+select extensions.is(
+  public.consume_unit_access_key_attempt(repeat('a', 64), 3, 900),
+  true,
+  'The fixed rate-limit window resets 15 minutes after its start even when its last allowed request was recent'
 );
 select extensions.is(
   public.consume_unit_access_key_attempt(repeat('b', 64), 3, 900),

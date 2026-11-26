@@ -11,7 +11,7 @@ The conceptual model is authoritative. Physical SQL follows the repository's low
 
 ## 2. Primary-key status — promoted
 
-The new migration `20261125044000_cvpms_promote_all_23_entity_primary_keys.sql` promotes every target identifier to an actual single-column PostgreSQL PRIMARY KEY. This includes the 15 pre-existing CVPMS entities and the eight normalized relationship entities.
+The historical migration `20261125044000_cvpms_promote_all_23_entity_primary_keys.sql` promoted the target identifiers at that stage of the refactor. The later forward migration `20261127020000_cvpms_consolidate_registration_rate_limits_into_audit_logs.sql` removes the standalone rate-limit table, leaving the final 22-entity schema documented below. Every remaining entity has an actual single-column PostgreSQL PRIMARY KEY.
 
 | Target entity | Physical table | Actual primary key |
 |---|---|---|
@@ -136,7 +136,7 @@ Optional relationship fields are intentional:
 
 All 21 exposed public entity tables have RLS enabled. `app_private.registration_access_keys` is the only private application table and has RLS enabled with no direct client SELECT privilege. A dedicated pgTAP contract verifies these conditions together with membership, key, visitor-pass, collection and credential uniqueness.
 
-**Verification status:** migration replay, test fixtures and the 23-entity PK/FK/normalization/nullability contracts have passed on a previous PR head. Every later commit triggers a new CI run; the latest head must pass the complete suite before this work can be accepted. This is not final acceptance yet.
+**Verification status:** migration replay, test fixtures and the 22-entity PK/FK/normalization/nullability contracts have passed on a previous PR head. Every later commit triggers a new CI run; the latest head must pass the complete suite before this work can be accepted. This is not final acceptance yet.
 
 ## 8. Required verification and deployment boundary
 
