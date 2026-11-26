@@ -83,7 +83,7 @@ select extensions.ok(exists (
   where schemaname='public' and tablename='parcel_shares'
     and policyname='parcel_shares_read_related'
     and cmd='SELECT' and qual ilike '%can_access_parcel%'
-    and qual ilike '%revoked_at%'
+    and qual ilike '%revoked_at is null%'
 ), 'share SELECT policy preserves Owner history and only exposes active Delegate grants');
 select extensions.ok(exists (
   select 1 from pg_policies
@@ -144,7 +144,7 @@ select extensions.ok(
 
 select extensions.ok(
   position('recipient_name_snapshot' in pg_get_functiondef('public.guard_register_parcel_for_resident(uuid,uuid,text,text,text,text)'::regprocedure)) > 0
-  and position('return query select v_id, null::text, null::timestamptz' in pg_get_functiondef('public.guard_register_parcel_for_resident(uuid,uuid,text,text,text,text)'::regprocedure)) > 0,
+  and position('return query select v_parcels_id, null::text, null::timestamptz' in pg_get_functiondef('public.guard_register_parcel_for_resident(uuid,uuid,text,text,text,text)'::regprocedure)) > 0,
   'Guard intake writes the historical name snapshot and never returns OTP plaintext');
 select extensions.ok(
   position('parcel_share_owners' in pg_get_functiondef('public.resident_share_parcel(uuid,uuid)'::regprocedure)) > 0

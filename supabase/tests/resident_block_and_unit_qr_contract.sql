@@ -9,13 +9,13 @@ select extensions.ok(
 );
 
 select extensions.ok(
-  position('user_id' in lower((select qual from pg_policies where schemaname='public' and tablename='unit_memberships' and policyname='memberships_read_related'))) > 0
+  position('profiles_id' in lower((select qual from pg_policies where schemaname='public' and tablename='unit_memberships' and policyname='memberships_read_related'))) > 0
   and position('app_private.is_active_resident' in lower((select qual from pg_policies where schemaname='public' and tablename='unit_memberships' and policyname='memberships_read_related'))) > 0,
   'membership self-access policy requires an active Resident account'
 );
 
 select extensions.ok(
-  position('created_by' in lower((select qual from pg_policies where schemaname='public' and tablename='visitor_pre_approvals' and policyname='preapprovals_read_related'))) > 0
+  position('profiles_id' in lower((select qual from pg_policies where schemaname='public' and tablename='visitor_pre_approvals' and policyname='preapprovals_read_related'))) > 0
   and position('app_private.is_active_resident' in lower((select qual from pg_policies where schemaname='public' and tablename='visitor_pre_approvals' and policyname='preapprovals_read_related'))) > 0,
   'pre-approval owner-read policy requires an active Resident account'
 );
