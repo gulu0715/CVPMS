@@ -2,7 +2,7 @@
 -- Run against an isolated local database after all migrations have been applied.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(46);
+select extensions.plan(47);
 
 select extensions.ok(to_regclass('public.parcels') is not null, 'parcels table exists');
 select extensions.ok(to_regclass('public.parcel_collections') is not null, 'parcel_collections table exists');
@@ -10,12 +10,21 @@ select extensions.ok(to_regclass('public.parcel_shares') is not null, 'parcel_sh
 select extensions.ok(to_regclass('public.parcel_collection_credentials') is not null, 'private parcel credentials table exists');
 
 select extensions.ok(
-  not exists (
-    select 1 from information_schema.columns
-    where table_schema='public' and table_name='parcels' and column_name='recipient_user_id'
+  exists (
+    select 1
+    from public.parcel_recipients pr
+    join public.parcels p on p.parcels_id = pr.parcels_id
+    join public.profiles owner_profile on owner_profile.profiles_id = pr.profiles_id
+    join auth.users auth_owner on auth_owner.id = owner_profile.id
+    where p.tracking_reference = 'JTMY8361940275'
+      and auth_owner.email = 'alicia.tan@cvpms.test'
   )
-  and to_regclass('public.parcel_recipients') is not null,
-  'each assigned Parcel uses the normalized ParcelRecipients relationship'
+  and not exists (
+    select 1 from public.parcel_recipients pr
+    join public.parcels p on p.parcels_id = pr.parcels_id
+    where p.tracking_reference = 'DHLMY6018724592'
+  ),
+  'assigned Parcel has a normalized Owner row and an unassigned staff parcel has no Owner row'
 );
 select extensions.ok(
   exists (
@@ -232,6 +241,16 @@ select extensions.ok(
 select extensions.ok(
   has_function_privilege('authenticated', 'public.admin_list_unit_access_key_status()', 'EXECUTE'),
   'authenticated role can invoke the Admin-gated Unit Access Key status RPC'
+);
+select extensions.ok(
+  exists (
+    select 1 from pg_indexes
+    where schemaname='app_private'
+      and indexname='uq_registration_access_keys_one_active_per_residential_unit'
+      and indexdef ilike '%(residential_units_id)%'
+      and indexdef ilike '%where is_active%'
+  ),
+  'active Unit Access Keys are unique by the target ResidentialUnits foreign key'
 );
 select extensions.ok(
   not has_function_privilege('anon', 'public.admin_list_unit_access_key_status()', 'EXECUTE'),
