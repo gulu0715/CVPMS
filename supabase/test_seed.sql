@@ -1,4 +1,4 @@
--- CVPMS 23-entity realistic local fixtures (target-schema only).
+-- CVPMS 22-entity realistic local fixtures (target-schema only).
 -- Auth identities are created by seed_demo_data.sh before this script runs.
 -- This file intentionally writes no legacy FK or flattened actor columns.
 
