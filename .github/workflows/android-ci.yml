@@ -119,11 +119,20 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace clean testDebugUnitTest assembleDebug
 
+      - name: Release local Supabase containers and reclaim runner disk space
+        run: |
+          set -euo pipefail
+          # All database tests have completed; the UI emulator does not need Docker.
+          supabase stop --no-backup
+          docker system prune --all --force --volumes
+          df -h /
+
       - name: Run Android Compose UI smoke tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           arch: x86_64
+          disk-size: 2048M
           script: cd android && ./gradlew --no-daemon connectedDebugAndroidTest
 
       - name: Prepare Android release signing keystore
