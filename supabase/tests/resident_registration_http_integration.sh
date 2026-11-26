@@ -30,9 +30,14 @@ register_response="$work_dir/register.json"
 auth_response="$work_dir/auth-user.json"
 duplicate_response="$work_dir/duplicate.json"
 edge_pid=""
+edge_log_capture_pid=""
 created_user_id=""
 
 cleanup() {
+  if [[ -n "$edge_log_capture_pid" ]]; then
+    kill "$edge_log_capture_pid" 2>/dev/null || true
+    wait "$edge_log_capture_pid" 2>/dev/null || true
+  fi
   if [[ -n "${stage_user_id:-}" ]]; then
     curl --silent --show-error --max-time 20 -X DELETE \
       -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
@@ -63,6 +68,10 @@ print_edge_log() {
     echo "Edge Function CLI log file is missing." >&2
   fi
 
+  if [[ -f "$work_dir/edge-runtime-docker.log" ]]; then
+    echo "---- live Edge Runtime Docker log capture (last 300 lines) ----" >&2
+    tail -n 300 "$work_dir/edge-runtime-docker.log" >&2 || true
+  fi
   if [[ -n "$edge_pid" ]]; then
     if kill -0 "$edge_pid" 2>/dev/null; then
       echo "Edge Function CLI process is still running (PID $edge_pid)." >&2
@@ -247,6 +256,8 @@ fi
 
 supabase functions serve resident-registration --debug >"$edge_log" 2>&1 &
 edge_pid="$!"
+docker logs --follow --since 3m --timestamps supabase_edge_runtime_kungburtizbyaxiifkck >"$work_dir/edge-runtime-docker.log" 2>&1 &
+edge_log_capture_pid="$!"
 
 # OPTIONS may be answered by Kong even when the Edge Function upstream is
 # missing. Probe the actual Deno handler with an intentionally unknown action;
