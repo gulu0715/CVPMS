@@ -114,9 +114,31 @@ Migration `20261126160000_cvpms_explicit_auth_profile_and_unit_api_ids.sql` esta
 
 Android DTOs and Compose routes use `auth_user_id` for Auth-account operations, `profiles_id` for Profile relationships, and target Unit/Parcel identifiers for business relationships. The realistic local seed writes only target fields and normalized child entities.
 
-**Verification status:** the latest clean reset and target-only seed succeeded. The database suite exposed four stale/diagnostic assertions that are being corrected: one schema test counted timestamps that legitimately belong to split child entities; one SQL-function scan needs to identify a remaining active legacy reference; and two 3NF assertions still expected the pre-normalization Share index design. This is not final acceptance yet.
+## 7. Additional database-level integrity invariants
 
-## 7. Required verification and deployment boundary
+The forward migration `20261127010000_cvpms_enforce_unit_and_key_integrity.sql` adds two rules that follow directly from the confirmed registration and Unit-change workflow:
+
+- A Resident may have only one active Unit membership at a time. Multiple independent Residents may still belong to the same Unit. Inactive membership rows remain as history.
+- A Unit Access Key may remain unbound only as inactive legacy history. Every active key must reference exactly one ResidentialUnit. Each Unit can have at most one active key.
+
+The existing schema also enforces these cardinalities with unique indexes:
+
+- One current VisitorPass row per VisitorPreApproval.
+- One ParcelCollection event per Parcel.
+- One ParcelCollectionCredentials row per Parcel/Profile pair.
+- One active Unit Access Key per ResidentialUnit.
+
+Optional relationship fields are intentional:
+- `visitor_records.visitor_pre_approvals_id`: walk-in visitors do not have a pre-approval.
+- `visitor_records.residential_units_id`: historical gate records can remain after a Unit is physically removed; normal QR and walk-in workflows always supply a Unit.
+- `audit_logs.profiles_id`: system-originated audit events may have no user actor.
+- `registration_access_keys.residential_units_id`: retained inactive legacy keys may be unbound; the new CHECK constraint prohibits active unbound keys.
+
+All 21 exposed public entity tables must have RLS enabled. The two `app_private` security tables also retain RLS and no direct client SELECT privilege. A dedicated pgTAP contract verifies these conditions together with membership, key, visitor-pass, collection and credential uniqueness.
+
+**Verification status:** migration replay, test fixtures and the 23-entity PK/FK/normalization/nullability contracts have passed on a previous PR head. Every later commit triggers a new CI run; the latest head must pass the complete suite before this work can be accepted. This is not final acceptance yet.
+
+## 8. Required verification and deployment boundary
 
 Before merging or deploying:
 
