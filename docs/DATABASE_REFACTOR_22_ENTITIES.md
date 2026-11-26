@@ -1,8 +1,8 @@
-# CVPMS Database Refactor — 23-Entity Target
+# CVPMS Database Refactor — 22-Entity Target
 
 **Branch:** `feature/database-23-entity-normalization`  
 **Baseline:** `main` at `f0cecd5dcbedc47447cc2c9f83301f58bad41ad3`  
-**Target:** the confirmed 23 CVPMS entities plus external `auth.users`.  
+**Target:** the confirmed 22 CVPMS entities plus external `auth.users`.  
 **Deployment boundary:** source-only. No hosted Supabase schema, data, migration history, Auth users, Edge Functions, project settings or production operations have been changed.
 
 ## 1. Naming convention
@@ -37,9 +37,8 @@ The new migration `20261125044000_cvpms_promote_all_23_entity_primary_keys.sql` 
 | UserNotifications | `public.user_notifications` | `user_notifications_id` |
 | AuditLogs | `public.audit_logs` | `audit_logs_id` |
 | RegistrationAccessKeys | `app_private.registration_access_keys` | `registration_access_keys_id` |
-| UnitAccessKeyRateLimits | `app_private.unit_access_key_rate_limits` | `unit_access_key_rate_limits_id` |
 
-The contract test `supabase/tests/23_entity_primary_key_contract.sql` checks the catalog's actual primary-key constraints for all 23 tables. It does not accept a merely unique index as equivalent.
+The contract test `supabase/tests/22_entity_primary_key_contract.sql` checks the catalog's actual primary-key constraints for all 22 entities. It does not accept a merely unique index as equivalent.
 
 ## 3. Special key mappings and compatibility
 
@@ -58,10 +57,11 @@ This entity had the largest naming collision in the old schema. Previously, `id`
 - The old `recipient_user_id` column and its synchronization trigger have been removed.
 - The two notification-producing SQL routines now insert directly into `id`; Android notification row-ID, mark-as-read and read-all paths use the same target mapping.
 
-### UnitAccessKeyRateLimits
+### Unit Access Key attempt tracking
 
-- `unit_access_key_rate_limits_id` is now the primary key.
-- `ip_fingerprint` remains UNIQUE (not the PK) because the existing service-side rate-limit function uses `ON CONFLICT (ip_fingerprint)`. Removing that conflict target before migrating the RPC would break registration rate limiting.
+The standalone `app_private.unit_access_key_rate_limits` table is retired by the forward migration `20261127020000_cvpms_consolidate_registration_rate_limits_into_audit_logs.sql`. The trusted `consume_unit_access_key_attempt(...)` RPC now records each allowed attempt in `public.audit_logs` using the HMAC-based IP fingerprint in `entity_id` and the fixed-window metadata in `metadata`.
+
+A transaction-level advisory lock serializes attempts for the same fingerprint before the recent audit events are counted. This preserves the per-IP fixed-window limit under concurrent requests without adding another CVPMS entity. The raw IP address and the plaintext Unit Access Key are not written to AuditLogs. Requests beyond the configured limit are rejected without creating additional audit rows.
 
 ### Former row IDs
 
@@ -134,7 +134,7 @@ Optional relationship fields are intentional:
 - `audit_logs.profiles_id`: system-originated audit events may have no user actor.
 - `registration_access_keys.residential_units_id`: retained inactive legacy keys may be unbound; the new CHECK constraint prohibits active unbound keys.
 
-All 21 exposed public entity tables must have RLS enabled. The two `app_private` security tables also retain RLS and no direct client SELECT privilege. A dedicated pgTAP contract verifies these conditions together with membership, key, visitor-pass, collection and credential uniqueness.
+All 21 exposed public entity tables have RLS enabled. `app_private.registration_access_keys` is the only private application table and has RLS enabled with no direct client SELECT privilege. A dedicated pgTAP contract verifies these conditions together with membership, key, visitor-pass, collection and credential uniqueness.
 
 **Verification status:** migration replay, test fixtures and the 23-entity PK/FK/normalization/nullability contracts have passed on a previous PR head. Every later commit triggers a new CI run; the latest head must pass the complete suite before this work can be accepted. This is not final acceptance yet.
 
@@ -143,7 +143,7 @@ All 21 exposed public entity tables must have RLS enabled. The two `app_private`
 Before merging or deploying:
 
 1. Rebuild a clean isolated local Supabase database from every committed migration.
-2. Run all existing pgTAP contracts plus the three 23-entity contracts (relationship normalization, target FK alignment and true primary keys).
+2. Run all existing pgTAP contracts plus the 22-entity PK/FK/normalization/nullability contracts (relationship normalization, target FK alignment and true primary keys).
 3. Verify all historical backfills and target FK mappings.
 4. Run `supabase db lint --level error` and review policies, trigger functions, grants and indexes.
 5. Run Android unit/UI tests and exercise Admin, Guard and Resident flows using local demo data.

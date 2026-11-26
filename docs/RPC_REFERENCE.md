@@ -1,6 +1,6 @@
-# CVPMS RPC Reference — 23-Entity target schema
+# CVPMS RPC Reference — 22-Entity target schema
 
-This document describes the current source contract after the 23-entity relationship cutover. It is aligned with the forward migrations on `feature/database-23-entity-normalization`; it does not imply that those migrations have been applied to hosted Supabase.
+This document describes the current source contract after the 22-entity relationship cutover. It is aligned with the forward migrations on `feature/database-22-entity-normalization`; it does not imply that those migrations have been applied to hosted Supabase.
 
 ## 1. Identity and identifier rules
 
@@ -63,7 +63,7 @@ The `id` column is intentionally retained only as an Auth UUID FK on `profiles` 
 
 Only the trusted `resident-registration` Edge Function may invoke these using server-side service-role credentials. They are not public Android RPCs:
 
-- `consume_unit_access_key_attempt(...)` — rate-limits key resolve / registration attempts.
+- `consume_unit_access_key_attempt(...)` — rate-limits key resolve / registration attempts by recording allowed attempts in `public.audit_logs` under `action = 'unit_access_key_attempt'` and `entity_type = 'registration_rate_limit'`. The HMAC-based IP fingerprint is stored in `entity_id`; a transaction-level advisory lock serializes requests for the same fingerprint. No separate rate-limit table remains.
 - `resolve_unit_access_key(p_unit_access_key text)` — returns the exact active `residential_units_id` and Block/Floor/Unit preview.
 - `resident_assign_unit_after_registration(p_user_id uuid, p_residential_units_id uuid)` — `p_user_id` is the new Auth UUID; the function resolves its Profile PK and creates the active membership.
 - `resident_change_unit_after_key(p_user_id uuid, p_residential_units_id uuid)` — `p_user_id` is the signed-in Auth UUID; the function changes the Profile's active Unit membership and revokes household-context shares/unused credentials.
@@ -72,10 +72,10 @@ The service-role key must never be placed in the Android app or public build art
 
 ## 6. Database and security guarantees
 
-- All 23 CVPMS entities have their target-named identifier as an actual single-column PostgreSQL PRIMARY KEY. `auth.users` remains an external Auth entity.
+- All 22 CVPMS entities have their target-named identifier as an actual single-column PostgreSQL PRIMARY KEY. `auth.users` remains an external Auth entity.
 - Target foreign keys reference the target-named parent PKs, not old `id` aliases.
 - The eight normalized child entities own check-in/out actors, parcel receiver/recipient, collection collector/verifier and share Owner/Delegate facts.
-- Direct relationship-table reads are protected by RLS. Sensitive writes use role/ownership-checked RPCs; OTP credential rows and private key/rate-limit tables are not directly readable by Android clients.
+- Direct relationship-table reads are protected by RLS. Sensitive writes use role/ownership-checked RPCs; OTP credential rows and the private RegistrationAccessKeys table is not directly readable by Android clients; Unit Access Key attempt events are written to AuditLogs, whose rows are Admin-readable only..
 - Each Resident has at most one active Unit membership; inactive membership history is retained. Each active Unit Access Key is bound to one Unit.
 - QR passes are expiring and one-time. Each Parcel has at most one collection event and at most one credential row per Profile.
 - Collection OTP is hashed, expires after 15 minutes, and locks for 15 minutes after five incorrect attempts. Each active Owner/Delegate generates their own credential.

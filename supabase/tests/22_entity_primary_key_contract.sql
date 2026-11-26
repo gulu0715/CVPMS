@@ -1,8 +1,8 @@
--- CVPMS 23-entity true-primary-key contract.
+-- CVPMS 22-entity true-primary-key contract.
 -- Runs only in the isolated local Supabase CI database.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(8);
+select extensions.plan(13);
 
 select extensions.ok(
   not exists (
@@ -29,8 +29,7 @@ select extensions.ok(
       ('public.parcel_share_recipients'::regclass, 'parcel_share_recipients_id'),
       ('public.user_notifications'::regclass, 'user_notifications_id'),
       ('public.audit_logs'::regclass, 'audit_logs_id'),
-      ('app_private.registration_access_keys'::regclass, 'registration_access_keys_id'),
-      ('app_private.unit_access_key_rate_limits'::regclass, 'unit_access_key_rate_limits_id')
+      ('app_private.registration_access_keys'::regclass, 'registration_access_keys_id')
     ) as target(table_oid, column_name)
     where not exists (
       select 1
@@ -44,7 +43,7 @@ select extensions.ok(
         and a.attname = target.column_name
     )
   ),
-  'All 23 CVPMS entities use the exact target identifier as a real single-column PRIMARY KEY'
+  'All 22 CVPMS entities use the exact target identifier as a real single-column PRIMARY KEY'
 );
 
 select extensions.ok(
@@ -122,24 +121,20 @@ select extensions.ok(
 );
 
 select extensions.ok(
-  exists (
+  to_regclass('app_private.unit_access_key_rate_limits') is null
+  and exists (
     select 1 from pg_indexes
-    where schemaname = 'app_private'
-      and tablename = 'unit_access_key_rate_limits'
-      and indexname = 'uq_unit_access_key_rate_limits_ip_fingerprint'
-      and indexdef ilike 'CREATE UNIQUE INDEX%'
+    where schemaname = 'public'
+      and tablename = 'audit_logs'
+      and indexname = 'idx_audit_logs_unit_access_key_attempts'
   )
-  and not exists (
-    select 1
-    from pg_constraint pk
-    join pg_attribute a
-      on a.attrelid = pk.conrelid
-     and a.attnum = any(pk.conkey)
-    where pk.contype = 'p'
-      and pk.conrelid = 'app_private.unit_access_key_rate_limits'::regclass
-      and a.attname = 'ip_fingerprint'
-  ),
-  'UnitAccessKeyRateLimits uses its target UUID PK and keeps ip_fingerprint UNIQUE for ON CONFLICT'
+  and position('pg_advisory_xact_lock' in lower(pg_get_functiondef(
+    'public.consume_unit_access_key_attempt(text,integer,integer)'::regprocedure
+  ))) > 0
+  and position('public.audit_logs' in lower(pg_get_functiondef(
+    'public.consume_unit_access_key_attempt(text,integer,integer)'::regprocedure
+  ))) > 0,
+  'The standalone rate-limit table is retired; the trusted limiter records attempts in AuditLogs with transaction serialization'
 );
 
 select extensions.ok(
@@ -260,6 +255,35 @@ select extensions.ok(
        where pk.contype='p' and pk.conrelid=fk.confrelid and pk.conkey=fk.confkey
      )),
   'All target relationship FKs point to actual parent PRIMARY KEYs'
+);
+
+
+select set_config('request.jwt.claim.role', 'service_role', true);
+
+select extensions.is(
+  public.consume_unit_access_key_attempt(repeat('a', 64), 3, 900),
+  true,
+  'The first Unit Access Key attempt is allowed'
+);
+select extensions.is(
+  public.consume_unit_access_key_attempt(repeat('a', 64), 3, 900),
+  true,
+  'The second Unit Access Key attempt is allowed'
+);
+select extensions.is(
+  public.consume_unit_access_key_attempt(repeat('a', 64), 3, 900),
+  true,
+  'The third Unit Access Key attempt reaches but does not exceed the limit'
+);
+select extensions.is(
+  public.consume_unit_access_key_attempt(repeat('a', 64), 3, 900),
+  false,
+  'The fourth Unit Access Key attempt is blocked at the configured limit'
+);
+select extensions.is(
+  public.consume_unit_access_key_attempt(repeat('b', 64), 3, 900),
+  true,
+  'A different IP fingerprint has an independent rate-limit window'
 );
 
 select * from extensions.finish();

@@ -119,17 +119,16 @@ select extensions.ok(
 );
 
 select extensions.ok(
-  (select count(*) = 2
+  (select count(*) = 1
    from pg_class c
    join pg_namespace n on n.oid = c.relnamespace
    where n.nspname = 'app_private'
-     and c.relname in ('registration_access_keys','unit_access_key_rate_limits')
+     and c.relname = 'registration_access_keys'
      and c.relrowsecurity)
+  and to_regclass('app_private.unit_access_key_rate_limits') is null
   and not has_table_privilege('anon','app_private.registration_access_keys','SELECT')
-  and not has_table_privilege('authenticated','app_private.registration_access_keys','SELECT')
-  and not has_table_privilege('anon','app_private.unit_access_key_rate_limits','SELECT')
-  and not has_table_privilege('authenticated','app_private.unit_access_key_rate_limits','SELECT'),
-  'Both private security tables have RLS and are not directly readable by client roles'
+  and not has_table_privilege('authenticated','app_private.registration_access_keys','SELECT'),
+  'RegistrationAccessKeys is the only private application table; it has RLS and is not directly readable by client roles'
 );
 
 select * from extensions.finish();
