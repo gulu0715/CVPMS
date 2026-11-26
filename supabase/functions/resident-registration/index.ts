@@ -79,6 +79,7 @@ async function resolveUnitKey(rawKey: string) {
 
 async function resolveOnly(req: Request, input: Record<string, unknown>) {
   if (!(await enforceKeyAttemptLimit(req))) {
+    stageLog(registrationStage, "rejected");
     return json(429, {
       success: false,
       code: "too_many_attempts",
@@ -125,6 +126,11 @@ async function createPasswordSession(email: string, password: string) {
 }
 
 async function registerResident(req: Request, input: Record<string, unknown>) {
+  let registrationStage = "rate_limit";
+  const stageLog = (stage: string, outcome: string, detail?: Record<string, unknown>) => {
+    console.info(JSON.stringify({ event: "CVPMS_REGISTRATION_STAGE", stage, outcome, ...detail }));
+  };
+  stageLog(registrationStage, "start");
   if (!(await enforceKeyAttemptLimit(req))) {
     return json(429, {
       success: false,
@@ -133,6 +139,9 @@ async function registerResident(req: Request, input: Record<string, unknown>) {
     });
   }
 
+  stageLog(registrationStage, "ok");
+  registrationStage = "input_validation";
+  stageLog(registrationStage, "start");
   const email = String(input.email ?? "").trim().toLowerCase();
   const password = String(input.password ?? "");
   const confirmation = String(input.confirm_password ?? "");
@@ -167,6 +176,9 @@ async function registerResident(req: Request, input: Record<string, unknown>) {
     });
   }
 
+  stageLog(registrationStage, "ok");
+  registrationStage = "unit_key_resolution";
+  stageLog(registrationStage, "start");
   const unit = await resolveUnitKey(accessKey);
   if (!unit) {
     return json(403, {
@@ -175,6 +187,10 @@ async function registerResident(req: Request, input: Record<string, unknown>) {
       message: "The Unit Access Key is invalid or unavailable.",
     });
   }
+
+  stageLog(registrationStage, "ok");
+  registrationStage = "auth_admin_create_user";
+  stageLog(registrationStage, "start");
 
   // Admin createUser with email_confirm=true creates a confirmed Auth identity
   // without sending a confirmation email or requiring an email-verification step.
@@ -186,6 +202,7 @@ async function registerResident(req: Request, input: Record<string, unknown>) {
   });
 
   if (createError || !created.user?.id) {
+    stageLog(registrationStage, "error", { message: createError?.message ?? "Auth returned no user id", status: createError?.status ?? null, code: createError?.code ?? null });
     const duplicate = /already|registered|exists/i.test(createError?.message ?? "");
     return json(duplicate ? 409 : 400, {
       success: false,
@@ -197,7 +214,10 @@ async function registerResident(req: Request, input: Record<string, unknown>) {
   }
 
   const userId = created.user.id;
+  stageLog(registrationStage, "ok");
+  registrationStage = "profile_upsert";
   try {
+    stageLog(registrationStage, "start");
     // Upsert handles both the normal Auth profile trigger and installations where
     // the trigger did not create a row. The role is assigned by this trusted server
     // path, never from user_metadata or a client-supplied role.
@@ -213,6 +233,9 @@ async function registerResident(req: Request, input: Record<string, unknown>) {
       .select("id,app_role,account_status")
       .single();
     if (profileError) throw profileError;
+    stageLog(registrationStage, "ok", { app_role: profile.app_role, account_status: profile.account_status });
+    registrationStage = "membership_rpc";
+    stageLog(registrationStage, "start");
     if (profile.app_role !== "resident" || profile.account_status !== "active") {
       throw new Error("Resident profile could not be activated safely.");
     }
@@ -222,9 +245,14 @@ async function registerResident(req: Request, input: Record<string, unknown>) {
       p_residential_units_id: unit.residential_units_id,
     });
     if (membershipError) throw membershipError;
+    stageLog(registrationStage, "ok");
+    registrationStage = "password_session";
+    stageLog(registrationStage, "start");
 
     // The returned session lets the Resident enter the app immediately.
     const session = await createPasswordSession(email, password);
+    stageLog(registrationStage, "ok");
+    stageLog("registration", "complete");
     return json(200, {
       success: true,
       data: {
@@ -240,6 +268,12 @@ async function registerResident(req: Request, input: Record<string, unknown>) {
       message: "Registration complete. Your account is active and linked to your Unit.",
     });
   } catch (error) {
+    stageLog(registrationStage, "error", {
+      name: error instanceof Error ? error.name : "UnknownError",
+      message: error instanceof Error ? error.message : String(error),
+      code: (error as { code?: string })?.code ?? null,
+      status: (error as { status?: number })?.status ?? null,
+    });
     // Auth and Postgres do not share one transaction. Roll back the Auth user if
     // profile, membership or session setup fails so no partial registration remains.
     const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
