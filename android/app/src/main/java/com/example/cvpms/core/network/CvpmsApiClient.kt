@@ -686,16 +686,16 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     }
 
     suspend fun parcelShares(parcelId: String): JsonArray {
-        val result = rpc("resident_list_parcel_shares", rpcArgs("p_parcel_id" to parcelId))
+        val result = rpc("resident_list_parcel_shares", rpcArgs("p_parcels_id" to parcelId))
         return asArray(result)
     }
 
     suspend fun parcelCollectors(parcelId: String): JsonArray {
-        return asArray(rpc("guard_list_parcel_collectors", rpcArgs("p_parcel_id" to parcelId)))
+        return asArray(rpc("guard_list_parcel_collectors", rpcArgs("p_parcels_id" to parcelId)))
     }
 
     suspend fun unitResidents(unitId: String): JsonArray =
-        asArray(rpc("guard_list_unit_residents", rpcArgs("p_unit_id" to unitId)))
+        asArray(rpc("guard_list_unit_residents", rpcArgs("p_residential_units_id" to unitId)))
 
     /**
      * Returns only the names that the current role is already permitted to see:
@@ -897,7 +897,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             }
             clean == "visitors" -> {
                 val result = rpc("guard_register_walk_in", rpcArgs(
-                    "p_unit_id" to required(payload, "unit_id"),
+                    "p_residential_units_id" to required(payload, "unit_id"),
                     "p_visitor_name" to required(payload, "visitor_name"),
                     "p_visitor_phone" to string(payload, "visitor_phone").ifBlank { null },
                     "p_vehicle_no" to string(payload, "vehicle_plate").ifBlank { null },
@@ -907,24 +907,25 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             }
             clean == "visitor-passes/validate" -> {
                 val result = rpc("guard_validate_visitor_qr", rpcArgs("p_qr_token" to required(payload, "token")))
-                success(JsonObject().apply { add("visitor_record_id", result) }, "QR pass accepted. Visitor checked in.")
+                success(JsonObject().apply { add("visitor_records_id", result) }, "QR pass accepted. Visitor checked in.")
             }
             clean == "visitor-pre-approvals" -> {
                 // Resolve the current Resident's own active Unit; never ask users to enter UUIDs.
                 val me = currentAuthUser()
                 val userId = required(me, "id")
+                val profileId = required(profileMe(), "profiles_id")
                 val activeUnits = asArray(select("unit_memberships", mapOf(
-                    "select" to "unit_id",
-                    "user_id" to "eq.$userId",
+                    "select" to "residential_units_id",
+                    "profiles_id" to "eq.$profileId",
                     "is_active" to "eq.true",
                 ))).mapNotNull { row ->
-                    if (row.isJsonObject) string(row.asJsonObject, "unit_id").takeIf { it.isNotBlank() } else null
+                    if (row.isJsonObject) string(row.asJsonObject, "residential_units_id").takeIf { it.isNotBlank() } else null
                 }.distinct()
                 if (activeUnits.size != 1) {
                     throw IOException("Your account must have exactly one active Unit to create a visitor pass.")
                 }
                 val result = rpc("resident_create_visitor_preapproval", rpcArgs(
-                    "p_unit_id" to activeUnits.single(),
+                    "p_residential_units_id" to activeUnits.single(),
                     "p_visitor_name" to required(payload, "visitor_name"),
                     "p_expected_at" to required(payload, "expected_at"),
                     "p_expires_at" to required(payload, "expires_at"),
@@ -933,11 +934,11 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     "p_notes" to string(payload, "purpose").ifBlank { null },
                 ))
                 val row = firstObject(result) ?: throw IOException("Visitor pass was not created.")
-                val preapprovalId = string(row, "preapproval_id")
+                val preapprovalId = string(row, "visitor_pre_approvals_id")
                 val qrToken = string(row, "qr_token")
                 sessions.saveVisitorPassToken(userId, preapprovalId, qrToken)
                 success(JsonObject().apply {
-                    add("id", row.get("preapproval_id") ?: JsonNull.INSTANCE)
+                    add("id", row.get("visitor_pre_approvals_id") ?: JsonNull.INSTANCE)
                     add("pass_payload", row.get("qr_token") ?: JsonNull.INSTANCE)
                     add("visitor_name", payload.get("visitor_name") ?: JsonNull.INSTANCE)
                     add("expires_at", row.get("qr_expires_at") ?: JsonNull.INSTANCE)
@@ -946,7 +947,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             clean.matches(Regex("visitor-pre-approvals/[^/]+/regenerate")) -> {
                 val preapprovalId = clean.split('/')[1]
                 val userId = required(currentAuthUser(), "id")
-                val result = rpc("resident_regenerate_visitor_pass", rpcArgs("p_preapproval_id" to preapprovalId))
+                val result = rpc("resident_regenerate_visitor_pass", rpcArgs("p_visitor_pre_approvals_id" to preapprovalId))
                 val row = firstObject(result) ?: throw IOException("A replacement QR pass was not issued.")
                 val qrToken = string(row, "qr_token")
                 sessions.saveVisitorPassToken(userId, preapprovalId, qrToken)
@@ -959,21 +960,21 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             }
             clean.matches(Regex("visitor-pre-approvals/[^/]+/cancel")) -> {
                 val preapprovalId = clean.split('/')[1]
-                rpc("resident_cancel_visitor_preapproval", rpcArgs("p_preapproval_id" to preapprovalId))
+                rpc("resident_cancel_visitor_preapproval", rpcArgs("p_visitor_pre_approvals_id" to preapprovalId))
                 val userId = required(currentAuthUser(), "id")
                 sessions.removeVisitorPassToken(userId, preapprovalId)
                 success(message = "Visitor pass cancelled.")
             }
             clean.matches(Regex("visitors/[^/]+/check-out")) -> {
                 val recordId = clean.split('/')[1]
-                rpc("guard_check_out_visitor", rpcArgs("p_record_id" to recordId))
+                rpc("guard_check_out_visitor", rpcArgs("p_visitor_records_id" to recordId))
                 success(message = "Visitor checked out.")
             }
             clean == "parcels" -> {
                 val notes = listOf(string(payload, "description"), string(payload, "condition_notes")).filter { it.isNotBlank() }.joinToString(" | ").ifBlank { null }
                 val result = rpc("guard_register_parcel_for_resident", rpcArgs(
-                    "p_unit_id" to required(payload, "unit_id"),
-                    "p_recipient_user_id" to string(payload, "recipient_user_id").ifBlank { null },
+                    "p_residential_units_id" to required(payload, "unit_id"),
+                    "p_recipient_profiles_id" to string(payload, "recipient_profiles_id").ifBlank { null },
                     "p_courier_name" to required(payload, "courier_company"),
                     "p_tracking_reference" to string(payload, "tracking_number").ifBlank { null },
                     "p_description" to notes,
@@ -981,7 +982,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 ))
                 val row = firstObject(result) ?: throw IOException("Parcel was not registered.")
                 success(JsonObject().apply {
-                    add("parcel_id", row.get("parcel_id") ?: JsonNull.INSTANCE)
+                    add("parcels_id", row.get("parcels_id") ?: JsonNull.INSTANCE)
                     add("collection_otp", row.get("collection_otp") ?: JsonNull.INSTANCE)
                     add("otp_expires_at", row.get("otp_expires_at") ?: JsonNull.INSTANCE)
                 }, "Parcel registered. The Owner can open CVPMS and generate their own collection code.")
@@ -989,8 +990,8 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             clean.matches(Regex("parcels/[^/]+/verify-collection")) -> {
                 val parcelId = clean.split('/')[1]
                 val result = rpc("guard_verify_parcel_collection_otp", rpcArgs(
-                    "p_parcel_id" to parcelId,
-                    "p_collector_user_id" to required(payload, "collector_user_id"),
+                    "p_parcels_id" to parcelId,
+                    "p_collector_profiles_id" to required(payload, "collector_profiles_id"),
                     "p_otp" to required(payload, "code"),
                 ))
                 if (result.isJsonNull) failure("Incorrect OTP. The failed attempt has been recorded; repeated failures will temporarily lock verification.")
@@ -1001,14 +1002,14 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             clean.matches(Regex("parcels/[^/]+/assign-owner")) -> {
                 val parcelId = clean.split('/')[1]
                 rpc("guard_assign_parcel_owner", rpcArgs(
-                    "p_parcel_id" to parcelId,
-                    "p_recipient_user_id" to required(payload, "recipient_user_id"),
+                    "p_parcels_id" to parcelId,
+                    "p_recipient_profiles_id" to required(payload, "recipient_profiles_id"),
                 ))
                 success(message = "Parcel assigned. Only the selected Resident has been notified.")
             }
             clean.matches(Regex("parcels/[^/]+/generate-otp")) -> {
                 val parcelId = clean.split('/')[1]
-                val result = rpc("resident_generate_parcel_collection_otp", rpcArgs("p_parcel_id" to parcelId))
+                val result = rpc("resident_generate_parcel_collection_otp", rpcArgs("p_parcels_id" to parcelId))
                 val row = firstObject(result) ?: throw IOException("Your personal collection code could not be generated.")
                 success(JsonObject().apply {
                     add("collection_otp", row.get("collection_otp") ?: JsonNull.INSTANCE)
@@ -1017,8 +1018,8 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             }
             clean == "parcel-shares" -> {
                 val result = rpc("resident_share_parcel", rpcArgs(
-                    "p_parcel_id" to required(payload, "parcel_id"),
-                    "p_shared_with_user_id" to required(payload, "shared_with_user_id"),
+                    "p_parcels_id" to required(payload, "parcels_id"),
+                    "p_shared_with_profiles_id" to required(payload, "shared_with_profiles_id"),
                 ))
                 val row = firstObject(result) ?: throw IOException("Parcel sharing was not completed.")
                 success(JsonObject().apply {
@@ -1026,7 +1027,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 }, "Parcel shared. The selected Resident can generate their own collection code inside CVPMS.")
             }
             clean.matches(Regex("parcel-shares/[^/]+/revoke")) -> {
-                rpc("resident_revoke_parcel_share", rpcArgs("p_share_id" to clean.split('/')[1]))
+                rpc("resident_revoke_parcel_share", rpcArgs("p_parcel_shares_id" to clean.split('/')[1]))
                 success(message = "Parcel sharing and its unused delegate OTP have been revoked.")
             }
             clean.matches(Regex("notifications/(user|parcel)/[^/]+/read")) -> {

@@ -1120,7 +1120,7 @@ internal fun FeatureScreen(
                 onDismiss = { actionItem = null; actionMode = "" },
             ) { residentId ->
                 scope.launch {
-                    submit("parcels/${actionItem!!.get("id").asString}/assign-owner/", jsonObject("recipient_user_id" to residentId))
+                    submit("parcels/${actionItem!!.get("id").asString}/assign-owner/", jsonObject("recipient_profiles_id" to residentId))
                     actionItem = null
                     actionMode = ""
                 }
@@ -1174,15 +1174,15 @@ internal fun FeatureScreen(
             }
             "share_parcel" -> ShareParcelDialog(
                 members = availableHouseholdMembers,
-                ownerUserId = actionItem?.get("recipient_user_id")?.asString.orEmpty(),
+                ownerUserId = actionItem?.get("recipient_profiles_id")?.asString.orEmpty(),
                 unitId = actionItem?.get("unit_id")?.asString.orEmpty(),
                 busy = busy,
                 onDismiss = { actionItem = null; actionMode = "" },
             ) { memberId ->
                 scope.launch {
                     submit("parcel-shares/", jsonObject(
-                        "parcel_id" to actionItem!!.get("id").asString,
-                        "shared_with_user_id" to memberId,
+                        "parcels_id" to actionItem!!.get("id").asString,
+                        "shared_with_profiles_id" to memberId,
                     ))
                     actionItem = null
                     actionMode = ""
@@ -1207,7 +1207,7 @@ internal fun FeatureScreen(
                 onDismiss = { actionItem = null; actionMode = "" },
             ) { collectorId, code ->
                 scope.launch {
-                    val completed = submit("parcels/${actionItem!!.get("id").asString}/verify-collection/", jsonObject("collector_user_id" to collectorId, "code" to code))
+                    val completed = submit("parcels/${actionItem!!.get("id").asString}/verify-collection/", jsonObject("collector_profiles_id" to collectorId, "code" to code))
                     if (completed) {
                         actionItem = null
                         actionMode = ""
