@@ -118,8 +118,12 @@ fun PremiumDataRecordCard(
         ?: item.get("notification_status")?.takeUnless { it.isJsonNull }?.asString
     val initials = title.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
         .take(2).mapNotNull { it.firstOrNull()?.uppercase() }.joinToString("").ifBlank { "CV" }
-    val recordId = item.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-    val unitId = if (route == "units") recordId else item.get("unit_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+    val recordId = if (route in setOf("accounts", "residents")) {
+        item.get("auth_user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+    } else {
+        item.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+    }
+    val unitId = if (route == "units") recordId else item.get("residential_units_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
     val parcelId = if (route == "parcels") recordId else ""
     val accessKeyStatus = item.get("has_active_access_key")?.takeUnless { it.isJsonNull }
     val unitKeyVersion = item.get("unit_key_version")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
@@ -453,7 +457,7 @@ fun PremiumDataRecordCard(
             if (route == "residents" && role == "ADMIN" && state == "ACTIVE") actions += "Block Resident" to "block_resident"
             if (route == "residents" && role == "ADMIN" && state == "SUSPENDED") actions += "Unblock Resident" to "unblock_resident"
             if (route == "residents" && role == "ADMIN" && state in setOf("ACTIVE", "SUSPENDED") &&
-                !item.get("unit_id")?.asString.isNullOrBlank() && (item.get("active_unit_count")?.asInt ?: 0) == 1
+                !item.get("residential_units_id")?.asString.isNullOrBlank() && (item.get("active_unit_count")?.asInt ?: 0) == 1
             ) actions += "Remove from Unit" to "remove_resident_from_unit"
             if (route == "units" && role == "ADMIN" && state == "ACTIVE") actions += "Deactivate unit" to "unit_deactivate"
             if (route == "units" && role == "ADMIN" && item.get("has_active_access_key")?.takeUnless { it.isJsonNull }?.asBoolean == true) actions += "Rotate Unit Access Key" to "rotate_unit_key"
@@ -473,7 +477,7 @@ fun PremiumDataRecordCard(
             if (route == "collections" && role == "GUARD" && state == "AWAITING_COLLECTION") actions += "Start verification" to "verify_collection"
             if (route == "parcels" && role == "RESIDENT" && state == "AWAITING_COLLECTION") actions += "Generate my collection OTP" to "generate_parcel_otp"
             if (route == "parcels" && role in setOf("ADMIN", "GUARD") &&
-                item.get("recipient_user_id")?.asString.isNullOrBlank() && state == "AWAITING_COLLECTION"
+                item.get("recipient_profiles_id")?.asString.isNullOrBlank() && state == "AWAITING_COLLECTION"
             ) actions += "Assign parcel Owner" to "assign_parcel_owner"
             if (route == "parcels" && role == "RESIDENT" && item.get("is_owner")?.asBoolean == true && state == "AWAITING_COLLECTION") {
                 actions += "Share with household member" to "share_parcel"

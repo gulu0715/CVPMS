@@ -214,6 +214,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
 
     private fun normalizeUnit(unit: JsonObject): JsonObject = JsonObject().apply {
         add("id", unit.get("residential_units_id") ?: JsonNull.INSTANCE)
+        add("residential_units_id", unit.get("residential_units_id") ?: JsonNull.INSTANCE)
         addProperty("unit_code", unitCode(unit))
         addProperty("block", string(unit, "block_name"))
         addProperty("unit_number", string(unit, "unit_number"))
@@ -241,6 +242,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             throw IOException("This CVPMS account is not active. Contact the management office for assistance.")
         }
         val data = profile.deepCopy().apply {
+            addProperty("auth_user_id", userId)
             addProperty("display_name", string(profile, "full_name", "CVPMS User"))
             addProperty("email", string(authUser, "email"))
             addProperty("role", role)
@@ -255,7 +257,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     "residential_units_id" to "eq.$unitId",
                 )))
                 if (unit != null) {
-                    data.addProperty("unit_id", unitId)
+                    data.addProperty("residential_units_id", unitId)
                     data.addProperty("unit_code", unitCode(unit))
                 }
             }
@@ -302,7 +304,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 data.addProperty("Visitor records", visitors.size())
                 data.addProperty("Parcels awaiting collection", parcels.size())
                 data.addProperty("Unread parcel notifications", notifications.size())
-                if (me.has("unit_id")) data.add("unit_id", me.get("unit_id"))
+                if (me.has("residential_units_id")) data.add("residential_units_id", me.get("residential_units_id"))
                 if (me.has("unit_code")) data.add("unit_code", me.get("unit_code"))
             }
         }
@@ -371,7 +373,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             val role = string(source, "app_role").lowercase()
             if (residentsOnly && role != "resident") return@forEach
             data.add(JsonObject().apply {
-                add("id", source.get("id") ?: JsonNull.INSTANCE)
+                add("auth_user_id", source.get("auth_user_id") ?: JsonNull.INSTANCE)
                 addProperty("display_name", string(source, "full_name", "CVPMS User"))
                 addProperty("email", string(source, "email"))
                 addProperty("phone", string(source, "phone"))
@@ -389,7 +391,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 }
                 addProperty("units", linkedUnits.joinToString(", ").ifBlank { "Not assigned" })
                 addProperty("unit", linkedUnits.joinToString(", ").ifBlank { "Not assigned" })
-                addProperty("unit_id", accountMemberships.firstOrNull()?.asJsonObject?.let { string(it, "residential_units_id") }.orEmpty())
+                addProperty("residential_units_id", accountMemberships.firstOrNull()?.asJsonObject?.let { string(it, "residential_units_id") }.orEmpty())
                 addProperty("active_unit_count", accountMemberships.size)
             })
         }
@@ -405,10 +407,9 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             if (!row.isJsonObject) return@forEach
             val member = row.asJsonObject
             members.add(JsonObject().apply {
-                add("user_id", member.get("user_id") ?: JsonNull.INSTANCE)
+                add("auth_user_id", member.get("auth_user_id") ?: JsonNull.INSTANCE)
                 add("profiles_id", member.get("profiles_id") ?: JsonNull.INSTANCE)
-                add("unit_id", member.get("unit_id") ?: JsonNull.INSTANCE)
-                add("residential_units_id", member.get("residential_units_id") ?: member.get("unit_id") ?: JsonNull.INSTANCE)
+                add("residential_units_id", member.get("residential_units_id") ?: JsonNull.INSTANCE)
                 addProperty("display_name", string(member, "display_name", "Resident"))
                 addProperty("role", "Resident")
                 addProperty("unit_code", string(member, "unit_code"))
@@ -434,7 +435,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             val unit = objectOrNull(source, "residential_units")
             data.add(JsonObject().apply {
                 add("id", source.get("visitor_records_id") ?: JsonNull.INSTANCE)
-                add("unit_id", source.get("residential_units_id") ?: JsonNull.INSTANCE)
+                add("residential_units_id", source.get("residential_units_id") ?: JsonNull.INSTANCE)
                 addProperty("unit_code", unitCode(unit))
                 addProperty("visitor_name", string(source, "visitor_name"))
                 addProperty("visitor_phone", string(source, "visitor_phone"))
@@ -473,7 +474,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             if (!eligible) sessions.removeVisitorPassToken(currentUserId, id)
             data.add(JsonObject().apply {
                 add("id", source.get("visitor_pre_approvals_id") ?: JsonNull.INSTANCE)
-                add("unit_id", source.get("residential_units_id") ?: JsonNull.INSTANCE)
+                add("residential_units_id", source.get("residential_units_id") ?: JsonNull.INSTANCE)
                 add("residential_units_id", source.get("residential_units_id") ?: JsonNull.INSTANCE)
                 addProperty("unit_code", unitCode(objectOrNull(source, "residential_units")))
                 addProperty("visitor_name", string(source, "visitor_name"))
@@ -507,7 +508,6 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     private suspend fun parcels(): JsonObject {
         val me = profileMe()
         val currentProfileId = required(me, "profiles_id")
-        val currentAuthId = required(currentAuthUser(), "id")
         val rows = asArray(select("parcels", mapOf(
             "select" to "parcels_id,residential_units_id,recipient_name_snapshot,courier_name,tracking_reference,description,status,received_at,notified_at,parcel_label,residential_units!parcels_residential_units_id_fkey(block_name,floor_label,unit_number),parcel_recipients!parcel_recipients_parcels_id_fkey(profiles_id),parcel_collections!parcel_collections_parcels_id_fkey(parcel_collections_id,parcel_collection_verifiers!parcel_collection_verifiers_parcel_collections_id_fkey(verified_at))",
             "order" to "received_at.desc",
@@ -538,14 +538,12 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             val verifier = collection?.let {
                 firstObject(it.get("parcel_collection_verifiers") ?: JsonNull.INSTANCE)
             }
-            val ownerApiId = if (ownerProfilesId == currentProfileId) currentAuthId else ownerProfilesId
             data.add(JsonObject().apply {
                 add("id", source.get("parcels_id") ?: JsonNull.INSTANCE)
-                add("unit_id", source.get("residential_units_id") ?: JsonNull.INSTANCE)
+                add("residential_units_id", source.get("residential_units_id") ?: JsonNull.INSTANCE)
                 addProperty("unit_code", unitCode(objectOrNull(source, "residential_units")))
                 val recipientNameSnapshot = string(source, "recipient_name_snapshot")
                 addProperty("recipient_name", if (ownerProfilesId.isBlank()) "Unassigned" else recipientNameSnapshot.ifBlank { "Resident" })
-                addProperty("recipient_user_id", ownerApiId)
                 addProperty("recipient_profiles_id", ownerProfilesId)
                 addProperty("is_owner", ownerProfilesId == currentProfileId)
                 addProperty("is_shared_with_me", sharedDelegate?.let { string(it, "profiles_id") == currentProfileId } == true)
@@ -593,9 +591,8 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val unit = objectOrNull(source, "residential_units")
                 data.add(JsonObject().apply {
                     add("id", source.get("parcels_id") ?: JsonNull.INSTANCE)
-                    add("parcel_id", source.get("parcels_id") ?: JsonNull.INSTANCE)
+                    add("parcels_id", source.get("parcels_id") ?: JsonNull.INSTANCE)
                     add("recipient_profiles_id", owner.get("profiles_id") ?: JsonNull.INSTANCE)
-                    add("recipient_user_id", owner.get("profiles_id") ?: JsonNull.INSTANCE)
                     addProperty("unit_code", unitCode(unit))
                     addProperty("recipient_name", string(source, "recipient_name_snapshot").ifBlank { "Resident" })
                     addProperty("parcel_label", string(source, "parcel_label"))
@@ -619,7 +616,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             val verifier = firstObject(source.get("parcel_collection_verifiers") ?: JsonNull.INSTANCE)
             data.add(JsonObject().apply {
                 add("id", source.get("parcel_collections_id") ?: JsonNull.INSTANCE)
-                add("parcel_id", parcel?.get("parcels_id") ?: JsonNull.INSTANCE)
+                add("parcels_id", parcel?.get("parcels_id") ?: JsonNull.INSTANCE)
                 addProperty("unit_code", unitCode(parcel?.let { objectOrNull(it, "residential_units") }))
                 addProperty("recipient_name", string(parcel ?: JsonObject(), "recipient_name_snapshot"))
                 addProperty("parcel_label", string(parcel ?: JsonObject(), "parcel_label"))
@@ -651,7 +648,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             val createdAt = string(source, "created_at")
             combined += createdAt to JsonObject().apply {
                 add("id", source.get("parcel_notifications_id") ?: JsonNull.INSTANCE)
-                add("parcel_id", source.get("parcels_id") ?: JsonNull.INSTANCE)
+                add("parcels_id", source.get("parcels_id") ?: JsonNull.INSTANCE)
                 add("related_entity_id", source.get("parcels_id") ?: JsonNull.INSTANCE)
                 addProperty("notification_type", string(source, "notification_type", "parcel_notification"))
                 addProperty("source", "PARCEL")
@@ -667,7 +664,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             val createdAt = string(source, "created_at")
             combined += createdAt to JsonObject().apply {
                 add("id", source.get("user_notifications_id") ?: JsonNull.INSTANCE)
-                add("parcel_id", JsonNull.INSTANCE)
+                add("parcels_id", JsonNull.INSTANCE)
                 add("related_entity_id", source.get("related_entity_id") ?: JsonNull.INSTANCE)
                 addProperty("notification_type", string(source, "notification_type"))
                 addProperty("source", "USER")
@@ -722,7 +719,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     JsonArray().apply {
                         profiles.forEach { row ->
                             if (row.isJsonObject) add(JsonObject().apply {
-                                add("user_id", row.asJsonObject.get("id") ?: JsonNull.INSTANCE)
+                                add("auth_user_id", row.asJsonObject.get("id") ?: JsonNull.INSTANCE)
                                 add("profiles_id", row.asJsonObject.get("profiles_id") ?: JsonNull.INSTANCE)
                                 addProperty("display_name", string(row.asJsonObject, "full_name", "Resident"))
                                 addProperty("is_current_user", false)
@@ -752,17 +749,17 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val profileId = required(me, "profiles_id")
                 JsonArray().apply {
                     add(JsonObject().apply {
-                        addProperty("user_id", userId)
+                        addProperty("auth_user_id", userId)
                         addProperty("profiles_id", profileId)
                         addProperty("display_name", string(me, "display_name", "You"))
                         addProperty("is_current_user", true)
                     })
                     asArray(overview.get("members") ?: JsonNull.INSTANCE)
-                        .filter { row -> row.isJsonObject && string(row.asJsonObject, "unit_id") == unitId }
+                        .filter { row -> row.isJsonObject && string(row.asJsonObject, "residential_units_id") == unitId }
                         .forEach { row ->
                             val member = row.asJsonObject
                             add(JsonObject().apply {
-                                add("user_id", member.get("user_id") ?: JsonNull.INSTANCE)
+                                add("auth_user_id", member.get("auth_user_id") ?: JsonNull.INSTANCE)
                                 add("profiles_id", member.get("profiles_id") ?: JsonNull.INSTANCE)
                                 addProperty("display_name", string(member, "display_name", "Resident"))
                                 addProperty("is_current_user", false)
@@ -897,7 +894,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             }
             clean == "visitors" -> {
                 val result = rpc("guard_register_walk_in", rpcArgs(
-                    "p_residential_units_id" to required(payload, "unit_id"),
+                    "p_residential_units_id" to required(payload, "residential_units_id"),
                     "p_visitor_name" to required(payload, "visitor_name"),
                     "p_visitor_phone" to string(payload, "visitor_phone").ifBlank { null },
                     "p_vehicle_no" to string(payload, "vehicle_plate").ifBlank { null },
@@ -973,7 +970,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             clean == "parcels" -> {
                 val notes = listOf(string(payload, "description"), string(payload, "condition_notes")).filter { it.isNotBlank() }.joinToString(" | ").ifBlank { null }
                 val result = rpc("guard_register_parcel_for_resident", rpcArgs(
-                    "p_residential_units_id" to required(payload, "unit_id"),
+                    "p_residential_units_id" to required(payload, "residential_units_id"),
                     "p_recipient_profiles_id" to string(payload, "recipient_profiles_id").ifBlank { null },
                     "p_courier_name" to required(payload, "courier_company"),
                     "p_tracking_reference" to string(payload, "tracking_number").ifBlank { null },
@@ -1076,7 +1073,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             clean.matches(Regex("residents/[^/]+/remove-from-unit")) -> {
                 val parts = clean.split('/')
                 val authUserId = parts[1]
-                val unitId = required(payload, "unit_id")
+                val unitId = required(payload, "residential_units_id")
                 val profileRows = asArray(select("profiles", mapOf(
                     "select" to "profiles_id",
                     "id" to "eq.$authUserId",

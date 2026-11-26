@@ -544,7 +544,7 @@ internal fun FeatureScreen(
             }
         } else if (actionMode == "assign_parcel_owner" && actionItem != null) {
             try {
-                availableParcelResidents = api.unitResidents(actionItem!!.get("unit_id")?.asString.orEmpty())
+                availableParcelResidents = api.unitResidents(actionItem!!.get("residential_units_id")?.asString.orEmpty())
             } catch (e: Exception) {
                 availableParcelResidents = JsonArray()
                 message = friendlyError(e)
@@ -985,7 +985,7 @@ internal fun FeatureScreen(
     if (actionItem != null && actionMode.isNotBlank()) {
         when (actionMode) {
             "approve_guard" -> ConfirmActionDialog("Approve as Guard?", "This account will gain Guard access and will not be linked to a Unit.", { actionItem = null; actionMode = "" }) {
-                scope.launch { submit("admin/accounts/${actionItem!!.get("id").asString}/approval/", jsonObject("action" to "approve_guard")); actionItem = null; actionMode = "" }
+                scope.launch { submit("admin/accounts/${actionItem!!.get("auth_user_id").asString}/approval/", jsonObject("action" to "approve_guard")); actionItem = null; actionMode = "" }
             }
             "remove_resident_from_unit" -> ConfirmActionDialog(
                 "Remove Resident from this Unit?",
@@ -993,10 +993,10 @@ internal fun FeatureScreen(
                 { actionItem = null; actionMode = "" },
             ) {
                 scope.launch {
-                    val residentId = actionItem?.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                    val unitId = actionItem?.get("unit_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                    val residentId = actionItem?.get("auth_user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                    val unitId = actionItem?.get("residential_units_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     if (residentId.isNotBlank() && unitId.isNotBlank()) {
-                        submit("residents/$residentId/remove-from-unit/", jsonObject("unit_id" to unitId)) { data ->
+                        submit("residents/$residentId/remove-from-unit/", jsonObject("residential_units_id" to unitId)) { data ->
                             val newKey = data.get("unit_access_key")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                             val unassigned = data.get("unassigned_parcels")?.takeUnless { it.isJsonNull }?.asInt ?: 0
                             if (newKey.isNotBlank()) {
@@ -1021,7 +1021,7 @@ internal fun FeatureScreen(
                 { actionItem = null; actionMode = "" },
             ) {
                 scope.launch {
-                    val residentId = actionItem?.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                    val residentId = actionItem?.get("auth_user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     if (residentId.isBlank()) {
                         message = if (language == "zh") "缺少住户账号 ID。" else "Resident ID is missing."
                     } else {
@@ -1040,7 +1040,7 @@ internal fun FeatureScreen(
                 { actionItem = null; actionMode = "" },
             ) {
                 scope.launch {
-                    val residentId = actionItem?.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                    val residentId = actionItem?.get("auth_user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     if (residentId.isBlank()) {
                         message = if (language == "zh") "缺少住户账号 ID。" else "Resident ID is missing."
                     } else {
@@ -1051,10 +1051,10 @@ internal fun FeatureScreen(
                 }
             }
             "deactivate" -> ConfirmActionDialog("Deactivate this account?", "This user will no longer be able to access protected API functions.", { actionItem = null; actionMode = "" }) {
-                scope.launch { submit("admin/accounts/${actionItem!!.get("id").asString}/status/", jsonObject("action" to "deactivate", "role" to (actionItem!!.get("role")?.asString ?: "RESIDENT"))); actionItem = null; actionMode = "" }
+                scope.launch { submit("admin/accounts/${actionItem!!.get("auth_user_id").asString}/status/", jsonObject("action" to "deactivate", "role" to (actionItem!!.get("role")?.asString ?: "RESIDENT"))); actionItem = null; actionMode = "" }
             }
             "activate" -> ConfirmActionDialog("Reactivate this account?", "The account will regain access according to its assigned role.", { actionItem = null; actionMode = "" }) {
-                scope.launch { submit("admin/accounts/${actionItem!!.get("id").asString}/status/", jsonObject("action" to "activate", "role" to (actionItem!!.get("role")?.asString ?: "RESIDENT"))); actionItem = null; actionMode = "" }
+                scope.launch { submit("admin/accounts/${actionItem!!.get("auth_user_id").asString}/status/", jsonObject("action" to "activate", "role" to (actionItem!!.get("role")?.asString ?: "RESIDENT"))); actionItem = null; actionMode = "" }
             }
             "unit_deactivate", "unit_activate" -> {
                 val targetStatus = if (actionMode == "unit_deactivate") "INACTIVE" else "ACTIVE"
@@ -1175,7 +1175,7 @@ internal fun FeatureScreen(
             "share_parcel" -> ShareParcelDialog(
                 members = availableHouseholdMembers,
                 ownerUserId = actionItem?.get("recipient_profiles_id")?.asString.orEmpty(),
-                unitId = actionItem?.get("unit_id")?.asString.orEmpty(),
+                unitId = actionItem?.get("residential_units_id")?.asString.orEmpty(),
                 busy = busy,
                 onDismiss = { actionItem = null; actionMode = "" },
             ) { memberId ->
@@ -1374,7 +1374,7 @@ private fun DataRecordCard(item: JsonObject, route: String, role: String, onActi
         "preapprovals" -> listOf("unit_code", "visitor_phone", "purpose", "status", "expected_at", "expires_at")
         "parcels" -> listOf("recipient_name", "unit_code", "courier_company", "tracking_number", "status", "notification_status", "received_at")
         "collections" -> listOf("unit_code", "recipient_name", "courier_company", "tracking_number", "guard_name", "collected_at")
-        "notifications" -> listOf("parcel_id", "message", "status", "created_at")
+        "notifications" -> listOf("parcels_id", "message", "status", "created_at")
         else -> item.keySet().toList().take(5)
     }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(14.dp)) {
@@ -2311,7 +2311,7 @@ private fun ParcelReceiveDialog(
                     courierValue.isNotBlank() && parcelLabel.isNotBlank(),
                 onClick = {
                     onSubmit(JsonObject().apply {
-                        addProperty("unit_id", selectedUnitId)
+                        addProperty("residential_units_id", selectedUnitId)
                         if (unassignedRecipient) add("recipient_profiles_id", JsonNull.INSTANCE)
                         else addProperty("recipient_profiles_id", selectedResidentId)
                         addProperty("courier_company", courierValue)
@@ -3169,7 +3169,7 @@ private fun readable(key: String): String = tx(
         "description" -> "说明"
         "notification_status" -> "通知状态"
         "received_at" -> "接收时间"
-        "parcel_id" -> "包裹编号"
+        "parcels_id" -> "包裹编号"
         "collected_at" -> "领取时间"
         "guard_name" -> "保安姓名"
         "created_at" -> "建立时间"
@@ -3296,7 +3296,7 @@ private fun WalkInVisitorDialog(
                 enabled = !busy && selectedUnitId.isNotBlank() && visitorName.isNotBlank(),
                 onClick = {
                     onSubmit(JsonObject().apply {
-                        addProperty("unit_id", selectedUnitId)
+                        addProperty("residential_units_id", selectedUnitId)
                         addProperty("visitor_name", visitorName.trim())
                         if (visitorPhone.isNotBlank()) addProperty("visitor_phone", visitorPhone.trim())
                         if (vehiclePlate.isNotBlank()) addProperty("vehicle_plate", vehiclePlate.trim())
