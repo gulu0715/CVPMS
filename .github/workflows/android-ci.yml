@@ -94,6 +94,14 @@ jobs:
       - name: Lint local database functions
         run: supabase db lint --level error
 
+      # The local database contract tests are complete. Stop the isolated stack and
+      # reclaim its large Docker images/volumes before allocating the Android AVD.
+      - name: Release local Supabase resources before Android emulator
+        run: |
+          set -euo pipefail
+          supabase stop --no-backup
+          docker system prune --all --force --volumes
+
       - name: Verify Supabase publishable key is configured
         env:
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
@@ -124,6 +132,7 @@ jobs:
         with:
           api-level: 35
           arch: x86_64
+          disk-size: 2G
           script: cd android && ./gradlew --no-daemon connectedDebugAndroidTest
 
       - name: Prepare Android release signing keystore
