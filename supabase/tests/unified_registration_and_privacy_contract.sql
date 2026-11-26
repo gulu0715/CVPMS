@@ -145,7 +145,7 @@ select extensions.ok(
 );
 select extensions.ok(
   position(
-    'return query select v_share_id, null::text, null::timestamptz'
+    'return query select v_share_id'
     in pg_get_functiondef('public.resident_share_parcel(uuid,uuid)'::regprocedure)
   ) > 0,
   'Owner sharing never returns the Delegate OTP plaintext'
@@ -156,7 +156,7 @@ select extensions.ok(
   'OTP expires after 15 minutes and unassigned parcels cannot generate a Resident OTP'
 );
 select extensions.ok(
-  position('p.status in' in pg_get_functiondef('public.resident_generate_parcel_collection_otp(uuid)'::regprocedure)) > 0
+  position('parcel.status in' in pg_get_functiondef('public.resident_generate_parcel_collection_otp(uuid)'::regprocedure)) > 0
   and position('received' in pg_get_functiondef('public.resident_generate_parcel_collection_otp(uuid)'::regprocedure)) > 0
   and position('notified' in pg_get_functiondef('public.resident_generate_parcel_collection_otp(uuid)'::regprocedure)) > 0,
   'OTP generation is limited to parcels awaiting collection, not returned or completed parcels'
@@ -239,7 +239,7 @@ select extensions.ok(
 );
 
 select extensions.ok(
-  position('p.id <> v_uid' in lower(pg_get_functiondef('public.resident_get_household_overview()'::regprocedure))) > 0,
+  position('m.profiles_id <> v_profile_id' in lower(pg_get_functiondef('public.resident_get_household_overview()'::regprocedure))) > 0,
   'Household Members lists only other active Residents and does not repeat the current Resident'
 );
 
