@@ -107,11 +107,11 @@ jobs:
         run: |
           set -euo pipefail
           lint_output="$(supabase db lint --level error 2>&1)" || {
-            printf '%s\\n' "$lint_output"
+            printf '%s\n' "$lint_output"
             exit 1
           }
-          printf '%s\\n' "$lint_output"
-          if printf '%s\\n' "$lint_output" | grep -Eq '"level"[[:space:]]*:[[:space:]]*"error"'; then
+          printf '%s\n' "$lint_output"
+          if printf '%s\n' "$lint_output" | grep -Eq '"level"[[:space:]]*:[[:space:]]*"error"'; then
             echo "::error::Supabase database lint reported error-level findings."
             exit 1
           fi
