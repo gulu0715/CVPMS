@@ -1,0 +1,231 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${SUPABASE_URL:?Set SUPABASE_URL from supabase status -o env}"
+: "${SUPABASE_ANON_KEY:?Set SUPABASE_ANON_KEY from supabase status -o env}"
+: "${SUPABASE_SERVICE_ROLE_KEY:?Set SUPABASE_SERVICE_ROLE_KEY from supabase status -o env}"
+: "${DATABASE_URL:?Set DATABASE_URL from supabase status -o env}"
+
+SUPABASE_URL="${SUPABASE_URL%/}"
+case "$SUPABASE_URL" in
+  http://127.0.0.1:*|http://localhost:*) ;;
+  *)
+    echo "Refusing to run registration integration tests against a non-local Supabase URL." >&2
+    exit 2
+    ;;
+esac
+
+for command_name in curl jq psql sha256sum supabase; do
+  command -v "$command_name" >/dev/null 2>&1 || {
+    echo "Required command not found: $command_name" >&2
+    exit 2
+  }
+done
+
+work_dir="$(mktemp -d)"
+env_file="$work_dir/edge.env"
+edge_log="$work_dir/edge-runtime.log"
+resolve_response="$work_dir/resolve.json"
+invalid_response="$work_dir/invalid.json"
+register_response="$work_dir/register.json"
+auth_response="$work_dir/auth-user.json"
+duplicate_response="$work_dir/duplicate.json"
+edge_pid=""
+created_user_id=""
+
+cleanup() {
+  if [[ -n "$created_user_id" ]]; then
+    curl --silent --show-error --fail-with-body \
+      -X DELETE \
+      -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+      -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+      "$SUPABASE_URL/auth/v1/admin/users/$created_user_id" \
+      >/dev/null || echo "::warning::Could not remove temporary registration test user $created_user_id."
+  fi
+  if [[ -n "$edge_pid" ]] && kill -0 "$edge_pid" 2>/dev/null; then
+    kill "$edge_pid" 2>/dev/null || true
+    wait "$edge_pid" 2>/dev/null || true
+  fi
+  rm -rf "$work_dir"
+}
+trap cleanup EXIT
+
+# CI-only temporary Edge Function credentials are written with owner-only permissions.
+{
+  printf 'SUPABASE_URL=%s\n' "$SUPABASE_URL"
+  printf 'SUPABASE_ANON_KEY=%s\n' "$SUPABASE_ANON_KEY"
+  printf 'SUPABASE_SERVICE_ROLE_KEY=%s\n' "$SUPABASE_SERVICE_ROLE_KEY"
+} > "$env_file"
+chmod 600 "$env_file"
+
+# The seed fixture defines this 32-character key deterministically for Block A / Floor 1 / Unit 1.
+unit_key="$(printf '%s' 'MAPLE-UNIT:A:1:1' | sha256sum | cut -c1-32)"
+expected_unit_id="$(psql "$DATABASE_URL" -X -A -t -q -v ON_ERROR_STOP=1 \
+  -c "select residential_units_id::text from public.residential_units where block_name='MAPLE RESIDENCES - BLOCK A' and unit_number='F1-U1' and is_active")"
+if [[ -z "$expected_unit_id" ]]; then
+  echo "Seeded target Unit MAPLE RESIDENCES - BLOCK A / F1-U1 is missing." >&2
+  exit 1
+fi
+
+key_count="$(psql "$DATABASE_URL" -X -A -t -q -v ON_ERROR_STOP=1 \
+  -v unit_id="$expected_unit_id" -v unit_key="$unit_key" \
+  -c "select count(*) from app_private.registration_access_keys where residential_units_id=:'unit_id'::uuid and key_value=:'unit_key' and is_active")"
+if [[ "$key_count" != "1" ]]; then
+  echo "Expected exactly one active seeded Unit Access Key for the registration fixture." >&2
+  exit 1
+fi
+
+supabase functions serve resident-registration --env-file "$env_file" >"$edge_log" 2>&1 &
+edge_pid="$!"
+
+ready=0
+for attempt in $(seq 1 60); do
+  if curl --silent --show-error --fail --max-time 3 \
+    -X OPTIONS \
+    -H "apikey: $SUPABASE_ANON_KEY" \
+    "$SUPABASE_URL/functions/v1/resident-registration" \
+    >/dev/null 2>&1; then
+    ready=1
+    break
+  fi
+  if ! kill -0 "$edge_pid" 2>/dev/null; then
+    echo "Resident registration Edge Function exited before becoming ready:" >&2
+    cat "$edge_log" >&2
+    exit 1
+  fi
+  sleep 2
+done
+if [[ "$ready" != "1" ]]; then
+  echo "Resident registration Edge Function did not become ready:" >&2
+  cat "$edge_log" >&2
+  exit 1
+fi
+
+post_json() {
+  local payload="$1"
+  local output="$2"
+  curl --silent --show-error --max-time 45 \
+    --output "$output" \
+    --write-out '%{http_code}' \
+    -X POST \
+    -H "apikey: $SUPABASE_ANON_KEY" \
+    -H "Content-Type: application/json" \
+    -H "cf-connecting-ip: 203.0.113.19" \
+    --data "$payload" \
+    "$SUPABASE_URL/functions/v1/resident-registration"
+}
+
+# 1. Verify that the real HTTP resolver validates a seeded key and returns the correct Unit.
+resolve_payload="$(jq -n --arg key "$unit_key" '{action:"resolve_unit",unit_access_key:$key}')"
+http_status="$(post_json "$resolve_payload" "$resolve_response")"
+if [[ "$http_status" != "200" ]] || ! jq -e \
+  --arg unit_id "$expected_unit_id" \
+  '.success == true and .data.residential_units_id == $unit_id and
+   .data.block_name == "MAPLE RESIDENCES - BLOCK A" and
+   .data.unit_number == "F1-U1"' "$resolve_response" >/dev/null; then
+  echo "Valid Unit Access Key did not resolve to the expected Unit (HTTP $http_status)." >&2
+  jq 'del(.data.access,.data.refresh)' "$resolve_response" >&2 || true
+  exit 1
+fi
+
+# 2. Verify that an unknown key is rejected with the stable application error code.
+invalid_payload="$(jq -n '{action:"resolve_unit",unit_access_key:"00000000000000000000000000000000"}')"
+http_status="$(post_json "$invalid_payload" "$invalid_response")"
+if [[ "$http_status" != "403" ]] || ! jq -e \
+  '.success == false and .code == "invalid_unit_access_key"' "$invalid_response" >/dev/null; then
+  echo "Invalid Unit Access Key did not return invalid_unit_access_key (HTTP $http_status)." >&2
+  jq '{success,code,message}' "$invalid_response" >&2 || true
+  exit 1
+fi
+
+# 3. Register a real disposable Auth identity through the HTTP Edge Function.
+run_id="${GITHUB_RUN_ID:-local-$(date +%s)-$$}"
+run_attempt="${GITHUB_RUN_ATTEMPT:-1}"
+email="ci.registration.${run_id}.${run_attempt}@cvpms.test"
+password='CVPMS-Register-Test-2026#'
+register_payload="$(jq -n \
+  --arg email "$email" \
+  --arg password "$password" \
+  --arg key "$unit_key" \
+  '{action:"register",email:$email,password:$password,confirm_password:$password,
+    full_name:"CI Registration Probe",phone:"012-555-0199",unit_access_key:$key}')"
+
+http_status="$(post_json "$register_payload" "$register_response")"
+if [[ "$http_status" != "200" ]] || ! jq -e \
+  '.success == true and (.data.user_id | type == "string") and
+   (.data.access | type == "string" and length > 0) and
+   (.data.refresh | type == "string" and length > 0)' "$register_response" >/dev/null; then
+  echo "Resident registration did not complete successfully (HTTP $http_status)." >&2
+  jq '{success,code,message,unit:.data.unit}' "$register_response" >&2 || true
+  exit 1
+fi
+
+created_user_id="$(jq -er '.data.user_id' "$register_response")"
+access_token="$(jq -er '.data.access' "$register_response")"
+
+# 4. Verify that the returned session authenticates as the newly registered user.
+auth_status="$(curl --silent --show-error --max-time 20 \
+  --output "$auth_response" \
+  --write-out '%{http_code}' \
+  -H "apikey: $SUPABASE_ANON_KEY" \
+  -H "Authorization: Bearer $access_token" \
+  "$SUPABASE_URL/auth/v1/user")"
+if [[ "$auth_status" != "200" ]] || ! jq -e \
+  --arg user_id "$created_user_id" --arg email "$email" \
+  '.id == $user_id and (.email | ascii_downcase) == ($email | ascii_downcase)' \
+  "$auth_response" >/dev/null; then
+  echo "Returned registration session did not authenticate as the new user (HTTP $auth_status)." >&2
+  jq '{id,email}' "$auth_response" >&2 || true
+  exit 1
+fi
+
+# 5. Verify the actual database rows: active Resident profile + exactly one active membership in the resolved Unit.
+db_result="$(psql "$DATABASE_URL" -X -A -t -q -v ON_ERROR_STOP=1 \
+  -v user_id="$created_user_id" -v unit_id="$expected_unit_id" -v email="$email" <<'SQL'
+select case when
+  exists (
+    select 1
+    from auth.users u
+    join public.profiles p on p.id = u.id
+    where u.id = :'user_id'::uuid
+      and lower(u.email) = lower(:'email')
+      and p.app_role = 'resident'
+      and p.account_status = 'active'
+  )
+  and exists (
+    select 1
+    from public.profiles p
+    join public.unit_memberships m on m.profiles_id = p.profiles_id
+    where p.id = :'user_id'::uuid
+      and m.residential_units_id = :'unit_id'::uuid
+      and m.is_active
+  )
+  and (
+    select count(*)
+    from public.profiles p
+    join public.unit_memberships m on m.profiles_id = p.profiles_id
+    where p.id = :'user_id'::uuid and m.is_active
+  ) = 1
+then 'ok' else 'registration_database_state_invalid' end;
+SQL
+)"
+if [[ "$db_result" != "ok" ]]; then
+  echo "Auth/Profile/UnitMembership state does not match the successful registration response: $db_result" >&2
+  exit 1
+fi
+
+# 6. Verify duplicate registration is rejected rather than creating a second identity.
+http_status="$(post_json "$register_payload" "$duplicate_response")"
+if [[ "$http_status" != "409" ]] || ! jq -e \
+  '.success == false and .code == "account_already_exists"' "$duplicate_response" >/dev/null; then
+  echo "Duplicate registration did not return account_already_exists (HTTP $http_status)." >&2
+  jq '{success,code,message}' "$duplicate_response" >&2 || true
+  exit 1
+fi
+
+echo "Resident registration HTTP integration passed:"
+echo "  - valid and invalid Unit Access Key resolution"
+echo "  - Auth user creation and confirmed password session"
+echo "  - active Resident profile and exactly one active Unit membership"
+echo "  - duplicate-email rejection"
+echo "  - disposable Auth user cleanup is scheduled on exit"
