@@ -102,12 +102,30 @@ select extensions.ok(
 );
 
 select extensions.ok(
-  not has_table_privilege('anon','public.visitor_record_check_ins','SELECT')
-  and not has_table_privilege('authenticated','public.visitor_record_check_ins','SELECT')
+  has_table_privilege('authenticated','public.visitor_record_check_ins','SELECT')
+  and has_table_privilege('authenticated','public.visitor_record_check_outs','SELECT')
+  and has_table_privilege('authenticated','public.parcel_receivers','SELECT')
+  and has_table_privilege('authenticated','public.parcel_recipients','SELECT')
+  and has_table_privilege('authenticated','public.parcel_collection_collectors','SELECT')
+  and has_table_privilege('authenticated','public.parcel_collection_verifiers','SELECT')
+  and has_table_privilege('authenticated','public.parcel_share_owners','SELECT')
+  and has_table_privilege('authenticated','public.parcel_share_recipients','SELECT')
+  and not has_table_privilege('anon','public.visitor_record_check_ins','SELECT')
   and not has_table_privilege('anon','public.parcel_recipients','SELECT')
-  and not has_table_privilege('authenticated','public.parcel_recipients','SELECT')
-  and not has_table_privilege('service_role','public.parcel_recipients','SELECT'),
-  'New relationship entities are not directly readable by client or service roles'
+  and not has_table_privilege('service_role','public.parcel_recipients','SELECT')
+  and (select count(*) = 8 from pg_policies
+       where schemaname = 'public'
+         and policyname in (
+           'visitor_record_check_ins_read_parent',
+           'visitor_record_check_outs_read_parent',
+           'parcel_receivers_read_staff',
+           'parcel_recipients_read_authorized_parent',
+           'parcel_collection_collectors_read_authorized_parent',
+           'parcel_collection_verifiers_read_authorized_parent',
+           'parcel_share_owners_read_authorized_parent',
+           'parcel_share_recipients_read_authorized_parent'
+         )),
+  'Authenticated reads of all eight normalized relationships are protected by parent-scoped RLS'
 );
 
 select extensions.ok(
