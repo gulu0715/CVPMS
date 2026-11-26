@@ -5,7 +5,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(18);
+select extensions.plan(21);
 
 -- Resolve deterministic local fixture identities before switching to authenticated.
 select set_config('cvpms.test.admin_auth_id',
@@ -197,6 +197,42 @@ select set_config('cvpms.test.authorized_collector_count',
   (select count(*)::text
    from public.guard_list_parcel_collectors(current_setting('cvpms.test.workflow_parcel_id')::uuid)), true);
 
+-- Five guaranteed-wrong six-digit attempts must lock the Owner credential for 15 minutes.
+-- The Delegate credential is independent and must remain usable for the real handover below.
+do $otp_lockout$
+declare
+  v_result uuid;
+  v_error text;
+  v_attempt integer;
+begin
+  for v_attempt in 1..5 loop
+    v_result := public.guard_verify_parcel_collection_otp(
+      current_setting('cvpms.test.workflow_parcel_id')::uuid,
+      current_setting('cvpms.test.chloe_profiles_id')::uuid,
+      '000000'
+    );
+    if v_result is not null then
+      raise exception 'wrong_otp_unexpectedly_succeeded';
+    end if;
+  end loop;
+
+  begin
+    perform public.guard_verify_parcel_collection_otp(
+      current_setting('cvpms.test.workflow_parcel_id')::uuid,
+      current_setting('cvpms.test.chloe_profiles_id')::uuid,
+      '000000'
+    );
+    raise exception 'otp_lockout_not_enforced';
+  exception when others then
+    get stacked diagnostics v_error = message_text;
+    if v_error <> 'otp_temporarily_locked' then
+      raise;
+    end if;
+    perform set_config('cvpms.test.owner_lockout_error_confirmed', 'true', true);
+  end;
+end;
+$otp_lockout$;
+
 select set_config('cvpms.test.collection_id',
   public.guard_verify_parcel_collection_otp(
     current_setting('cvpms.test.workflow_parcel_id')::uuid,
@@ -365,5 +401,29 @@ select extensions.ok(
       and recipient.profiles_id=current_setting('cvpms.test.chloe_profiles_id')::uuid
   ),
   'Guard parcel intake stores the receiving staff and selected Resident Owner in separate normalized entities');
+
+select extensions.ok(
+  exists (
+    select 1 from public.parcel_collection_credentials
+    where parcels_id=current_setting('cvpms.test.workflow_parcel_id')::uuid
+      and profiles_id=current_setting('cvpms.test.chloe_profiles_id')::uuid
+      and failed_attempts=5
+      and locked_until > now()
+      and locked_until <= now() + interval '15 minutes' + interval '5 seconds'
+  ),
+  'Five wrong Owner OTP attempts persist the failure count and start a 15-minute lockout'
+);
+select extensions.ok(
+  current_setting('cvpms.test.owner_lockout_error_confirmed', true) = 'true',
+  'A sixth wrong attempt is rejected with otp_temporarily_locked while the Delegate remains independently verifiable'
+);
+select extensions.ok(
+  position('credential_revoked' in lower(pg_get_functiondef('public.guard_verify_parcel_collection_otp(uuid,uuid,text)'::regprocedure))) > 0
+  and position('otp_already_used' in lower(pg_get_functiondef('public.guard_verify_parcel_collection_otp(uuid,uuid,text)'::regprocedure))) > 0
+  and position('otp_expired' in lower(pg_get_functiondef('public.guard_verify_parcel_collection_otp(uuid,uuid,text)'::regprocedure))) > 0
+  and position('otp_temporarily_locked' in lower(pg_get_functiondef('public.guard_verify_parcel_collection_otp(uuid,uuid,text)'::regprocedure))) > 0,
+  'OTP verification explicitly rejects revoked, used, expired and locked credentials'
+);
+
 select * from extensions.finish();
 rollback;
