@@ -129,6 +129,10 @@ jobs:
 
       - name: Run Android Compose UI smoke tests
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # Hosted Linux runners do not expose KVM; Emulator 37.3 requires
+          # explicit opt-in before using its software CPU emulator (TCG).
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           arch: x86_64
