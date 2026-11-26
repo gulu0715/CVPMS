@@ -123,13 +123,15 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
                     role,
                     displayName,
                     Modifier.weight(1f).fillMaxHeight(),
-                    onNavigate = { target -> if (items.any { it.route == target } || target == "residents") selected = target },
+                    onNavigate = { target ->
+                        if (canNavigateToNativeRoute(role, target)) selected = target
+                    },
                     initialNotificationEntityId = initialNotificationEntityId,
                     targetEntityRoute = pendingEntityNavigation?.first.orEmpty(),
                     targetEntityId = pendingEntityNavigation?.second.orEmpty(),
                     onTargetEntityHandled = { pendingEntityNavigation = null },
                     onNavigateToEntity = { targetRoute, entityId ->
-                        if (items.any { it.route == targetRoute }) {
+                        if (canNavigateToNativeRoute(role, targetRoute)) {
                             pendingEntityNavigation = targetRoute to entityId
                             selected = targetRoute
                         }

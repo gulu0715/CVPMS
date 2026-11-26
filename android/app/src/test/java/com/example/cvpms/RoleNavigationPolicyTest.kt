@@ -7,39 +7,56 @@ import org.junit.Test
 
 class RoleNavigationPolicyTest {
     @Test
-    fun adminNativeMenuKeepsUnitAndResidentManagementAsSeparateModules() {
-        val routes = nativeNavigationRouteIds("ADMIN")
-
-        assertTrue(routes.containsAll(setOf(
-            "accounts", "units", "residents", "visitors",
-            "preapprovals", "parcels", "collections",
-        )))
-        assertEquals(routes.size, routes.toSet().size)
-        assertTrue(routes.indexOf("units") != routes.indexOf("residents"))
+    fun adminNativeMenuExposesTheExactManagementRouteSet() {
+        assertEquals(
+            listOf(
+                "dashboard", "accounts", "units", "residents", "visitors",
+                "preapprovals", "parcels", "collections", "notifications", "profile",
+            ),
+            nativeNavigationRouteIds("ADMIN"),
+        )
+        assertTrue(canNavigateToNativeRoute("ADMIN", "units"))
+        assertTrue(canNavigateToNativeRoute("ADMIN", "residents"))
     }
 
     @Test
-    fun guardNativeMenuExposesGateAndParcelWorkflowsWithoutAdminModules() {
-        val routes = nativeNavigationRouteIds("GUARD").toSet()
-
-        assertTrue(routes.containsAll(setOf(
-            "units", "visitors", "qrvalidate", "parcels", "collections",
-        )))
-        assertFalse(routes.contains("accounts"))
-        assertFalse(routes.contains("residents"))
-        assertFalse(routes.contains("household"))
+    fun guardNativeMenuExposesOnlyGateAndParcelRoutes() {
+        assertEquals(
+            listOf(
+                "dashboard", "units", "visitors", "qrvalidate",
+                "parcels", "collections", "profile",
+            ),
+            nativeNavigationRouteIds("GUARD"),
+        )
+        assertTrue(canNavigateToNativeRoute("GUARD", "qrvalidate"))
+        assertFalse(canNavigateToNativeRoute("GUARD", "accounts"))
+        assertFalse(canNavigateToNativeRoute("GUARD", "residents"))
+        assertFalse(canNavigateToNativeRoute("GUARD", "household"))
     }
 
     @Test
-    fun residentNativeMenuIncludesMyUnitAndHouseholdButNoStaffOperations() {
-        val routes = nativeNavigationRouteIds("RESIDENT").toSet()
+    fun residentNativeMenuExposesOnlyPersonalAndHouseholdRoutes() {
+        assertEquals(
+            listOf(
+                "dashboard", "units", "household", "preapprovals", "visitors",
+                "parcels", "collections", "notifications", "profile",
+            ),
+            nativeNavigationRouteIds("RESIDENT"),
+        )
+        assertTrue(canNavigateToNativeRoute("RESIDENT", "units"))
+        assertTrue(canNavigateToNativeRoute("RESIDENT", "household"))
+        assertFalse(canNavigateToNativeRoute("RESIDENT", "accounts"))
+        assertFalse(canNavigateToNativeRoute("RESIDENT", "residents"))
+        assertFalse(canNavigateToNativeRoute("RESIDENT", "qrvalidate"))
+    }
 
-        assertTrue(routes.containsAll(setOf(
-            "units", "household", "preapprovals", "visitors",
-            "parcels", "collections", "notifications", "profile",
-        )))
-        assertFalse(routes.contains("accounts"))
-        assertFalse(routes.contains("residents"))
-        assertFalse(routes.contains("qrvalidate"))
+    @Test
+    fun unknownRoleFallsBackToResidentRoutesWithoutStaffAccess() {
+        assertEquals(
+            nativeNavigationRouteIds("RESIDENT"),
+            nativeNavigationRouteIds("UNKNOWN"),
+        )
+        assertFalse(canNavigateToNativeRoute("UNKNOWN", "residents"))
+        assertFalse(canNavigateToNativeRoute("UNKNOWN", "qrvalidate"))
     }
 }

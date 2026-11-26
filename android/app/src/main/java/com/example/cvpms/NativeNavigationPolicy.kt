@@ -25,3 +25,7 @@ internal fun nativeNavigationRouteIds(role: String): List<String> = when (role) 
         "parcels", "collections", "notifications", "profile",
     )
 }
+
+/** Dashboard shortcuts and notification deep links obey the menu's role policy too. */
+internal fun canNavigateToNativeRoute(role: String, route: String): Boolean =
+    route in nativeNavigationRouteIds(role)
