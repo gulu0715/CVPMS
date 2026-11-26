@@ -138,7 +138,7 @@ if [[ "$rpc_status" != "200" ]] || ! jq -e '. == true' "$work_dir/rate-limit-rpc
   exit 1
 fi
 
-supabase functions serve resident-registration >"$edge_log" 2>&1 &
+supabase functions serve resident-registration --debug >"$edge_log" 2>&1 &
 edge_pid="$!"
 
 # OPTIONS may be answered by Kong even when the Edge Function upstream is
@@ -159,6 +159,7 @@ for attempt in $(seq 1 60); do
     --write-out '%{http_code}' \
     -X POST \
     -H "apikey: $SUPABASE_ANON_KEY" \
+    -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
     -H "Content-Type: application/json" \
     --data "$probe_payload" \
     "$SUPABASE_URL/functions/v1/resident-registration" 2>/dev/null || true)"
@@ -187,6 +188,7 @@ post_json() {
     --write-out '%{http_code}' \
     -X POST \
     -H "apikey: $SUPABASE_ANON_KEY" \
+    -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
     -H "Content-Type: application/json" \
     -H "cf-connecting-ip: 203.0.113.19" \
     --data "$payload" \
