@@ -106,6 +106,39 @@ revoke all on function public.consume_unit_access_key_attempt(text, integer, int
 grant execute on function public.consume_unit_access_key_attempt(text, integer, integer)
   to service_role;
 
+-- Preserve any still-active fixed-window counters before the legacy state
+-- table is removed. One AuditLogs row is created per already-counted attempt,
+-- capped at the current 60-attempt Edge Function limit. Expired windows are
+-- intentionally discarded because they no longer affect request admission.
+do $migration$
+declare
+  v_migrated_at timestamptz := pg_catalog.clock_timestamp();
+begin
+  insert into public.audit_logs (
+    profiles_id, action, entity_type, entity_id, metadata, created_at
+  )
+  select
+    null,
+    'unit_access_key_attempt',
+    'registration_rate_limit',
+    old_state.ip_fingerprint,
+    jsonb_build_object(
+      'window_started_at', old_state.window_started_at,
+      'max_attempts', 60,
+      'window_seconds', 900,
+      'migrated_from_legacy_rate_limit_table', true
+    ),
+    greatest(v_migrated_at, old_state.window_started_at)
+  from app_private.unit_access_key_rate_limits as old_state
+  cross join lateral pg_catalog.generate_series(
+    1,
+    least(greatest(old_state.attempt_count, 0), 60)
+  ) as attempts(attempt_no)
+  where old_state.attempt_count > 0
+    and old_state.window_started_at >= v_migrated_at - interval '15 minutes';
+end;
+$migration$;
+
 drop table if exists app_private.unit_access_key_rate_limits;
 
 commit;
