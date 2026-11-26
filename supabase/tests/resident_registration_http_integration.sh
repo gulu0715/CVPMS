@@ -63,8 +63,12 @@ print_edge_log() {
       ps -o pid,ppid,stat,etime,args -p "$edge_pid" >&2 || true
     else
       echo "Edge Function CLI process exited (PID $edge_pid)." >&2
-      wait "$edge_pid" 2>/dev/null
-      echo "Edge Function CLI exit code: $?" >&2
+      if wait "$edge_pid" 2>/dev/null; then
+        edge_exit_code=0
+      else
+        edge_exit_code=$?
+      fi
+      echo "Edge Function CLI exit code: $edge_exit_code" >&2
     fi
   fi
 
