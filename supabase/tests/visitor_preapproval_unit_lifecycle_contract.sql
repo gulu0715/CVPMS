@@ -168,10 +168,12 @@ select extensions.throws_ok(
 );
 
 select extensions.throws_ok(
-  $select public.guard_validate_visitor_qr(current_setting('cvpms.preapproval.token'))$$,
+  $select public.guard_validate_visitor_qr(current_setting('cvpms.preapproval.token'))$,
   'P0001', 'preapproval_not_approved',
   'Guard cannot validate a QR issued before its Unit was deactivated'
 );
+
+reset role;
 
 select * from extensions.finish();
 rollback;
