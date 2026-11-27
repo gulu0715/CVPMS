@@ -50,6 +50,17 @@ reset role;
 
 select extensions.ok(
   exists (
+    select 1
+    from pg_trigger
+    where tgname = 'trg_invalidate_visitor_passes_on_resident_access_loss'
+      and tgrelid = 'public.profiles'::regclass
+      and not tgisinternal
+  ),
+  'Resident account access-loss trigger is installed on Profiles'
+);
+
+select extensions.ok(
+  exists (
     select 1 from public.profiles
     where profiles_id = current_setting('cvpms.suspend_qr.resident_profiles_id')::uuid
       and account_status = 'suspended'::public.account_status
