@@ -2,7 +2,7 @@
 -- only to the authorized Resident. Guard RPC responses never contain OTP plaintext.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(5);
+select extensions.plan(6);
 
 select set_config('cvpms.notice.guard_auth_id',
   (select id::text from auth.users where lower(email)='guard@cvpms.test'), true);
@@ -81,6 +81,66 @@ select extensions.ok(
       and metadata->>'recipient_profiles_id'=current_setting('cvpms.notice.owner_profiles_id')
   ),
   'Guard receives no OTP while only the assigned Owner can read the matching arrival-notification code'
+);
+
+-- Also exercise the Guard's later assignment flow for a Parcel that arrived
+-- without an identified Resident. The newly assigned Owner receives the code;
+-- the Guard still cannot read or receive it.
+select set_config('request.jwt.claim.sub',current_setting('cvpms.notice.guard_auth_id'),true);
+select set_config('request.jwt.claim.role','authenticated',true);
+set local role authenticated;
+
+select set_config('cvpms.notice.assigned_parcel_id',p.parcels_id::text,true)
+from public.guard_register_parcel_for_resident(
+  current_setting('cvpms.notice.unit_id')::uuid,
+  null,
+  'CI Courier','CVPMS-OTP-NOTICE-ASSIGN-001',
+  'Private assignment OTP test','Assigned Notification Parcel'
+) p;
+
+select public.guard_assign_parcel_owner(
+  current_setting('cvpms.notice.assigned_parcel_id')::uuid,
+  current_setting('cvpms.notice.owner_profiles_id')::uuid
+);
+
+select set_config('cvpms.notice.assigned_guard_notification_count',
+  (select count(*)::text from public.parcel_notifications
+   where parcels_id=current_setting('cvpms.notice.assigned_parcel_id')::uuid),true);
+
+reset role;
+
+select set_config('request.jwt.claim.sub',current_setting('cvpms.notice.owner_auth_id'),true);
+select set_config('request.jwt.claim.role','authenticated',true);
+set local role authenticated;
+
+select set_config('cvpms.notice.assigned_owner_otp',
+  (select substring(message from 'Collection code: ([0-9]{6})')
+   from public.parcel_notifications
+   where parcels_id=current_setting('cvpms.notice.assigned_parcel_id')::uuid
+     and profiles_id=current_setting('cvpms.notice.owner_profiles_id')::uuid
+     and notification_type='parcel_received'
+   order by created_at desc limit 1),true);
+
+reset role;
+
+select extensions.ok(
+  current_setting('cvpms.notice.assigned_guard_notification_count')='0'
+  and current_setting('cvpms.notice.assigned_owner_otp') is not null
+  and exists (
+    select 1
+    from public.parcel_collection_credentials c
+    where c.parcels_id=current_setting('cvpms.notice.assigned_parcel_id')::uuid
+      and c.profiles_id=current_setting('cvpms.notice.owner_profiles_id')::uuid
+      and extensions.crypt(current_setting('cvpms.notice.assigned_owner_otp'),c.otp_hash)=c.otp_hash
+  )
+  and exists (
+    select 1 from public.audit_logs
+    where action='parcel_collection_otp_generated'
+      and entity_id=current_setting('cvpms.notice.assigned_parcel_id')
+      and profiles_id=current_setting('cvpms.notice.guard_profiles_id')::uuid
+      and metadata->>'recipient_profiles_id'=current_setting('cvpms.notice.owner_profiles_id')
+  ),
+  'Guard assignment of a staff-only Parcel issues a private matching Owner code without exposing it to Guard'
 );
 
 select set_config('request.jwt.claim.sub',current_setting('cvpms.notice.owner_auth_id'),true);
