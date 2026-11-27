@@ -41,10 +41,10 @@ The `id` column is intentionally retained only as an Auth UUID FK on `profiles` 
 | `resident_create_visitor_preapproval` | `p_residential_units_id uuid, p_visitor_name text, p_expected_at timestamptz, p_expires_at timestamptz, p_visitor_phone text DEFAULT NULL, p_vehicle_no text DEFAULT NULL, p_notes text DEFAULT NULL` | Returns `visitor_pre_approvals_id`, one-time `qr_token` and `qr_expires_at`; phone, vehicle and notes are optional |
 | `resident_regenerate_visitor_pass` | `p_visitor_pre_approvals_id uuid` | Reissues a QR for the caller's own eligible pre-approval and invalidates the previous token |
 | `resident_cancel_visitor_preapproval` | `p_visitor_pre_approvals_id uuid` | Cancels the caller's pending pre-approval and invalidates its pass |
-| `resident_generate_parcel_collection_otp` | `p_parcels_id uuid` | Returns the caller's own six-digit OTP and expiry; plaintext is returned only to the requesting Owner/active Delegate |
-| `resident_share_parcel` | `p_parcels_id uuid, p_shared_with_profiles_id uuid` | Creates one explicit Owner-to-Delegate share and returns `share_id` |
+| `resident_generate_parcel_collection_otp` | `p_parcels_id uuid` | Returns the caller's own six-digit OTP and expiry, and refreshes the same recipient-only Parcel notification with that current code |
+| `resident_share_parcel` | `p_parcels_id uuid, p_shared_with_profiles_id uuid` | Creates one explicit Owner-to-Delegate share, issues a separate Delegate OTP and sends it only in that Delegate's private notification; returns `share_id` |
 | `resident_list_parcel_shares` | `p_parcels_id uuid` | Returns share history, `shared_with_profiles_id`, display name, derived status and creation time |
-| `resident_revoke_parcel_share` | `p_parcel_shares_id uuid` | Revokes the selected share, invalidates its unused Delegate credential, records audit and notifies only the affected Delegate |
+| `resident_revoke_parcel_share` | `p_parcel_shares_id uuid` | Revokes the selected share and unused Delegate credential; the prior share notification is marked as invalidated and a recipient-only revocation notice is added |
 
 ## 4. Guard / Admin operational RPCs
 
@@ -54,8 +54,8 @@ The `id` column is intentionally retained only as an Auth UUID FK on `profiles` 
 | `guard_register_walk_in` | `p_residential_units_id uuid, p_visitor_name text, p_visitor_phone text, p_vehicle_no text, p_notes text DEFAULT NULL` | Creates a walk-in VisitorRecord and normalized check-in actor row; returns `visitor_records_id` |
 | `guard_check_out_visitor` | `p_visitor_records_id uuid` | Checks out an active visitor and writes a separate normalized check-out actor row |
 | `guard_list_unit_residents` | `p_residential_units_id uuid` | Lists active Resident `profiles_id`, name and authorization type; no UUID is manually entered by Guard |
-| `guard_register_parcel_for_resident` | `p_residential_units_id uuid, p_recipient_profiles_id uuid (nullable), p_courier_name text, p_tracking_reference text, p_description text, p_parcel_label text` | Creates a parcel and normalized receiver row; optional Recipient leaves parcel staff-only/unassigned. Returns `parcels_id`; `collection_otp` and `otp_expires_at` are null because Guard must never receive Owner OTP plaintext |
-| `guard_assign_parcel_owner` | `p_parcels_id uuid, p_recipient_profiles_id uuid` | Assigns a staff-only unassigned parcel to an active Resident of its Unit |
+| `guard_register_parcel_for_resident` | `p_residential_units_id uuid, p_recipient_profiles_id uuid (nullable), p_courier_name text, p_tracking_reference text, p_description text, p_parcel_label text` | Creates a parcel and normalized receiver row; optional Recipient leaves parcel staff-only/unassigned. For an assigned Owner, creates a hashed personal OTP and delivers plaintext only in that Owner's private notification. Returns `parcels_id`; `collection_otp` and `otp_expires_at` remain null so Guard never receives the code |
+| `guard_assign_parcel_owner` | `p_parcels_id uuid, p_recipient_profiles_id uuid` | Assigns a staff-only unassigned parcel to an active Resident of its Unit, creates that Resident's hashed OTP and delivers the code only in their private notification |
 | `guard_list_parcel_collectors` | `p_parcels_id uuid` | Lists the parcel Owner and eligible active Delegates using `profiles_id` |
 | `guard_verify_parcel_collection_otp` | `p_parcels_id uuid, p_collector_profiles_id uuid, p_otp text` | Verifies the selected actual collector's personal OTP; creates one collection event with separate collector/verifier relationship rows and returns `parcel_collections_id`. A wrong OTP increments the failure counter and returns NULL; the API converts that to an incorrect-OTP response |
 
@@ -79,7 +79,7 @@ The service-role key must never be placed in the Android app or public build art
 - Each Resident has at most one active Unit membership; inactive membership history is retained. Each active Unit Access Key is bound to one Unit.
 - QR passes are expiring and one-time. Each Parcel has at most one collection event and at most one credential row per Profile.
 - Collection OTP is hashed, expires after 15 minutes, and locks for 15 minutes after five incorrect attempts. Each active Owner/Delegate generates their own credential.
-- Resident parcel reads are limited to Owner or current active same-Unit Delegate. Notifications are recipient-only. Guard never receives OTP plaintext.
+- Resident parcel reads are limited to Owner or current active same-Unit Delegate. Notifications are recipient-only and contain only that recipient's current personal collection code. Owner and Delegate credentials are independent; refreshing a code updates the recipient's private notice. Revoking a share or unassigning a pending Parcel invalidates the old notification code. Guard never receives OTP plaintext.
 
 ## 7. Retired interfaces (must remain absent)
 
