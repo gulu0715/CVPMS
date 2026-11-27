@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(14);
+select extensions.plan(16);
 
 select extensions.ok(
   position('p.account_status = ''active''::public.account_status' in lower(pg_get_functiondef('app_private.is_unit_member(uuid)'::regprocedure))) > 0
@@ -98,6 +98,41 @@ select extensions.ok(
 select extensions.ok(
   position('app_private.is_active_resident' in lower((select qual from pg_policies where schemaname='public' and tablename='user_notifications' and policyname='user_notifications_read_own'))) > 0,
   'blocked Residents cannot read their visitor/pass notifications'
+);
+
+select extensions.ok(
+  position('profiles_id' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='parcel_notifications'
+      and policyname='notifications_read_own'))) > 0
+  and position('app_private.is_active_resident' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='parcel_notifications'
+      and policyname='notifications_read_own'))) > 0
+  and position('profiles_id' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='parcel_notifications'
+      and policyname='notifications_update_own'))) > 0
+  and position('app_private.is_active_resident' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='parcel_notifications'
+      and policyname='notifications_update_own'))) > 0,
+  'Parcel notification read/update policies are recipient-scoped and require active Resident access'
+);
+
+select extensions.ok(
+  position('auth.uid' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='user_notifications'
+      and policyname='user_notifications_read_own'))) > 0
+  and position('app_private.is_active_resident' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='user_notifications'
+      and policyname='user_notifications_read_own'))) > 0
+  and position('auth.uid' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='user_notifications'
+      and policyname='user_notifications_update_own'))) > 0
+  and position('app_private.is_active_resident' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='user_notifications'
+      and policyname='user_notifications_update_own'))) > 0
+  and position('auth.uid' in lower((select with_check from pg_policies
+    where schemaname='public' and tablename='user_notifications'
+      and policyname='user_notifications_update_own'))) > 0,
+  'User notification read/update policies use the Auth UUID recipient field and require active Resident access'
 );
 
 select * from extensions.finish();
