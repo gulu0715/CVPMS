@@ -3,7 +3,27 @@
 -- and physical retirement of compatibility relationships.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(25);
+select extensions.plan(26);
+
+select extensions.ok(
+  exists (
+    select 1
+    from pg_policies
+    where schemaname = 'public'
+      and tablename = 'residential_units'
+      and policyname = 'units_read_member_or_staff'
+      and position('is_unit_member(residential_units_id)' in lower(coalesce(qual, ''))) > 0
+  )
+  and not exists (
+    select 1
+    from pg_policies
+    where schemaname = 'public'
+      and tablename = 'residential_units'
+      and policyname = 'units_read_member_or_staff'
+      and position('is_unit_member(id)' in lower(coalesce(qual, ''))) > 0
+  ),
+  'ResidentialUnits RLS resolves the target residential_units_id, never the retired generic id'
+);
 
 select extensions.has_column('public','unit_memberships','residential_units_id','UnitMemberships exposes its target ResidentialUnits FK');
 select extensions.has_column('public','unit_memberships','profiles_id','UnitMemberships exposes its target Profiles FK');

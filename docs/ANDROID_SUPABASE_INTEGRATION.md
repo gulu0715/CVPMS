@@ -1,10 +1,17 @@
 # Android ↔ Supabase Integration
 
-## Architecture
-- Native client: Kotlin + Jetpack Compose under android/.
-- SupabaseApi.kt: Auth/PostgREST transport and session refresh.
-- CvpmsApiClient.kt: current data/RPC contract used by ViewModels and screens.
-- Android uses Supabase publishable key only. Service-role key remains in the trusted Edge Function.
+## Current Android architecture
+
+- `MainActivity.kt`: Android launcher, session bootstrap and app root only. It does not own feature screens or feature dialogs.
+- `ui/navigation/`: role-aware navigation shell and the shared route-access policy.
+- `ui/screens/`: Compose feature, dashboard, authentication and QR validation screens. `FeatureScreen.kt` currently owns the feature route state and calls the API gateway directly; a dedicated ViewModel/repository-per-feature layer is a future architectural improvement, not something this source currently contains.
+- `ui/components/` and `ui/theme/`: reusable Compose components and visual tokens.
+- `core/auth/`: encrypted session storage and registration validation.
+- `core/network/SupabaseApi.kt`: Retrofit transport declarations for Auth, PostgREST and RPC requests.
+- `core/network/CvpmsApiClient.kt`: authenticated Supabase gateway, token refresh, role-scoped reads, RPC writes and JSON read-model mapping. Keep service-role operations out of this client.
+- Android uses a Supabase publishable key only. The service-role key remains in the trusted Edge Function.
+
+The active entry path is `MainActivity → CvpmsRoot → PremiumAuthScreen / CvpmsNativeShell → FeatureScreen`. Keep role authorization enforced by database grants/RLS/RPC checks; navigation visibility is only a user-interface policy.
 
 ## Workflow mapping
 
