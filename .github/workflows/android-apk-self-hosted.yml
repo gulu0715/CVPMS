@@ -44,7 +44,7 @@ jobs:
       - name: Install required Android SDK packages
         shell: pwsh
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          sdkmanager "platforms;android-35" "build-tools;36.0.0" "platform-tools"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify Supabase publishable key
@@ -73,7 +73,7 @@ jobs:
             throw "Gradle did not produce the expected Debug APK."
           }
           $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
-          $signer = Join-Path $sdk "build-tools/35.0.0/apksigner.bat"
+          $signer = Join-Path $sdk "build-tools/36.0.0/apksigner.bat"
           if (Test-Path $signer) {
             & $signer verify --verbose $apk
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
