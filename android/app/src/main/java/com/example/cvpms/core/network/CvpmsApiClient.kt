@@ -992,7 +992,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     add("parcels_id", row.get("parcels_id") ?: JsonNull.INSTANCE)
                     add("collection_otp", row.get("collection_otp") ?: JsonNull.INSTANCE)
                     add("otp_expires_at", row.get("otp_expires_at") ?: JsonNull.INSTANCE)
-                }, "Parcel registered. The Owner can open CVPMS and generate their own collection code.")
+                }, "Parcel registered. The Owner has received a private notification containing their collection code.")
             }
             clean.matches(Regex("parcels/[^/]+/verify-collection")) -> {
                 val parcelId = clean.split('/')[1]
@@ -1012,7 +1012,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     "p_parcels_id" to parcelId,
                     "p_recipient_profiles_id" to required(payload, "recipient_profiles_id"),
                 ))
-                success(message = "Parcel assigned. Only the selected Resident has been notified.")
+                success(message = "Parcel assigned. The selected Resident has received a private notification containing their collection code.")
             }
             clean.matches(Regex("parcels/[^/]+/generate-otp")) -> {
                 val parcelId = clean.split('/')[1]
@@ -1031,7 +1031,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val row = firstObject(result) ?: throw IOException("Parcel sharing was not completed.")
                 success(JsonObject().apply {
                     add("share_id", row.get("share_id") ?: JsonNull.INSTANCE)
-                }, "Parcel shared. The selected Resident can generate their own collection code inside CVPMS.")
+                }, "Parcel shared. The selected Resident has received a private notification containing their own collection code.")
             }
             clean.matches(Regex("parcel-shares/[^/]+/revoke")) -> {
                 rpc("resident_revoke_parcel_share", rpcArgs("p_parcel_shares_id" to clean.split('/')[1]))
