@@ -83,7 +83,7 @@ select extensions.ok(
 select extensions.ok(
   current_setting('cvpms.move.new_source_key') <> current_setting('cvpms.move.old_source_key')
   and exists (
-    select 1 from public.registration_access_keys k
+    select 1 from app_private.registration_access_keys k
     where k.residential_units_id=current_setting('cvpms.move.source_unit_id')::uuid
       and k.key_value=current_setting('cvpms.move.new_source_key')
       and k.is_active
