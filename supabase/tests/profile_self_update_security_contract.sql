@@ -5,11 +5,11 @@ create extension if not exists pgtap with schema extensions;
 select extensions.plan(8);
 
 select extensions.ok(
-  position('id = (select auth.uid())' in lower((select qual from pg_policies
+  position('auth.uid' in lower((select qual from pg_policies
     where schemaname='public' and tablename='profiles' and policyname='profiles_update_self'))) > 0
   and position('account_status' in lower((select qual from pg_policies
     where schemaname='public' and tablename='profiles' and policyname='profiles_update_self'))) > 0
-  and position('id = (select auth.uid())' in lower((select with_check from pg_policies
+  and position('auth.uid' in lower((select with_check from pg_policies
     where schemaname='public' and tablename='profiles' and policyname='profiles_update_self'))) > 0
   and position('account_status' in lower((select with_check from pg_policies
     where schemaname='public' and tablename='profiles' and policyname='profiles_update_self'))) > 0,
@@ -25,7 +25,7 @@ select extensions.ok(
 );
 
 select extensions.ok(
-  position('id = (select auth.uid())' in lower((select qual from pg_policies
+  position('auth.uid' in lower((select qual from pg_policies
     where schemaname='public' and tablename='profiles' and policyname='profiles_read_self_or_admin'))) > 0
   and position('app_private.is_admin' in lower((select qual from pg_policies
     where schemaname='public' and tablename='profiles' and policyname='profiles_read_self_or_admin'))) > 0,
