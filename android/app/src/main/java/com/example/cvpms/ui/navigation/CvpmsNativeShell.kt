@@ -241,7 +241,7 @@ private fun nativeNavigationFor(role: String): List<NativeNavItem> {
         NativeNavItem("units", "Unit Management", "Residential units", Icons.Outlined.HomeWork),
         NativeNavItem("residents", "Resident Management", "Resident membership", Icons.Outlined.PeopleAlt),
         NativeNavItem("household", "Household Members", "Residents linked to your Unit", Icons.Outlined.PeopleAlt),
-        NativeNavItem("visitors", "Visitor Record Management", "Check-in and check-out", Icons.Outlined.Badge),
+        NativeNavItem("visitors", when (role) { "RESIDENT" -> "Unit Visitor Records"; "ADMIN" -> "Community Visitor Records"; else -> "Visitor Record Management" }, "Check-in and check-out", Icons.Outlined.Badge),
         NativeNavItem("preapprovals", "Visitor Pre-Approval Management", "Visitor passes", Icons.Outlined.QrCode2),
         NativeNavItem("qrvalidate", "Visitor QR Validation", "Scan one-time pass", Icons.Outlined.QrCodeScanner),
         NativeNavItem("parcels", "Parcel Receiving Management", "Received parcels", Icons.Outlined.Inventory2),
@@ -269,7 +269,8 @@ private fun localizedRouteTitle(route:String, role:String):String = tx(
     when {
         route == "collections" && role == "RESIDENT" -> "My Collection Records"
         route == "preapprovals" && role == "RESIDENT" -> "My Visitor Passes"
-        route == "visitors" && role == "RESIDENT" -> "My Visitor Records"
+        route == "visitors" && role == "RESIDENT" -> "Unit Visitor Records"
+        route == "visitors" && role == "ADMIN" -> "Community Visitor Records"
         route == "parcels" && role == "RESIDENT" -> "My Parcels"
         route == "notifications" && role == "RESIDENT" -> "Notifications"
         route == "units" && role == "RESIDENT" -> "My Unit"
@@ -290,7 +291,8 @@ private fun localizedRouteTitle(route:String, role:String):String = tx(
     when {
         route == "collections" && role == "RESIDENT" -> "我的包裹领取记录"
         route == "preapprovals" && role == "RESIDENT" -> "我的访客通行证"
-        route == "visitors" && role == "RESIDENT" -> "我的访客记录"
+        route == "visitors" && role == "RESIDENT" -> "住宅单位访客记录"
+        route == "visitors" && role == "ADMIN" -> "社区访客记录"
         route == "parcels" && role == "RESIDENT" -> "我的包裹"
         route == "notifications" && role == "RESIDENT" -> "通知"
         route == "units" && role == "RESIDENT" -> "我的住宅单位"
@@ -314,7 +316,8 @@ private fun localizedRouteSubtitle(route:String, role:String):String = tx(
     when {
         route == "collections" && role == "RESIDENT" -> "Your completed parcel collection records"
         route == "preapprovals" && role == "RESIDENT" -> "Passes created for your visitors"
-        route == "visitors" && role == "RESIDENT" -> "Review your visitor history"
+        route == "visitors" && role == "RESIDENT" -> "Review visitor entry records for your shared Unit"
+        route == "visitors" && role == "ADMIN" -> "Review visitor entry history across the community"
         route == "parcels" && role == "RESIDENT" -> "Parcels assigned to you or shared with you"
         route == "notifications" && role == "RESIDENT" -> "Updates about visitors and parcels"
         route == "units" && role == "RESIDENT" -> "View your active residential Unit"
@@ -334,7 +337,8 @@ private fun localizedRouteSubtitle(route:String, role:String):String = tx(
     when {
         route == "collections" && role == "RESIDENT" -> "已完成的包裹领取记录"
         route == "preapprovals" && role == "RESIDENT" -> "为访客建立的通行证"
-        route == "visitors" && role == "RESIDENT" -> "查看访客出入记录"
+        route == "visitors" && role == "RESIDENT" -> "查看同一住宅单位的访客出入记录"
+        route == "visitors" && role == "ADMIN" -> "查看整个社区的访客出入记录"
         route == "parcels" && role == "RESIDENT" -> "分配给你或与你共享的包裹"
         route == "notifications" && role == "RESIDENT" -> "访客与包裹动态"
         route == "units" && role == "RESIDENT" -> "查看已关联的住宅单位"
