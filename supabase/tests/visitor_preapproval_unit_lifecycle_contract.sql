@@ -2,7 +2,7 @@
 -- The workflow fixture is transaction-scoped and rolled back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(5);
+select extensions.plan(7);
 
 select extensions.ok(
   position(
@@ -53,6 +53,21 @@ select extensions.ok(
     )
   ),
   'Resident PreApproval creation locks an active Unit before inserting PreApproval/Pass rows'
+);
+
+select extensions.ok(
+  position(
+    'from public.residential_units ru' || chr(10) ||
+    '  where ru.residential_units_id = p_residential_units_id' || chr(10) ||
+    '    and ru.is_active' || chr(10) ||
+    '  for update'
+    in pg_get_functiondef('public.guard_register_walk_in(uuid,text,text,text,text)'::regprocedure)
+  ) <
+  position(
+    'insert into public.visitor_records as inserted_record'
+    in pg_get_functiondef('public.guard_register_walk_in(uuid,text,text,text,text)'::regprocedure)
+  ),
+  'Guard walk-in check-in locks an active Unit before inserting the VisitorRecord'
 );
 
 select extensions.ok(
@@ -141,7 +156,19 @@ select set_config('request.jwt.claim.role', 'authenticated', true);
 set local role authenticated;
 
 select extensions.throws_ok(
-  $$select public.guard_validate_visitor_qr(current_setting('cvpms.preapproval.token'))$$,
+  $select public.guard_register_walk_in(
+    current_setting('cvpms.preapproval.unit_id')::uuid,
+    'Walk-In After Unit Deactivation',
+    null,
+    null,
+    'Must be rejected'
+  )$,
+  'P0001', 'unit_not_found_or_inactive',
+  'Guard cannot check in a new walk-in visitor after Unit deactivation'
+);
+
+select extensions.throws_ok(
+  $select public.guard_validate_visitor_qr(current_setting('cvpms.preapproval.token'))$$,
   'P0001', 'preapproval_not_approved',
   'Guard cannot validate a QR issued before its Unit was deactivated'
 );
