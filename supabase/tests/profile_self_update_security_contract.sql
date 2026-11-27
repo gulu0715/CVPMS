@@ -2,7 +2,7 @@
 -- Authenticated users may update only their own full_name/phone while active.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(8);
+select extensions.plan(9);
 
 select extensions.ok(
   position('auth.uid' in lower((select qual from pg_policies
@@ -30,6 +30,17 @@ select extensions.ok(
   and position('app_private.is_admin' in lower((select qual from pg_policies
     where schemaname='public' and tablename='profiles' and policyname='profiles_read_self_or_admin'))) > 0,
   'Profile read policy exposes a Profile only to its owner or an Admin'
+);
+
+select extensions.ok(
+  position('app_private.is_guard' in lower(pg_get_functiondef('public.guard_list_unit_residents(uuid)'::regprocedure))) > 0
+  and position('app_private.is_admin' in lower(pg_get_functiondef('public.guard_list_unit_residents(uuid)'::regprocedure))) > 0
+  and position('account_status' in lower(pg_get_functiondef('public.guard_list_unit_residents(uuid)'::regprocedure))) > 0
+  and position('app_role' in lower(pg_get_functiondef('public.guard_list_unit_residents(uuid)'::regprocedure))) > 0
+  and position('email' in lower(pg_get_function_result('public.guard_list_unit_residents(uuid)'::regprocedure))) = 0
+  and position('phone' in lower(pg_get_function_result('public.guard_list_unit_residents(uuid)'::regprocedure))) = 0
+  and not has_function_privilege('anon', 'public.guard_list_unit_residents(uuid)', 'EXECUTE'),
+  'Guard resident lookup is staff-only, filters active Residents, and returns names without email/phone'
 );
 
 select set_config('cvpms.profile_access.admin_auth_id',
