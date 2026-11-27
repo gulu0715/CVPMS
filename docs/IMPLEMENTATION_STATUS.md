@@ -2,7 +2,6 @@
 
 **Updated:** 2026-11-27  
 **Canonical source:** GitHub `main` only  
-**Current main commit:** `a3419dec1a167d09719cd47c0946a1a53ddeb782`  
 **Product baseline:** `docs/CONFIRMED_CHANGE_SPEC_2026-11-16.md`
 
 ## Source and workflow
