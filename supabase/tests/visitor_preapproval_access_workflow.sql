@@ -3,7 +3,7 @@
 -- can read a Pass row. A suspended Owner loses both read paths immediately.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(5);
+select extensions.plan(6);
 
 select set_config('cvpms.visitor_rls.admin_auth_id',
   (select id::text from auth.users where lower(email)='admin@cvpms.test'), true);
@@ -140,6 +140,9 @@ select
   set_config('cvpms.visitor_rls.suspended_pass_count',
     (select count(*)::text from public.visitor_passes
      where visitor_pre_approvals_id=current_setting('cvpms.visitor_rls.preapproval_id')::uuid), true);
+select set_config('cvpms.visitor_rls.suspended_membership_count',
+  (select count(*)::text from public.unit_memberships
+   where residential_units_id=current_setting('cvpms.visitor_rls.unit_id')::uuid), true);
 
 reset role;
 
@@ -147,6 +150,11 @@ select extensions.ok(
   current_setting('cvpms.visitor_rls.suspended_preapproval_count')='0'
   and current_setting('cvpms.visitor_rls.suspended_pass_count')='0',
   'Suspended Owner can no longer read either their PreApproval or VisitorPass row'
+);
+
+select extensions.ok(
+  current_setting('cvpms.visitor_rls.suspended_membership_count')='0',
+  'Suspended Resident cannot read UnitMembership rows, including their former own membership'
 );
 
 select * from extensions.finish();

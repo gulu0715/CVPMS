@@ -10,7 +10,10 @@ select extensions.ok(
 
 select extensions.ok(
   position('profiles_id' in lower((select qual from pg_policies where schemaname='public' and tablename='unit_memberships' and policyname='memberships_read_related'))) > 0
-  and position('app_private.is_active_resident' in lower((select qual from pg_policies where schemaname='public' and tablename='unit_memberships' and policyname='memberships_read_related'))) > 0,
+  and position('app_private.is_active_resident' in lower((select qual from pg_policies where schemaname='public' and tablename='unit_memberships' and policyname='memberships_read_related'))) > 0
+  and position('app_private.is_unit_member' in lower((select qual from pg_policies where schemaname='public' and tablename='unit_memberships' and policyname='memberships_read_related'))) > 0
+  and position('app_private.is_admin' in lower((select qual from pg_policies where schemaname='public' and tablename='unit_memberships' and policyname='memberships_read_related'))) > 0
+  and position('app_private.is_guard' in lower((select qual from pg_policies where schemaname='public' and tablename='unit_memberships' and policyname='memberships_read_related'))) > 0,
   'membership self-access policy requires an active Resident account'
 );
 
