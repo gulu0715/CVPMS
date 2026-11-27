@@ -2,7 +2,7 @@
 -- only to the authorized Resident. Guard RPC responses never contain OTP plaintext.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(6);
+select extensions.plan(7);
 
 select set_config('cvpms.notice.guard_auth_id',
   (select id::text from auth.users where lower(email)='guard@cvpms.test'), true);
@@ -22,6 +22,25 @@ select set_config('cvpms.notice.delegate_profiles_id',
 select set_config('cvpms.notice.unit_id',
   (select residential_units_id::text from public.residential_units
    where block_name='MAPLE RESIDENCES - BLOCK A' and unit_number='F1-U1'), true);
+
+select extensions.ok(
+  not has_function_privilege(
+    'anon',
+    'app_private.issue_parcel_collection_otp_notification(uuid,uuid,uuid,text,text,text)',
+    'EXECUTE'
+  )
+  and not has_function_privilege(
+    'authenticated',
+    'app_private.issue_parcel_collection_otp_notification(uuid,uuid,uuid,text,text,text)',
+    'EXECUTE'
+  )
+  and not has_function_privilege(
+    'service_role',
+    'app_private.issue_parcel_collection_otp_notification(uuid,uuid,uuid,text,text,text)',
+    'EXECUTE'
+  ),
+  'The internal OTP notification issuer cannot be called directly by anon, authenticated or service_role clients'
+);
 
 -- Guard receives no code in the RPC response and cannot read the Owner's inbox.
 select set_config('request.jwt.claim.sub',current_setting('cvpms.notice.guard_auth_id'),true);
