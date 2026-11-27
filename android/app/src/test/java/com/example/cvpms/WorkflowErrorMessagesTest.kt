@@ -5,6 +5,22 @@ import org.junit.Test
 
 class WorkflowErrorMessagesTest {
     @Test
+    fun distinguishesInactiveAccountStatesFromNetworkFailures() {
+        assertEquals(
+            "此账号目前已暂停使用。请联系管理处确认账号状态。",
+            accountAccessMessage("SUSPENDED", "zh"),
+        )
+        assertEquals(
+            "This account is awaiting activation. Contact the management office for assistance.",
+            accountAccessMessage("PENDING_APPROVAL", "en"),
+        )
+        assertEquals(
+            "此账号未获批准。请联系管理处确认账号状态。",
+            accountAccessMessage("REJECTED", "zh"),
+        )
+    }
+
+    @Test
     fun localizesExpiredReusedAndUnapprovedQrPasses() {
         assertEquals(
             "二维码无效、已过期或已使用。请住户重新生成访客通行证。",
@@ -69,6 +85,31 @@ class WorkflowErrorMessagesTest {
         assertEquals(
             "所选领取人的账号尚未启用。",
             localizeParcelOtpMessage("collector_account_not_active", "zh"),
+        )
+    }
+
+    @Test
+    fun localizesParcelRegistrationAndAssignmentFeedback() {
+        assertEquals(
+            "包裹已登记。所选住户已收到包含个人领取验证码的私人通知。",
+            localizeParcelOtpMessage(
+                "Parcel registered. The selected Owner has received a private notification containing their collection code.",
+                "zh",
+            ),
+        )
+        assertEquals(
+            "包裹已登记为未分配状态，并保留在保安待处理列表中。指派住户后，系统才会发送私人领取验证码。",
+            localizeParcelOtpMessage(
+                "Parcel registered as unassigned. It remains in the Guard queue; assign it to a Resident to send a private collection code.",
+                "zh",
+            ),
+        )
+        assertEquals(
+            "包裹已指派给所选住户，并已发送包含个人领取验证码的私人通知。",
+            localizeParcelOtpMessage(
+                "Parcel assigned. The selected Resident has received a private notification containing their collection code.",
+                "zh",
+            ),
         )
     }
 

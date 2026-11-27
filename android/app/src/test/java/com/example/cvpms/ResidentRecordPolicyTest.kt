@@ -1,5 +1,6 @@
 package com.example.cvpms
 
+import com.example.cvpms.core.network.preApprovalProfileFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -67,6 +68,24 @@ class ResidentRecordPolicyTest {
         assertTrue(matchesRecordStatusFilter("collections", "ADMIN", "Collected", "COLLECTED"))
         assertTrue(matchesRecordStatusFilter("collections", "GUARD", "Awaiting Collection", "AWAITING_COLLECTION"))
         assertFalse(matchesRecordStatusFilter("collections", "GUARD", "Awaiting Collection", "COLLECTED"))
+    }
+
+    @Test
+    fun adminPreApprovalListIsNotRestrictedToTheAdminProfile() {
+        assertTrue(preApprovalProfileFilter("ADMIN", "admin-profile").isEmpty())
+        assertTrue(preApprovalProfileFilter("admin", "admin-profile").isEmpty())
+    }
+
+    @Test
+    fun residentAndOtherRolesRemainScopedToTheirOwnPreApprovals() {
+        assertEquals(
+            mapOf("profiles_id" to "eq.resident-profile"),
+            preApprovalProfileFilter("RESIDENT", "resident-profile"),
+        )
+        assertEquals(
+            mapOf("profiles_id" to "eq.guard-profile"),
+            preApprovalProfileFilter("GUARD", "guard-profile"),
+        )
     }
 
     @Test

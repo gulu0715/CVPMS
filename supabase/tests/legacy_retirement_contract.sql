@@ -15,8 +15,15 @@ select extensions.ok(to_regprocedure('public.admin_approve_existing_household_me
  and to_regprocedure('public.admin_assign_primary_resident(uuid,uuid)') is null
  and to_regprocedure('public.admin_change_primary_resident(uuid,uuid)') is null,'Primary and approval RPCs absent');
 select extensions.ok(to_regprocedure('app_private.is_unit_primary(uuid)') is null,'Primary authorization helper absent');
-select extensions.ok(to_regprocedure('public.guard_list_unit_residents(uuid)') is not null and pg_get_function_result('public.guard_list_unit_residents(uuid)'::regprocedure) = 'TABLE(user_id uuid, full_name text)','Guard unit resident picker has no membership-rank output field');
-select extensions.ok(to_regprocedure('public.admin_create_unit(text,text,text)') is null,'legacy Unit create RPC absent');
+select extensions.ok(to_regprocedure('public.guard_list_unit_residents(uuid)') is not null and pg_get_function_result('public.guard_list_unit_residents(uuid)'::regprocedure) = 'TABLE(profiles_id uuid, full_name text, authorization_type text)','Guard unit resident picker has no membership-rank output field');
+select extensions.ok(
+  not exists (
+    select 1 from pg_proc p
+    join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname='public' and p.proname='admin_create_unit'
+  ),
+  'all legacy Unit create RPC overloads are physically removed'
+);
 select extensions.ok(to_regprocedure('public.validate_resident_registration_key(uuid,text)') is null,'legacy key validator absent');
 select extensions.ok(to_regprocedure('public.resident_create_visitor_preapproval(uuid,text,text,timestamptz,timestamptz,text)') is null,'six-argument visitor compatibility RPC absent');
 select extensions.ok(to_regprocedure('public.resident_create_visitor_preapproval(uuid,text,text,text,timestamptz,timestamptz,text)') is null
@@ -43,6 +50,6 @@ select extensions.ok((select count(*) = 2 from pg_policies where schemaname='pub
 select extensions.ok((select count(*) = 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='app_private' and p.proname='notify_visitor_preapproval_created'),'visitor notification trigger function is singular');
 select extensions.ok(has_column_privilege('authenticated','public.user_notifications','read_at','UPDATE')
  and not has_table_privilege('authenticated','public.user_notifications','UPDATE'),'residents can update read status but not notification content');
-select extensions.ok(position('vp.preapproval_id = p_preapproval_id' in pg_get_functiondef('public.resident_regenerate_visitor_pass(uuid)'::regprocedure)) > 0,'visitor QR reissue qualifies the pass foreign-key column');
+select extensions.ok(position('vp.visitor_pre_approvals_id = p_visitor_pre_approvals_id' in pg_get_functiondef('public.resident_regenerate_visitor_pass(uuid)'::regprocedure)) > 0,'visitor QR reissue qualifies the pass foreign-key column');
 select * from extensions.finish();
 rollback;

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import com.example.cvpms.core.auth.SecureSessionStore
 import com.example.cvpms.core.auth.ResidentRegistrationValidator
 import com.example.cvpms.core.network.CvpmsApiClient
+import com.example.cvpms.core.network.CvpmsAccountNotActiveException
 import com.example.cvpms.core.network.jsonObject
 import com.example.cvpms.ui.theme.CvpmsTokens
 import com.google.gson.JsonObject
@@ -466,6 +467,7 @@ fun PremiumAuthScreen(
 }
 
 private fun authErrorMessage(error: Exception, language: String): String {
+    if (error is CvpmsAccountNotActiveException) return accountAccessMessage(error.status, language)
     val chinese = language == "zh"
     if (error is HttpException) {
         val raw = try { error.response()?.errorBody()?.string().orEmpty() } catch (_: Exception) { "" }

@@ -1,6 +1,6 @@
 package com.example.cvpms
 
-import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -23,9 +23,9 @@ class AuthEntryUiTest {
 
         composeRule.onNodeWithText("New resident? Create an account").performClick()
 
-        composeRule.onNodeWithText("Create your resident account").assertExists()
-        composeRule.onNodeWithText("Unit Access Key").assertExists()
-        composeRule.onNodeWithText("Confirm password").assertExists()
-        composeRule.onNodeWithText("Create account").assertExists()
+        composeRule.onNodeWithText("Create your resident account").assertIsDisplayed()
+        composeRule.onNodeWithText("Unit Access Key").assertIsDisplayed()
+        composeRule.onNodeWithText("Confirm password").assertIsDisplayed()
+        composeRule.onNodeWithText("Create account").assertIsDisplayed()
     }
 }

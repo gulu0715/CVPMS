@@ -1,6 +1,8 @@
-# CVPMS Database ERD — current schema
+# CVPMS Database ERD — 22-entity target
 
-The current schema is immutable migration history plus forward migration 20261122150000. Old migration SQL is traceability, not the active schema definition.
+This document describes the final source schema after the committed forward migrations. Historical migration files remain in the repository for deterministic replay; they do not mean that retired tables are present in the final schema.
+
+The relationship overview below shows the main business relationships. The complete physical entity inventory follows it.
 
 ~~~mermaid
 erDiagram
@@ -26,30 +28,42 @@ erDiagram
   PROFILES ||--o{ AUDIT_LOGS : actor
 ~~~
 
-## Core tables
+## Complete entity inventory
 
-| Table | Canonical purpose |
-|---|---|
-| profiles | Auth-linked profile, role and account status |
-| residential_units | Block, floor, unit number and active state |
-| unit_memberships | Independent Resident-to-Unit relationship with active state; no rank column |
-| visitor_pre_approvals | Resident-created visitor pre-approval |
-| visitor_passes | Hashed, expiring and single-use QR token |
-| visitor_records | QR/walk-in gate events and check-in/out actors |
-| parcels | Parcel, current Owner user ID, staff receiver and historical name snapshot |
-| parcel_shares | Explicit per-parcel share history and revocation time |
-| parcel_collection_credentials | Hashed personal OTP for one authorized Owner/Delegate |
-| parcel_notifications | Per-user private inbox |
-| parcel_collections | Single collection event, actual collector and verifier |
-| audit_logs | Business audit history |
+The CVPMS model contains **22 application-owned entities**. Supabase Auth's `auth.users` is an external identity table and is not counted as a CVPMS entity.
 
-## Private schema
+| No. | Entity | Physical table | Primary key | Purpose |
+|---:|---|---|---|---|
+| 1 | Profiles | `public.profiles` | `profiles_id` | User profile, role and account status; linked to Auth |
+| 2 | ResidentialUnits | `public.residential_units` | `residential_units_id` | Block, floor, unit number and active state |
+| 3 | UnitMemberships | `public.unit_memberships` | `unit_memberships_id` | Resident-to-Unit membership and active state |
+| 4 | VisitorPreApprovals | `public.visitor_pre_approvals` | `visitor_pre_approvals_id` | Resident-created visitor pre-approval |
+| 5 | VisitorPasses | `public.visitor_passes` | `visitor_passes_id` | Hashed, expiring and single-use QR token |
+| 6 | VisitorRecords | `public.visitor_records` | `visitor_records_id` | Visitor gate record |
+| 7 | VisitorRecordCheckIns | `public.visitor_record_check_ins` | `visitor_record_check_ins_id` | Check-in actor and timestamp |
+| 8 | VisitorRecordCheckOuts | `public.visitor_record_check_outs` | `visitor_record_check_outs_id` | Check-out actor and timestamp |
+| 9 | Parcels | `public.parcels` | `parcels_id` | Parcel details and historical recipient-name snapshot |
+| 10 | ParcelReceivers | `public.parcel_receivers` | `parcel_receivers_id` | Staff member who received the parcel |
+| 11 | ParcelRecipients | `public.parcel_recipients` | `parcel_recipients_id` | Current Resident who owns the parcel |
+| 12 | ParcelCollectionCredentials | `public.parcel_collection_credentials` | `parcel_collection_credentials_id` | Hashed personal collection OTP |
+| 13 | ParcelCollections | `public.parcel_collections` | `parcel_collections_id` | Successful parcel collection event |
+| 14 | ParcelCollectionCollectors | `public.parcel_collection_collectors` | `parcel_collection_collectors_id` | Person who physically collected the parcel |
+| 15 | ParcelCollectionVerifiers | `public.parcel_collection_verifiers` | `parcel_collection_verifiers_id` | Staff member who verified collection |
+| 16 | ParcelNotifications | `public.parcel_notifications` | `parcel_notifications_id` | Parcel-specific private notification |
+| 17 | ParcelShares | `public.parcel_shares` | `parcel_shares_id` | Parcel sharing grant and revocation history |
+| 18 | ParcelShareOwners | `public.parcel_share_owners` | `parcel_share_owners_id` | Owner side of a parcel share |
+| 19 | ParcelShareRecipients | `public.parcel_share_recipients` | `parcel_share_recipients_id` | Authorized Delegate side of a parcel share |
+| 20 | UserNotifications | `public.user_notifications` | `user_notifications_id` | User notification inbox |
+| 21 | AuditLogs | `public.audit_logs` | `audit_logs_id` | Business and security audit history, including Unit Access Key rate-limit attempts |
+| 22 | RegistrationAccessKeys | `app_private.registration_access_keys` | `registration_access_keys_id` | Hashed Unit Access Keys and protected Admin reveal value |
 
-- app_private.registration_access_keys: salted verifier and protected Admin reveal value for Unit Access Keys.
-- app_private.unit_access_key_rate_limits: server-side key-attempt throttling.
+## Key design notes
+
+- The 21 public entities have RLS enabled. `RegistrationAccessKeys` is kept in the private `app_private` schema and is not directly readable by client roles.
+- `AuditLogs` records trusted Unit Access Key attempt events using a keyed, non-reversible IP fingerprint. The attempt counter is derived from recent audit events inside a transaction-serialized fixed window; there is no separate rate-limit entity or table.
+- The Edge Function is the only caller of the rate-limit RPC and supplies the fingerprint derived from the trusted proxy IP. During migration, any still-active legacy rate-limit window is copied into AuditLogs before the private table is removed. Each allowed attempt is recorded in AuditLogs; only these transient rate-limit entries are pruned after 24 hours. The raw IP address and plaintext Unit Access Key are never stored.
+- `auth.users` remains Supabase-managed and outside the 22 application-owned entities.
 
 ## Physically retired
 
-household_invitations, invitation_status, membership_role, unit_memberships.membership_role, old parcel_credentials unit-wide OTP hashes, old invite/Primary/approval APIs, old global-key validator and old six-argument visitor compatibility RPC are absent after the forward migration.
-
-Profiles, Units, active/inactive membership records, Visitor records, pre-approvals, Parcels, Shares, current personal credentials, Notifications, Collections and Audit history are preserved.
+`app_private.unit_access_key_rate_limits`, `household_invitations`, `invitation_status`, `membership_role`, `unit_memberships.membership_role`, the old unit-wide parcel OTP store, old invite/Primary/approval APIs, the old global-key validator and old visitor compatibility RPC overloads are absent after the forward migrations.

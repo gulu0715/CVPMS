@@ -18,7 +18,7 @@ class ChineseUiTranslationCoverageTest {
         val usedKeys = Files.walk(sourceRoot!!.toPath()).use { paths ->
             paths.filter { Files.isRegularFile(it) && it.fileName.toString().endsWith(".kt") }
                 .flatMap { path ->
-                    val source = Files.readString(path)
+                    val source = Files.newBufferedReader(path).use { it.readText() }
                     pattern.findAll(source).map { it.groupValues[1] }.toList().stream()
                 }
                 .toList()

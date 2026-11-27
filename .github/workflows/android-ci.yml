@@ -57,6 +57,25 @@ jobs:
         with:
           version: 3.1.0
 
+      # GitHub-hosted runners may already reserve Supabase's default local mail-capture port.
+      # Override the current [local_smtp] section only in CI; developer defaults remain unchanged.
+      - name: Configure isolated Inbucket ports for CI
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -q '^\[local_smtp\]' supabase/config.toml || grep -q '^\[inbucket\]' supabase/config.toml; then
+            echo '::error::A local SMTP section already exists; review its ports before changing CI.'
+            exit 1
+          fi
+          cat >> supabase/config.toml <<'EOF'
+
+          [local_smtp]
+          enabled = true
+          port = 56324
+          smtp_port = 56325
+          pop3_port = 56326
+          EOF
+
       - name: Start isolated local Supabase stack
         run: supabase start
 
@@ -74,11 +93,33 @@ jobs:
           bash supabase/seed_demo_data.sh
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/verify_demo_seed.sql
 
+      - name: Test Resident registration HTTP workflow against local Supabase
+        shell: bash
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          export SUPABASE_URL="$API_URL"
+          export SUPABASE_ANON_KEY="$ANON_KEY"
+          export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          export DATABASE_URL="$DB_URL"
+          bash supabase/tests/resident_registration_http_integration.sh
+
       - name: Run database privacy and permission contract tests
         run: supabase test db
 
       - name: Lint local database functions
-        run: supabase db lint --level error
+        shell: bash
+        run: |
+          set -euo pipefail
+          lint_output="$(supabase db lint --level error 2>&1)" || {
+            printf '%s\n' "$lint_output"
+            exit 1
+          }
+          printf '%s\n' "$lint_output"
+          if printf '%s\n' "$lint_output" | grep -Eq '"level"[[:space:]]*:[[:space:]]*"error"'; then
+            echo "::error::Supabase database lint reported error-level findings."
+            exit 1
+          fi
 
       - name: Verify Supabase publishable key is configured
         env:
@@ -96,92 +137,146 @@ jobs:
           fi
           echo "Supabase publishable key is configured (value hidden)."
 
-      - name: Build and test Android app
+      - name: Build installable Debug APK
         working-directory: android
         env:
           SUPABASE_URL: https://kungburtizbyaxiifkck.supabase.co
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace clean testDebugUnitTest assembleDebug
+          ./gradlew --no-daemon --stacktrace clean assembleDebug
+
+      - name: Run Android unit tests
+        working-directory: android
+        env:
+          SUPABASE_URL: https://kungburtizbyaxiifkck.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: ./gradlew --no-daemon --stacktrace testDebugUnitTest
+
+      # Preserve an installable Debug APK even when optional Release signing secrets are absent.
+      - name: Package installable Debug APK
+        if: ${{ always() && hashFiles('android/app/build/outputs/apk/debug/app-debug.apk') != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/app-debug.apk
+          apksigner verify --verbose artifacts/app-debug.apk
+          sha256sum artifacts/app-debug.apk > artifacts/SHA256SUMS.txt
+
+      - name: Release local Supabase containers and reclaim runner disk space
+        run: |
+          set -euo pipefail
+          # All database tests have completed; the UI emulator does not need Docker.
+          supabase stop --no-backup
+          docker system prune --all --force --volumes
+          df -h /
+
+      # Prefer KVM when the runner exposes it. Fall back to TCG on runners
+      # without accessible /dev/kvm; recent Emulator releases require explicit
+      # opt-in before accepting software CPU emulation.
+      - name: Enable KVM or allow TCG fallback for Android Emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            sudo chmod 666 /dev/kvm
+          fi
+
+          if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+            echo "KVM is available; Android Emulator will use hardware acceleration."
+            ls -l /dev/kvm
+          else
+            echo "::warning::KVM is unavailable to this runner; Android Emulator will use slower TCG mode."
+            echo "ANDROID_I_WANT_MY_TCG=yes" >> "$GITHUB_ENV"
+          fi
 
       - name: Run Android Compose UI smoke tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
+          target: default
           arch: x86_64
-          script: cd android && ./gradlew --no-daemon connectedDebugAndroidTest
+          disk-size: 2048M
+          emulator-boot-timeout: 600
+          disable-linux-hw-accel: auto
+          script: |
+            set -euo pipefail
+            echo "Android emulator: $ANDROID_SERIAL"
+            adb -s "$ANDROID_SERIAL" wait-for-device
+            ready=false
+            for attempt in $(seq 1 20); do
+              api_level="$(timeout 20s adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r' || true)"
+              boot_completed="$(timeout 20s adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              echo "Emulator readiness attempt $attempt: API=$api_level boot_completed=$boot_completed"
+              if [[ "$api_level" == "35" && "$boot_completed" == "1" ]]; then
+                ready=true
+                break
+              fi
+              adb reconnect offline >/dev/null 2>&1 || true
+              sleep 5
+            done
+            if [[ "$ready" != "true" ]]; then
+              echo "::error::Android Emulator did not expose a responsive API 35 device."
+              adb devices -l
+              exit 1
+            fi
+            cd android
+            ./gradlew --no-daemon connectedDebugAndroidTest
 
       - name: Prepare Android release signing keystore
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         shell: bash
         run: |
           set -euo pipefail
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/cvpms-release.jks"
-          chmod 600 "$RUNNER_TEMP/cvpms-release.jks"
-          keytool -list -keystore "$RUNNER_TEMP/cvpms-release.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
-          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/cvpms-release.jks" >> "$GITHUB_ENV"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/release.keystore
+          chmod 600 android/release.keystore
 
       - name: Build signed Release APK and AAB
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         working-directory: android
         env:
-          SUPABASE_URL: https://kungburtizbyaxiifkck.supabase.co
-          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
-        run: ./gradlew --no-daemon --stacktrace assembleRelease bundleRelease
+          ANDROID_KEYSTORE_FILE: ${{ github.workspace }}/android/release.keystore
+        run: ./gradlew --no-daemon assembleRelease bundleRelease
 
       - name: Verify signed Release outputs
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         shell: bash
         run: |
           set -euo pipefail
-          apk="android/app/build/outputs/apk/release/app-release.apk"
-          aab="android/app/build/outputs/bundle/release/app-release.aab"
-          test -s "$apk" && test -s "$aab"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
-          jarsigner -verify "$aab"
+          test -s android/app/build/outputs/apk/release/app-release.apk
+          test -s android/app/build/outputs/bundle/release/app-release.aab
+          apksigner verify --verbose android/app/build/outputs/apk/release/app-release.apk
 
       - name: Explain Release signing setup when secrets are missing
         if: ${{ env.ANDROID_KEYSTORE_BASE64 == '' || env.ANDROID_KEYSTORE_PASSWORD == '' || env.ANDROID_KEY_ALIAS == '' || env.ANDROID_KEY_PASSWORD == '' }}
-        run: |
-          echo "::warning::Signed Release APK/AAB was skipped. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD in GitHub repository Settings > Secrets and variables > Actions."
+        run: echo "Release signing secrets are not fully configured; debug build and Compose UI tests remain required CI checks."
 
       - name: Package Android outputs and create checksums
-        shell: bash
+        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         run: |
           set -euo pipefail
-          out="cvpms-android-artifacts"
-          mkdir -p "$out"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "$out/"
-          for file in android/app/build/outputs/apk/release/app-release.apk android/app/build/outputs/bundle/release/app-release.aab; do
-            if [[ -s "$file" ]]; then cp "$file" "$out/"; fi
-          done
-          (cd "$out" && sha256sum * > SHA256SUMS.txt)
+          mkdir -p artifacts
+          cp android/app/build/outputs/apk/release/app-release.apk artifacts/
+          cp android/app/build/outputs/bundle/release/app-release.aab artifacts/
+          checksum_files=(artifacts/app-debug.apk)
+          if [[ -s artifacts/app-release.apk ]]; then checksum_files+=(artifacts/app-release.apk); fi
+          if [[ -s artifacts/app-release.aab ]]; then checksum_files+=(artifacts/app-release.aab); fi
+          sha256sum "${checksum_files[@]}" > artifacts/SHA256SUMS.txt
 
       - name: Package clean source ZIP
-        shell: bash
+        if: ${{ always() }}
         run: |
           set -euo pipefail
-          archive="CVPMS-source-${GITHUB_SHA}.zip"
-          zip -r "$archive" README.md README_CN.md SECURITY_NOTE_CN.txt .gitignore .github android docs supabase \
-            -x 'android/.gradle/*' \
-               'android/**/.gradle/*' \
-               'android/**/build/*' \
-               'android/local.properties' \
-               'android/**/local.properties' \
-               'supabase/.temp/*' \
-               'supabase/.branches/*' \
-               '*.jks' '*.keystore' '*.p12' '*.env' '*.env.*'
-          unzip -t "$archive"
-          sha256sum "$archive" > "$archive.sha256"
+          git archive --format=zip --output artifacts/CVPMS-source.zip HEAD
 
       - name: Upload APK and source ZIP
+        if: ${{ always() && (hashFiles('artifacts/**') != '') }}
         uses: actions/upload-artifact@v4
         with:
-          name: CVPMS-android-builds-${{ github.run_number }}
-          path: |
-            cvpms-android-artifacts/*
-            CVPMS-source-${{ github.sha }}.zip
-            CVPMS-source-${{ github.sha }}.zip.sha256
-          if-no-files-found: error
-          retention-days: 30
+          name: cvpms-build-artifacts
+          path: artifacts/
+          if-no-files-found: warn

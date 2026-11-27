@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(12);
+select extensions.plan(17);
 
 select extensions.ok(
   position('p.account_status = ''active''::public.account_status' in lower(pg_get_functiondef('app_private.is_unit_member(uuid)'::regprocedure))) > 0
@@ -9,13 +9,16 @@ select extensions.ok(
 );
 
 select extensions.ok(
-  position('user_id' in lower((select qual from pg_policies where schemaname='public' and tablename='unit_memberships' and policyname='memberships_read_related'))) > 0
-  and position('app_private.is_active_resident' in lower((select qual from pg_policies where schemaname='public' and tablename='unit_memberships' and policyname='memberships_read_related'))) > 0,
+  position('profiles_id' in lower((select qual from pg_policies where schemaname='public' and tablename='unit_memberships' and policyname='memberships_read_related'))) > 0
+  and position('app_private.is_active_resident' in lower((select qual from pg_policies where schemaname='public' and tablename='unit_memberships' and policyname='memberships_read_related'))) > 0
+  and position('app_private.is_unit_member' in lower((select qual from pg_policies where schemaname='public' and tablename='unit_memberships' and policyname='memberships_read_related'))) > 0
+  and position('app_private.is_admin' in lower((select qual from pg_policies where schemaname='public' and tablename='unit_memberships' and policyname='memberships_read_related'))) > 0
+  and position('app_private.is_guard' in lower((select qual from pg_policies where schemaname='public' and tablename='unit_memberships' and policyname='memberships_read_related'))) > 0,
   'membership self-access policy requires an active Resident account'
 );
 
 select extensions.ok(
-  position('created_by' in lower((select qual from pg_policies where schemaname='public' and tablename='visitor_pre_approvals' and policyname='preapprovals_read_related'))) > 0
+  position('profiles_id' in lower((select qual from pg_policies where schemaname='public' and tablename='visitor_pre_approvals' and policyname='preapprovals_read_related'))) > 0
   and position('app_private.is_active_resident' in lower((select qual from pg_policies where schemaname='public' and tablename='visitor_pre_approvals' and policyname='preapprovals_read_related'))) > 0,
   'pre-approval owner-read policy requires an active Resident account'
 );
@@ -23,6 +26,38 @@ select extensions.ok(
 select extensions.ok(
   position('app_private.is_active_resident' in lower((select qual from pg_policies where schemaname='public' and tablename='visitor_passes' and policyname='passes_read_staff_or_owner'))) > 0,
   'suspended Residents cannot read their own QR pass rows'
+);
+
+select extensions.ok(
+  position('app_private.is_active_resident' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='visitor_pre_approvals'
+      and policyname='preapprovals_read_related'))) > 0
+  and position('app_private.is_unit_member' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='visitor_pre_approvals'
+      and policyname='preapprovals_read_related'))) > 0
+  and position('app_private.is_admin' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='visitor_pre_approvals'
+      and policyname='preapprovals_read_related'))) > 0
+  and position('app_private.is_guard' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='visitor_pre_approvals'
+      and policyname='preapprovals_read_related'))) > 0,
+  'PreApproval reads require active Resident status for own/same-Unit access while Admin and Guard retain staff visibility'
+);
+
+select extensions.ok(
+  position('app_private.is_active_resident' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='visitor_passes'
+      and policyname='passes_read_staff_or_owner'))) > 0
+  and position('app_private.is_unit_member' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='visitor_passes'
+      and policyname='passes_read_staff_or_owner'))) > 0
+  and position('app_private.is_admin' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='visitor_passes'
+      and policyname='passes_read_staff_or_owner'))) > 0
+  and position('app_private.is_guard' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='visitor_passes'
+      and policyname='passes_read_staff_or_owner'))) > 0,
+  'Pass reads require an active Resident owner in the Unit while Admin and Guard retain staff visibility'
 );
 
 select extensions.ok(
@@ -64,8 +99,61 @@ select extensions.ok(
 );
 
 select extensions.ok(
-  position('app_private.is_active_resident' in lower((select qual from pg_policies where schemaname='public' and tablename='user_notifications' and policyname='user_notifications_read_own'))) > 0,
-  'blocked Residents cannot read their visitor/pass notifications'
+  position('app_private.is_active_account' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='user_notifications'
+      and policyname='user_notifications_read_own'))) > 0,
+  'inactive accounts cannot read their own UserNotifications'
+);
+
+select extensions.ok(
+  position('profiles_id' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='parcel_notifications'
+      and policyname='notifications_read_own'))) > 0
+  and position('app_private.is_active_resident' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='parcel_notifications'
+      and policyname='notifications_read_own'))) > 0
+  and position('profiles_id' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='parcel_notifications'
+      and policyname='notifications_update_own'))) > 0
+  and position('app_private.is_active_resident' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='parcel_notifications'
+      and policyname='notifications_update_own'))) > 0,
+  'Parcel notification read/update policies are recipient-scoped and require active Resident access'
+);
+
+select extensions.ok(
+  position('auth.uid' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='user_notifications'
+      and policyname='user_notifications_read_own'))) > 0
+  and position('app_private.is_active_account' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='user_notifications'
+      and policyname='user_notifications_read_own'))) > 0
+  and position('auth.uid' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='user_notifications'
+      and policyname='user_notifications_update_own'))) > 0
+  and position('app_private.is_active_account' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='user_notifications'
+      and policyname='user_notifications_update_own'))) > 0
+  and position('auth.uid' in lower((select with_check from pg_policies
+    where schemaname='public' and tablename='user_notifications'
+      and policyname='user_notifications_update_own'))) > 0
+  and exists (
+    select 1 from pg_proc
+    where oid='app_private.is_active_account()'::regprocedure
+      and prosecdef
+      and coalesce(array_to_string(proconfig, ','), '') ilike '%search_path=%'
+      and position('app_role' in lower(pg_get_functiondef(oid))) = 0
+  )
+  and has_function_privilege('authenticated','app_private.is_active_account()','EXECUTE')
+  and not has_function_privilege('anon','app_private.is_active_account()','EXECUTE'),
+  'User notification policies permit only the active account owner and use a role-neutral, fixed-search-path helper'
+);
+
+select extensions.ok(
+  has_column_privilege('authenticated', 'public.user_notifications', 'read_at', 'UPDATE')
+  and not has_column_privilege('authenticated', 'public.user_notifications', 'title', 'UPDATE')
+  and not has_column_privilege('authenticated', 'public.user_notifications', 'message', 'UPDATE'),
+  'Authenticated account owners can update only the read_at field of their UserNotifications'
 );
 
 select * from extensions.finish();
