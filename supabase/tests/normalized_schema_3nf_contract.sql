@@ -84,9 +84,15 @@ select extensions.ok(exists (
   select 1 from pg_policies
   where schemaname='public' and tablename='parcel_shares'
     and policyname='parcel_shares_read_related'
-    and cmd='SELECT' and qual ilike '%can_access_parcel%'
-    and qual ilike '%revoked_at is null%'
-), 'share SELECT policy preserves Owner history and only exposes active Delegate grants');
+    and cmd='SELECT' and qual ilike '%can_access_parcel_share%'
+), 'share SELECT policy delegates party visibility to the non-recursive authorization helper');
+select extensions.ok(
+  position(
+    'share_row.revoked_at is null'
+    in pg_get_functiondef('app_private.can_access_parcel_share(uuid,uuid)'::regprocedure)
+  ) > 0,
+  'the private authorization helper preserves Owner history and hides revoked Delegate grants'
+);
 select extensions.ok(exists (
   select 1 from pg_policies
   where schemaname='public' and tablename='parcel_notifications'
