@@ -79,7 +79,7 @@ The service-role key must never be placed in the Android app or public build art
 - Each Resident has at most one active Unit membership; inactive membership history is retained. Each active Unit Access Key is bound to one Unit.
 - QR passes are expiring and one-time. Each Parcel has at most one collection event and at most one credential row per Profile.
 - Collection OTP is hashed, expires after 15 minutes, and locks for 15 minutes after five incorrect attempts. Each active Owner/Delegate generates their own credential.
-- Resident parcel reads are limited to Owner or current active same-Unit Delegate. Notifications are recipient-only and contain only that recipient's current personal collection code. Owner and Delegate credentials are independent; refreshing a code updates the recipient's private notice. Revoking a share or unassigning a pending Parcel invalidates the old notification code. Guard never receives OTP plaintext.
+- Resident parcel reads are limited to Owner or current active same-Unit Delegate. Notifications are recipient-only and contain only that recipient's current personal collection code. Owner and Delegate credentials are independent; refreshing a code updates the recipient's private notice. Revoking a share or unassigning a pending Parcel invalidates the old notification code. Successful collection removes the code from all Owner/Delegate notices and marks the Parcel as collected. The Android Notifications screen displays these in-app notices; no Android push notification delivery is claimed. Guard never receives OTP plaintext.
 
 ## 7. Retired interfaces (must remain absent)
 
