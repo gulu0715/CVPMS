@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 import retrofit2.HttpException
 import java.io.IOException
 
-private const val EXTRA_NOTIFICATION_ENTITY_ID = "cvpms.notification.entity_id"
+internal const val EXTRA_NOTIFICATION_ENTITY_ID = "cvpms.notification.entity_id"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

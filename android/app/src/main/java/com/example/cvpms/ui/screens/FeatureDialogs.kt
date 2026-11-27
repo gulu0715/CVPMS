@@ -83,6 +83,7 @@ import java.time.format.DateTimeFormatter
 import com.example.cvpms.*
 import com.example.cvpms.*
 
+@Composable
 internal fun ParcelReceiveDialog(
     units: JsonArray,
     busy: Boolean,

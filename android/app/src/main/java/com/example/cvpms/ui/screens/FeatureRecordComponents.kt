@@ -628,7 +628,7 @@ private fun scoreUnitMatch(query: String, unitCode: String): Int {
     return matchedScore + coverageBonus
 }
 
-private fun findClosestUnits(units: JsonArray, query: String): List<JsonObject> {
+internal fun findClosestUnits(units: JsonArray, query: String): List<JsonObject> {
     if (query.isBlank()) return emptyList()
 
     return units.mapNotNull { element ->
@@ -649,7 +649,7 @@ private fun findClosestUnits(units: JsonArray, query: String): List<JsonObject> 
         .map { it.first }
 }
 
-private fun findClosestParcels(parcels: JsonArray, query: String): List<JsonObject> {
+internal fun findClosestParcels(parcels: JsonArray, query: String): List<JsonObject> {
     val candidates = parcels.mapNotNull { element ->
         if (!element.isJsonObject) return@mapNotNull null
         val parcel = element.asJsonObject
@@ -809,5 +809,3 @@ internal fun UnitSearchSelector(
         }
     }
 }
-
-@Composable
