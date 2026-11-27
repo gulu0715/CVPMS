@@ -99,8 +99,10 @@ select extensions.ok(
 );
 
 select extensions.ok(
-  position('app_private.is_active_resident' in lower((select qual from pg_policies where schemaname='public' and tablename='user_notifications' and policyname='user_notifications_read_own'))) > 0,
-  'blocked Residents cannot read their visitor/pass notifications'
+  position('app_private.is_active_account' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='user_notifications'
+      and policyname='user_notifications_read_own'))) > 0,
+  'inactive accounts cannot read their own UserNotifications'
 );
 
 select extensions.ok(
@@ -123,26 +125,32 @@ select extensions.ok(
   position('auth.uid' in lower((select qual from pg_policies
     where schemaname='public' and tablename='user_notifications'
       and policyname='user_notifications_read_own'))) > 0
-  and position('app_private.is_active_resident' in lower((select qual from pg_policies
+  and position('app_private.is_active_account' in lower((select qual from pg_policies
     where schemaname='public' and tablename='user_notifications'
       and policyname='user_notifications_read_own'))) > 0
   and position('auth.uid' in lower((select qual from pg_policies
     where schemaname='public' and tablename='user_notifications'
       and policyname='user_notifications_update_own'))) > 0
-  and position('app_private.is_active_resident' in lower((select qual from pg_policies
+  and position('app_private.is_active_account' in lower((select qual from pg_policies
     where schemaname='public' and tablename='user_notifications'
       and policyname='user_notifications_update_own'))) > 0
   and position('auth.uid' in lower((select with_check from pg_policies
     where schemaname='public' and tablename='user_notifications'
-      and policyname='user_notifications_update_own'))) > 0,
-  'User notification read/update policies use the Auth UUID recipient field and require active Resident access'
+      and policyname='user_notifications_update_own'))) > 0
+  and exists (
+    select 1 from pg_proc
+    where oid='app_private.is_active_account()'::regprocedure
+      and prosecdef
+      and coalesce(array_to_string(proconfig, ','), '') ilike '%search_path=%'
+  ),
+  'User notification policies permit only the active account owner and use a fixed-search-path helper'
 );
 
 select extensions.ok(
   has_column_privilege('authenticated', 'public.user_notifications', 'read_at', 'UPDATE')
   and not has_column_privilege('authenticated', 'public.user_notifications', 'title', 'UPDATE')
   and not has_column_privilege('authenticated', 'public.user_notifications', 'message', 'UPDATE'),
-  'Authenticated Residents can update only the read_at field of their UserNotifications'
+  'Authenticated account owners can update only the read_at field of their UserNotifications'
 );
 
 select * from extensions.finish();
