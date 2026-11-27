@@ -473,12 +473,15 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     private suspend fun preApprovals(): JsonObject {
         val me = profileMe()
         val profileId = required(me, "profiles_id")
+        val role = string(me, "role", "RESIDENT")
         val currentUserId = required(currentAuthUser(), "id")
-        val rows = asArray(select("visitor_pre_approvals", mapOf(
+        val query = mutableMapOf(
             "select" to "visitor_pre_approvals_id,residential_units_id,profiles_id,visitor_name,visitor_phone,visitor_vehicle_no,expected_at,expires_at,status,notes,created_at,updated_at,residential_units!visitor_pre_approvals_residential_units_id_fkey(block_name,floor_label,unit_number),visitor_passes!visitor_passes_visitor_pre_approvals_id_fkey(used_at,expires_at)",
-            "profiles_id" to "eq.$profileId",
             "order" to "created_at.desc",
-        )))
+        ).apply {
+            putAll(preApprovalProfileFilter(role, profileId))
+        }
+        val rows = asArray(select("visitor_pre_approvals", query))
         val data = JsonArray()
         rows.forEach { row ->
             if (!row.isJsonObject) return@forEach
@@ -490,14 +493,16 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
             val used = pass?.get("used_at")?.takeUnless { it.isJsonNull } != null
             val expired = runCatching { OffsetDateTime.parse(expiry).isBefore(OffsetDateTime.now()) }.getOrDefault(false)
             val eligible = rawStatus == "approved" && !used && !expired
-            val savedToken = if (eligible) sessions.visitorPassToken(currentUserId, id) else null
-            if (!eligible) sessions.removeVisitorPassToken(currentUserId, id)
+            val isOwner = string(source, "profiles_id") == profileId
+            // QR plaintext is available only to the Resident who created this pass.
+            val savedToken = if (isOwner && eligible) sessions.visitorPassToken(currentUserId, id) else null
+            if (isOwner && !eligible) sessions.removeVisitorPassToken(currentUserId, id)
             data.add(JsonObject().apply {
                 add("id", source.get("visitor_pre_approvals_id") ?: JsonNull.INSTANCE)
                 add("residential_units_id", source.get("residential_units_id") ?: JsonNull.INSTANCE)
                 addProperty("unit_code", unitCode(objectOrNull(source, "residential_units")))
                 addProperty("visitor_name", string(source, "visitor_name"))
-                addProperty("is_owner", string(source, "profiles_id") == profileId)
+                addProperty("is_owner", isOwner)
                 addProperty("visitor_phone", string(source, "visitor_phone"))
                 addProperty("vehicle_plate", string(source, "visitor_vehicle_no"))
                 addProperty("purpose", string(source, "notes"))
@@ -511,8 +516,8 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 })
                 addProperty("expected_at", displayTimestamp(string(source, "expected_at")))
                 addProperty("expires_at", displayTimestamp(expiry))
-                addProperty("qr_available", !savedToken.isNullOrBlank())
-                addProperty("can_regenerate_qr", eligible && savedToken.isNullOrBlank())
+                addProperty("qr_available", isOwner && !savedToken.isNullOrBlank())
+                addProperty("can_regenerate_qr", isOwner && eligible && savedToken.isNullOrBlank())
                 if (!savedToken.isNullOrBlank()) addProperty("qr_payload", savedToken)
             })
         }
@@ -1195,6 +1200,11 @@ internal fun householdResidentialUnitId(unit: JsonObject): String =
  */
 internal fun parcelNotificationStatus(hasRecipient: Boolean, notifiedAt: String?): String =
     if (hasRecipient && !notifiedAt.isNullOrBlank()) "IN_APP" else "NOT_SENT"
+
+/** Admin can inspect the community list; Residents and other roles stay owner-scoped. */
+internal fun preApprovalProfileFilter(role: String, profileId: String): Map<String, String> =
+    if (role.equals("ADMIN", ignoreCase = true)) emptyMap()
+    else mapOf("profiles_id" to "eq.$profileId")
 
 fun jsonObject(vararg pairs: Pair<String, String>): JsonObject = JsonObject().apply {
     pairs.forEach { (key, value) -> addProperty(key, value) }
