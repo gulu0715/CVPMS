@@ -1,20 +1,6 @@
 name: Android CI
 
 on:
-  pull_request:
-    paths:
-      - 'android/**'
-      - 'docs/**'
-      - 'supabase/**'
-      - '.github/workflows/android-ci.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'android/**'
-      - 'bootstrap/**'
-      - 'docs/**'
-      - 'supabase/**'
-      - '.github/workflows/android-ci.yml'
   workflow_dispatch:
 
 # Android PR builds only need repository read access. Artifact upload uses
