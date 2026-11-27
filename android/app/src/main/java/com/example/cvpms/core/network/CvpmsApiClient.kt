@@ -988,11 +988,16 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     "p_parcel_label" to required(payload, "parcel_label"),
                 ))
                 val row = firstObject(result) ?: throw IOException("Parcel was not registered.")
+                val assignedToResident = string(payload, "recipient_profiles_id").isNotBlank()
                 success(JsonObject().apply {
                     add("parcels_id", row.get("parcels_id") ?: JsonNull.INSTANCE)
                     add("collection_otp", row.get("collection_otp") ?: JsonNull.INSTANCE)
                     add("otp_expires_at", row.get("otp_expires_at") ?: JsonNull.INSTANCE)
-                }, "Parcel registered. The Owner has received a private notification containing their collection code.")
+                }, if (assignedToResident) {
+                    "Parcel registered. The selected Owner has received a private notification containing their collection code."
+                } else {
+                    "Parcel registered as unassigned. It remains in the Guard queue; assign it to a Resident to send a private collection code."
+                })
             }
             clean.matches(Regex("parcels/[^/]+/verify-collection")) -> {
                 val parcelId = clean.split('/')[1]
