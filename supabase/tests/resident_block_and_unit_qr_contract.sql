@@ -142,8 +142,11 @@ select extensions.ok(
     where oid='app_private.is_active_account()'::regprocedure
       and prosecdef
       and coalesce(array_to_string(proconfig, ','), '') ilike '%search_path=%'
-  ),
-  'User notification policies permit only the active account owner and use a fixed-search-path helper'
+      and position('app_role' in lower(pg_get_functiondef(oid))) = 0
+  )
+  and has_function_privilege('authenticated','app_private.is_active_account()','EXECUTE')
+  and not has_function_privilege('anon','app_private.is_active_account()','EXECUTE'),
+  'User notification policies permit only the active account owner and use a role-neutral, fixed-search-path helper'
 );
 
 select extensions.ok(
