@@ -965,7 +965,7 @@ internal fun FeatureScreen(
                 val submitted = submit(formEndpoint, payload) { data ->
                     if (formEndpoint == "units/" && data.has("unit_access_key")) {
                         secretTitle = "New Unit Access Key"
-                        secretDescription = "Stored as a hash. Reveal it in Unit Management and share it only with this Unit's Residents."
+                        secretDescription = "Stored in the private server-side key store with a verification hash. Only Admins can reveal it in Unit Management; share it only with this Unit's Residents."
                         secretValue = data.get("unit_access_key").asString
                     }
                     if (formEndpoint == "parcels/" && data.get("collection_otp")?.takeUnless { it.isJsonNull } != null) {

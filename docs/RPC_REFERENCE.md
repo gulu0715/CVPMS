@@ -28,7 +28,7 @@ The `id` column is intentionally retained only as an Auth UUID FK on `profiles` 
 | `admin_list_accounts` | none | Returns `profiles_id`, `auth_user_id`, email, name, phone, role, status and creation time |
 | `admin_set_user_access` | `p_user_id uuid, p_role app_role, p_status account_status` | `p_user_id` is the target account's Auth UUID; audit actor is stored as `audit_logs.profiles_id` |
 | `admin_list_unit_access_key_status` | none | Returns each `residential_units_id`, whether an active key exists and its creation time; never returns plaintext |
-| `admin_get_unit_access_key` | `p_residential_units_id uuid` | Admin-only reveal of the active saved key; writes an audit event |
+| `admin_get_unit_access_key` | `p_residential_units_id uuid` | Admin-only reveal of the active saved key from the private `key_value` field; each reveal writes an audit event. The table also retains `key_hash` for verification; clients cannot SELECT the private table directly |
 | `admin_rotate_unit_access_key` | `p_residential_units_id uuid` | Creates a new key and invalidates the previous key |
 | `admin_revoke_unit_access_key` | `p_residential_units_id uuid` | Disables future registrations with the key; existing memberships remain active |
 | `admin_remove_resident_from_unit` | `p_profiles_id uuid, p_residential_units_id uuid` | Ends only that membership; revokes related active shares/unused credentials, returns pending parcels to the staff-only queue, rotates/revokes the Unit key and writes an audit event |
