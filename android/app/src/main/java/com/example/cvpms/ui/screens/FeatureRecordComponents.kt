@@ -457,7 +457,7 @@ internal fun ProfileContent(
     }
 }
 
-private fun userField(response: JsonObject?, key: String): String = try {
+internal fun userField(response: JsonObject?, key: String): String = try {
     response?.getAsJsonObject("data")?.get(key)?.asString.orEmpty()
 } catch (_: Exception) { "" }
 

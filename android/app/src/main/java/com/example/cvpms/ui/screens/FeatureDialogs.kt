@@ -885,12 +885,12 @@ internal fun QrPassDialog(
     )
 }
 
-private fun formatVisitorDateTime(value: String): String =
+internal fun formatVisitorDateTime(value: String): String =
     if (value.isBlank()) "-" else runCatching {
         OffsetDateTime.parse(value).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
     }.getOrDefault(value).ifBlank { "-" }
 
-private fun saveVisitorQrImage(context: Context, bitmap: Bitmap, visitorName: String) {
+internal fun saveVisitorQrImage(context: Context, bitmap: Bitmap, visitorName: String) {
     val fileName = "CVPMS_Visitor_QR_${System.currentTimeMillis()}.png"
     try {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
@@ -921,7 +921,7 @@ private fun saveVisitorQrImage(context: Context, bitmap: Bitmap, visitorName: St
     }
 }
 
-private fun shareVisitorQrImage(context: Context, bitmap: Bitmap, visitorName: String) {
+internal fun shareVisitorQrImage(context: Context, bitmap: Bitmap, visitorName: String) {
     try {
         val directory = File(context.cacheDir, "shared_visitor_qr").apply { mkdirs() }
         val file = File(directory, "visitor_qr_${System.currentTimeMillis()}.png")
