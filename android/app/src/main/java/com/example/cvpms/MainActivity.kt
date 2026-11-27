@@ -323,7 +323,7 @@ internal fun navigationFor(role: String): List<NavItem> = when (role) {
         NavItem("units", "My Unit", "Your residential unit", Icons.Outlined.HomeWork),
         NavItem("household", "Household Members", "Independent accounts linked to your Unit", Icons.Outlined.PeopleAlt),
         NavItem("preapprovals", "My Visitor Passes", "Create passes for your visitors", Icons.Outlined.QrCode2),
-        NavItem("visitors", "My Visitor Records", "Review your visitor history", Icons.Outlined.Badge),
+        NavItem("visitors", "Unit Visitor Records", "View visitor history for your Unit", Icons.Outlined.Badge),
         NavItem("parcels", "My Parcels", "Your parcels and shared parcels", Icons.Outlined.Inventory2),
         NavItem("collections", "My Collection Records", "Completed parcel collections", Icons.Outlined.Verified),
         NavItem("notifications", "Notifications", "Visitor and parcel alerts", Icons.Outlined.Notifications),
@@ -3037,7 +3037,7 @@ private fun routeTitle(route: String, role: String) = tx(
             else -> "My Unit"
         }
         "residents" -> "Resident Management"
-        "visitors" -> if (role == "RESIDENT") "My Visitor Records" else "Visitor Record Management"
+        "visitors" -> when (role) { "RESIDENT" -> "Unit Visitor Records"; "ADMIN" -> "Community Visitor Records"; else -> "Visitor Record Management" }
         "preapprovals" -> if (role == "RESIDENT") "My Visitor Passes" else "Visitor Pre-Approval Management"
         "parcels" -> if (role == "RESIDENT") "My Parcels" else "Parcel Receiving Management"
         "collections" -> when (role) {
@@ -3056,7 +3056,7 @@ private fun routeTitle(route: String, role: String) = tx(
             else -> "我的住宅单位"
         }
         "residents" -> "住户管理"
-        "visitors" -> if (role == "RESIDENT") "我的访客记录" else "访客记录管理"
+        "visitors" -> when (role) { "RESIDENT" -> "住宅单位访客记录"; "ADMIN" -> "社区访客记录"; else -> "访客记录管理" }
         "preapprovals" -> if (role == "RESIDENT") "我的访客通行证" else "访客预先批准管理"
         "parcels" -> if (role == "RESIDENT") "我的包裹" else "包裹接收管理"
         "collections" -> when (role) {
@@ -3082,7 +3082,8 @@ private fun routeSubtitle(route: String, role: String) = tx(
         "household" -> "View Residents with independent accounts linked to your Unit."
         "visitors" -> when (role) {
             "GUARD" -> "Register walk-in visitors and record departures."
-            "RESIDENT" -> "Review visitors linked to your passes."
+            "RESIDENT" -> "Review visitor entry records for your shared Unit."
+            "ADMIN" -> "Review visitor entry history across the community."
             else -> "Review visitor entry history for your unit."
         }
         "preapprovals" -> if (role == "RESIDENT") "Create and review passes for your visitors." else "Create, review and cancel one-time visitor passes."
@@ -3110,7 +3111,8 @@ private fun routeSubtitle(route: String, role: String) = tx(
         "household" -> "查看关联到同一住宅单位的独立住户账号。"
         "visitors" -> when (role) {
             "GUARD" -> "登记临时访客及离场记录。"
-            "RESIDENT" -> "查看你发出的访客通行证相关记录。"
+            "RESIDENT" -> "查看同一住宅单位的访客出入记录。"
+            "ADMIN" -> "查看整个社区的访客出入记录。"
             else -> "查看本单位访客出入记录。"
         }
         "preapprovals" -> if (role == "RESIDENT") "建立并查看访客通行证。" else "建立、查看及取消一次性访客通行证。"
@@ -3136,7 +3138,7 @@ private fun emptyDescription(route: String, role: String) = tx(
         "units" -> "No units found. Create a residential unit first."
         "residents" -> "No resident accounts found."
         "household" -> "No active Residents are linked to this Unit yet."
-        "visitors" -> "No visitor records found."
+        "visitors" -> if (role == "RESIDENT") "No visitor records found for your Unit." else "No visitor records found."
         "preapprovals" -> "No visitor passes yet. Create a pass before your guest arrives."
         "parcels" -> "No parcels found."
         "collections" -> if (role == "GUARD")
@@ -3150,7 +3152,7 @@ private fun emptyDescription(route: String, role: String) = tx(
         "units" -> "目前没有住宅单位，请先建立住宅单位。"
         "residents" -> "目前没有住户账号。"
         "household" -> "目前没有其他有效住户关联到此住宅单位。"
-        "visitors" -> "目前没有访客记录。"
+        "visitors" -> if (role == "RESIDENT") "本住宅单位目前没有访客记录。" else "目前没有访客记录。"
         "preapprovals" -> "目前没有访客通行证。请在访客抵达前建立通行证。"
         "parcels" -> "目前没有包裹记录。"
         "collections" -> if (role == "GUARD")
