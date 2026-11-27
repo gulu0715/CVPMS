@@ -25,7 +25,10 @@ select extensions.ok(
     )
   ) <
   position(
-    'for update'
+    'from public.residential_units ru' || chr(10) ||
+    '  where ru.residential_units_id = p_residential_units_id' || chr(10) ||
+    '    and ru.is_active' || chr(10) ||
+    '  for update'
     in pg_get_functiondef(
       'public.resident_create_visitor_preapproval(uuid,text,timestamptz,timestamptz,text,text,text)'::regprocedure
     )
