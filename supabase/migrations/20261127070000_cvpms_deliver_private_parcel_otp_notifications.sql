@@ -90,7 +90,7 @@ begin
 
   insert into public.audit_logs(profiles_id, action, entity_type, entity_id, metadata)
   values (
-    p_actor_profiles_id, 'parcel_collection_otp_issued', 'parcel', p_parcels_id::text,
+    p_actor_profiles_id, 'parcel_collection_otp_generated', 'parcel', p_parcels_id::text,
     jsonb_build_object(
       'recipient_profiles_id', p_profiles_id,
       'expires_at', v_expires_at,
