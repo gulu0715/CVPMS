@@ -22,9 +22,24 @@ declare
   v_token text;
   v_profile_id uuid := (select app_private.current_profile_id());
 begin
-  if v_profile_id is null
-     or not (select app_private.is_active_resident())
-     or not (select app_private.is_unit_member(p_residential_units_id)) then
+  if v_profile_id is null or not (select app_private.is_active_resident()) then
+    raise exception 'unit_membership_required';
+  end if;
+
+  -- Profile/Membership locks serialize this operation with Admin removal and
+  -- Resident Unit changes. The membership predicate is evaluated again after
+  -- any wait, so a departed Resident cannot create a pass using a stale read.
+  perform 1
+  from public.profiles p
+  join public.unit_memberships m on m.profiles_id = p.profiles_id
+  where p.profiles_id = v_profile_id
+    and p.app_role = 'resident'::public.app_role
+    and p.account_status = 'active'::public.account_status
+    and m.residential_units_id = p_residential_units_id
+    and m.is_active
+  for update of p, m;
+
+  if not found then
     raise exception 'unit_membership_required';
   end if;
 

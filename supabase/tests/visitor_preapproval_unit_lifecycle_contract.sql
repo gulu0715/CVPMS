@@ -2,7 +2,36 @@
 -- The workflow fixture is transaction-scoped and rolled back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(4);
+select extensions.plan(5);
+
+select extensions.ok(
+  position(
+    'from public.profiles p' || chr(10) ||
+    '  join public.unit_memberships m on m.profiles_id = p.profiles_id'
+    in pg_get_functiondef(
+      'public.resident_create_visitor_preapproval(uuid,text,timestamptz,timestamptz,text,text,text)'::regprocedure
+    )
+  ) <
+  position(
+    'from public.residential_units ru'
+    in pg_get_functiondef(
+      'public.resident_create_visitor_preapproval(uuid,text,timestamptz,timestamptz,text,text,text)'::regprocedure
+    )
+  )
+  and position(
+    'for update of p, m'
+    in pg_get_functiondef(
+      'public.resident_create_visitor_preapproval(uuid,text,timestamptz,timestamptz,text,text,text)'::regprocedure
+    )
+  ) <
+  position(
+    'for update'
+    in pg_get_functiondef(
+      'public.resident_create_visitor_preapproval(uuid,text,timestamptz,timestamptz,text,text,text)'::regprocedure
+    )
+  ),
+  'Resident Profile and active Unit Membership are locked before the Unit row'
+);
 
 select extensions.ok(
   position(
