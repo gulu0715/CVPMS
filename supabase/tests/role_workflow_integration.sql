@@ -5,7 +5,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(21);
+select extensions.plan(22);
 
 -- Resolve deterministic local fixture identities before switching to authenticated.
 select set_config('cvpms.test.admin_auth_id',
@@ -242,6 +242,32 @@ select set_config('cvpms.test.collection_id',
 
 reset role;
 
+-- A completed collection invalidates the previous code in both the Owner's
+-- and Delegate's private inbox, not only in ParcelCollectionCredentials.
+select set_config('request.jwt.claim.sub', current_setting('cvpms.test.chloe_auth_id'), true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+set local role authenticated;
+select set_config('cvpms.test.owner_notification_after_collection',
+  (select title || '|' || message
+   from public.parcel_notifications
+   where parcels_id=current_setting('cvpms.test.workflow_parcel_id')::uuid
+     and profiles_id=current_setting('cvpms.test.chloe_profiles_id')::uuid
+     and notification_type='parcel_received'
+   order by created_at desc limit 1), true);
+reset role;
+
+select set_config('request.jwt.claim.sub', current_setting('cvpms.test.brandon_auth_id'), true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+set local role authenticated;
+select set_config('cvpms.test.delegate_notification_after_collection',
+  (select title || '|' || message
+   from public.parcel_notifications
+   where parcels_id=current_setting('cvpms.test.workflow_parcel_id')::uuid
+     and profiles_id=current_setting('cvpms.test.brandon_profiles_id')::uuid
+     and notification_type='parcel_shared'
+   order by created_at desc limit 1), true);
+reset role;
+
 -- Chloe (Owner) revokes the Delegate grant. Brandon must immediately lose access.
 select set_config('request.jwt.claim.sub', current_setting('cvpms.test.chloe_auth_id'), true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
@@ -423,6 +449,14 @@ select extensions.ok(
   and position('otp_expired' in lower(pg_get_functiondef('public.guard_verify_parcel_collection_otp(uuid,uuid,text)'::regprocedure))) > 0
   and position('otp_temporarily_locked' in lower(pg_get_functiondef('public.guard_verify_parcel_collection_otp(uuid,uuid,text)'::regprocedure))) > 0,
   'OTP verification explicitly rejects revoked, used, expired and locked credentials'
+);
+
+select extensions.ok(
+  current_setting('cvpms.test.owner_notification_after_collection') like 'Parcel collected|%'
+  and position('Collection code:' in current_setting('cvpms.test.owner_notification_after_collection')) = 0
+  and current_setting('cvpms.test.delegate_notification_after_collection') like 'Parcel collected|%'
+  and position('Collection code:' in current_setting('cvpms.test.delegate_notification_after_collection')) = 0,
+  'Successful OTP collection replaces both Owner and Delegate notifications so no previously delivered code remains visible'
 );
 
 select * from extensions.finish();
