@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(12);
+select extensions.plan(14);
 
 select extensions.ok(
   position('p.account_status = ''active''::public.account_status' in lower(pg_get_functiondef('app_private.is_unit_member(uuid)'::regprocedure))) > 0
@@ -23,6 +23,38 @@ select extensions.ok(
 select extensions.ok(
   position('app_private.is_active_resident' in lower((select qual from pg_policies where schemaname='public' and tablename='visitor_passes' and policyname='passes_read_staff_or_owner'))) > 0,
   'suspended Residents cannot read their own QR pass rows'
+);
+
+select extensions.ok(
+  position('app_private.is_active_resident' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='visitor_pre_approvals'
+      and policyname='preapprovals_read_related'))) > 0
+  and position('app_private.is_unit_member' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='visitor_pre_approvals'
+      and policyname='preapprovals_read_related'))) > 0
+  and position('app_private.is_admin' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='visitor_pre_approvals'
+      and policyname='preapprovals_read_related'))) > 0
+  and position('app_private.is_guard' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='visitor_pre_approvals'
+      and policyname='preapprovals_read_related'))) > 0,
+  'PreApproval reads require active Resident status for own/same-Unit access while Admin and Guard retain staff visibility'
+);
+
+select extensions.ok(
+  position('app_private.is_active_resident' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='visitor_passes'
+      and policyname='passes_read_staff_or_owner'))) > 0
+  and position('app_private.is_unit_member' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='visitor_passes'
+      and policyname='passes_read_staff_or_owner'))) > 0
+  and position('app_private.is_admin' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='visitor_passes'
+      and policyname='passes_read_staff_or_owner'))) > 0
+  and position('app_private.is_guard' in lower((select qual from pg_policies
+    where schemaname='public' and tablename='visitor_passes'
+      and policyname='passes_read_staff_or_owner'))) > 0,
+  'Pass reads require an active Resident owner in the Unit while Admin and Guard retain staff visibility'
 );
 
 select extensions.ok(
