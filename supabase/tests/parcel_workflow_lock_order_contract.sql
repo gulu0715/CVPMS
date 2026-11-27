@@ -3,7 +3,7 @@
 -- revocation races or deadlocks between Guard verification and membership changes.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(5);
+select extensions.plan(8);
 
 select extensions.ok(
   position('from public.parcels p' in pg_get_functiondef(
@@ -77,6 +77,48 @@ select extensions.ok(
     'public.guard_verify_parcel_collection_otp(uuid,uuid,text)'::regprocedure
   )) > 0,
   'Guard locks revoked and active Share history before preserving credential_revoked and active-Delegate error semantics'
+);
+
+select extensions.ok(
+  position('for update of p, m' in pg_get_functiondef(
+    'public.guard_register_parcel_for_resident(uuid,uuid,text,text,text,text)'::regprocedure
+  )) <
+  position('insert into public.parcels' in pg_get_functiondef(
+    'public.guard_register_parcel_for_resident(uuid,uuid,text,text,text,text)'::regprocedure
+  ))
+  and position('for update of p, m' in pg_get_functiondef(
+    'public.guard_register_parcel_for_resident(uuid,uuid,text,text,text,text)'::regprocedure
+  )) <
+  position('from public.residential_units' in pg_get_functiondef(
+    'public.guard_register_parcel_for_resident(uuid,uuid,text,text,text,text)'::regprocedure
+  )),
+  'Guard parcel intake locks the selected Resident and membership before locking the Unit or creating the Parcel'
+);
+
+select extensions.ok(
+  position('for update of p, m' in pg_get_functiondef(
+    'public.guard_assign_parcel_owner(uuid,uuid)'::regprocedure
+  )) <
+  position('where parcels_id = p_parcels_id' || chr(10) || '  for update' in pg_get_functiondef(
+    'public.guard_assign_parcel_owner(uuid,uuid)'::regprocedure
+  )),
+  'Guard assignment locks the selected Resident membership before locking the unassigned Parcel'
+);
+
+select extensions.ok(
+  position('order by p.profiles_id' || chr(10) || '  for update' in pg_get_functiondef(
+    'public.resident_share_parcel(uuid,uuid)'::regprocedure
+  )) <
+  position('from public.residential_units' in pg_get_functiondef(
+    'public.resident_share_parcel(uuid,uuid)'::regprocedure
+  ))
+  and position('from public.residential_units' in pg_get_functiondef(
+    'public.resident_share_parcel(uuid,uuid)'::regprocedure
+  )) <
+  position('for update of parcel' in pg_get_functiondef(
+    'public.resident_share_parcel(uuid,uuid)'::regprocedure
+  )),
+  'Resident sharing locks Owner/Delegate Profiles in a deterministic order before Unit and Parcel rows'
 );
 
 select * from extensions.finish();
