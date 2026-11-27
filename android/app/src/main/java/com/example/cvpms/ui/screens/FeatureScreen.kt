@@ -151,6 +151,38 @@ internal fun FeatureScreen(
         }
     }
 
+    // Reuse the same loading flow from Dashboard shortcuts and feature-page actions.
+    fun openParcelDialog() {
+        scope.launch {
+            try {
+                val unitResponse = api.get("units/")
+                parcelUnits = unitResponse.getAsJsonArray("data") ?: JsonArray()
+                showParcelDialog = true
+            } catch (e: Exception) {
+                message = friendlyError(e, language)
+            }
+        }
+    }
+
+    fun openWalkInVisitorDialog() {
+        scope.launch {
+            try {
+                val unitResponse = api.get("units/")
+                visitorUnits = unitResponse.getAsJsonArray("data") ?: JsonArray()
+                showWalkInVisitorDialog = true
+            } catch (e: Exception) {
+                message = friendlyError(e, language)
+            }
+        }
+    }
+
+    fun openVisitorPassForm() {
+        formTitle = "Create visitor pass"
+        formEndpoint = "visitor-pre-approvals/"
+        formSpec = emptyList()
+        showForm = true
+    }
+
     val endpoint = when (route) {
         "dashboard" -> "dashboard/summary/"
         "accounts" -> "admin/accounts/"
@@ -309,30 +341,14 @@ internal fun FeatureScreen(
         "accounts" -> null
         "units" -> if (role == "ADMIN") ({ formTitle = "Create residential unit"; formEndpoint = "units/"; formSpec = listOf(FieldSpec("block", "Block / Building"), FieldSpec("floor_label", "Floor label"), FieldSpec("unit_number", "Unit number")); showForm = true }) else null
         "household" -> null
-        "visitors" -> if (role == "GUARD") ({
-            scope.launch {
-                try {
-                    val unitResponse = api.get("units/")
-                    visitorUnits = unitResponse.getAsJsonArray("data") ?: JsonArray()
-                    showWalkInVisitorDialog = true
-                } catch (e: Exception) { message = friendlyError(e, language) }
-            }
-        }) else null
+        "visitors" -> if (role == "GUARD") ({ openWalkInVisitorDialog() }) else null
         "preapprovals" -> if (role == "RESIDENT") ({
             formTitle = "Create visitor pass"
             formEndpoint = "visitor-pre-approvals/"
             formSpec = emptyList()
             showForm = true
         }) else null
-        "parcels" -> if (role == "GUARD") ({
-            scope.launch {
-                try {
-                    val unitResponse = api.get("units/")
-                    parcelUnits = unitResponse.getAsJsonArray("data") ?: JsonArray()
-                    showParcelDialog = true
-                } catch (e: Exception) { message = friendlyError(e, language) }
-            }
-        }) else null
+        "parcels" -> if (role == "GUARD") ({ openParcelDialog() }) else null
         else -> null
     }
 
@@ -343,24 +359,8 @@ internal fun FeatureScreen(
                 onRetry = { reload() },
                 onNavigate = { target ->
                     when (target) {
-                        "action_receive_parcel" -> {
-                            scope.launch {
-                                try {
-                                    val unitResponse = api.get("units/")
-                                    parcelUnits = unitResponse.getAsJsonArray("data") ?: JsonArray()
-                                    showParcelDialog = true
-                                } catch (e: Exception) { message = friendlyError(e, language) }
-                            }
-                        }
-                        "action_register_walk_in" -> {
-                            scope.launch {
-                                try {
-                                    val unitResponse = api.get("units/")
-                                    visitorUnits = unitResponse.getAsJsonArray("data") ?: JsonArray()
-                                    showWalkInVisitorDialog = true
-                                } catch (e: Exception) { message = friendlyError(e, language) }
-                            }
-                        }
+                        "action_receive_parcel" -> openParcelDialog()
+                        "action_register_walk_in" -> openWalkInVisitorDialog()
                         "action_verify_collection" -> {
                             scope.launch {
                                 try {
@@ -381,12 +381,7 @@ internal fun FeatureScreen(
                                 } catch (e: Exception) { message = friendlyError(e, language) }
                             }
                         }
-                        "action_create_visitor_pass" -> {
-                            formTitle = "Create visitor pass"
-                            formEndpoint = "visitor-pre-approvals/"
-                            formSpec = emptyList()
-                            showForm = true
-                        }
+                        "action_create_visitor_pass" -> openVisitorPassForm()
                         else -> onNavigate(target)
                     }
                 },
