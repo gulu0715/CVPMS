@@ -3,7 +3,7 @@
 -- All generated records are rolled back; hosted Supabase is never accessed.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(5);
+select extensions.plan(7);
 
 select set_config('cvpms.otp.guard_auth_id',
   (select id::text from auth.users where lower(email) = 'guard@cvpms.test'), true);
@@ -131,6 +131,69 @@ select extensions.throws_ok(
   )$$,
   'P0001', 'credential_revoked',
   'Guard rejects the Delegate OTP immediately after the Owner revokes the share'
+);
+
+reset role;
+
+-- Five incorrect attempts must set a 15-minute lock; the next attempt is rejected.
+update public.parcel_collection_credentials
+set otp_hash = extensions.crypt('654321', extensions.gen_salt('bf')),
+    expires_at = now() + interval '10 minutes',
+    failed_attempts = 0, locked_until = null, used_at = null, revoked_at = null
+where parcels_id = current_setting('cvpms.otp.parcels_id')::uuid
+  and profiles_id = current_setting('cvpms.otp.owner_profiles_id')::uuid;
+
+select set_config('request.jwt.claim.sub', current_setting('cvpms.otp.guard_auth_id'), true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+set local role authenticated;
+
+select public.guard_verify_parcel_collection_otp(
+  current_setting('cvpms.otp.parcels_id')::uuid,
+  current_setting('cvpms.otp.owner_profiles_id')::uuid, '000000'
+);
+select public.guard_verify_parcel_collection_otp(
+  current_setting('cvpms.otp.parcels_id')::uuid,
+  current_setting('cvpms.otp.owner_profiles_id')::uuid, '000000'
+);
+select public.guard_verify_parcel_collection_otp(
+  current_setting('cvpms.otp.parcels_id')::uuid,
+  current_setting('cvpms.otp.owner_profiles_id')::uuid, '000000'
+);
+select public.guard_verify_parcel_collection_otp(
+  current_setting('cvpms.otp.parcels_id')::uuid,
+  current_setting('cvpms.otp.owner_profiles_id')::uuid, '000000'
+);
+select public.guard_verify_parcel_collection_otp(
+  current_setting('cvpms.otp.parcels_id')::uuid,
+  current_setting('cvpms.otp.owner_profiles_id')::uuid, '000000'
+);
+
+reset role;
+
+select extensions.ok(
+  exists (
+    select 1 from public.parcel_collection_credentials
+    where parcels_id = current_setting('cvpms.otp.parcels_id')::uuid
+      and profiles_id = current_setting('cvpms.otp.owner_profiles_id')::uuid
+      and failed_attempts = 5
+      and locked_until > now()
+      and locked_until <= now() + interval '15 minutes'
+  ),
+  'Five incorrect OTP attempts increment the counter and apply a 15-minute lock'
+);
+
+select set_config('request.jwt.claim.sub', current_setting('cvpms.otp.guard_auth_id'), true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+set local role authenticated;
+
+select extensions.throws_ok(
+  $select public.guard_verify_parcel_collection_otp(
+    current_setting('cvpms.otp.parcels_id')::uuid,
+    current_setting('cvpms.otp.owner_profiles_id')::uuid,
+    '654321'
+  )$,
+  'P0001', 'otp_temporarily_locked',
+  'A correct OTP is still rejected while the credential is locked'
 );
 
 reset role;
