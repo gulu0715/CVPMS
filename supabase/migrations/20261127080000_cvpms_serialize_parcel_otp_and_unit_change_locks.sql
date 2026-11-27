@@ -239,7 +239,6 @@ declare
   v_profile_id uuid := (select app_private.current_profile_id());
   v_unit_id uuid;
   v_owner_profiles_id uuid;
-  v_active_share_id uuid;
   v_notification_type text;
   v_notification_title text;
   v_notification_intro text;
@@ -272,7 +271,7 @@ begin
   else
     -- Lock all active matching share grants before writing the Delegate credential.
     -- This serializes OTP generation with Owner revocation and Unit transfer.
-    select s.parcel_shares_id into v_active_share_id
+    perform 1
     from public.parcel_shares s
     join public.parcel_share_owners so
       on so.parcel_shares_id = s.parcel_shares_id
