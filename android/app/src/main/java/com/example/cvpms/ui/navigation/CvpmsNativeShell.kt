@@ -1,5 +1,7 @@
-package com.example.cvpms
+package com.example.cvpms.ui.navigation
 
+import com.example.cvpms.*
+import com.example.cvpms.ui.screens.FeatureScreen
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll

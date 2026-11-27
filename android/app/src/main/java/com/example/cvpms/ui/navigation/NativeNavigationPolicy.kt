@@ -1,4 +1,4 @@
-package com.example.cvpms
+package com.example.cvpms.ui.navigation
 
 /** Width threshold at which the app switches from bottom navigation to a navigation rail. */
 internal const val NAVIGATION_RAIL_MIN_WIDTH_DP = 600
