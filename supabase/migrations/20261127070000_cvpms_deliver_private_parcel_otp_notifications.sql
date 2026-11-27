@@ -188,6 +188,36 @@ after delete on public.parcel_recipients
 for each row
 execute function app_private.invalidate_unassigned_parcel_owner_notification();
 
+-- Once a valid OTP creates a ParcelCollection row, no previous Owner or
+-- Delegate notification may continue to display a code that can no longer work.
+create or replace function app_private.invalidate_collected_parcel_otp_notifications()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  update public.parcel_notifications n
+  set title = 'Parcel collected',
+      message = 'This Parcel has been collected successfully. Your previous collection code is no longer valid.',
+      read_at = null,
+      created_at = now()
+  where n.parcels_id = new.parcels_id
+    and n.notification_type in ('parcel_received', 'parcel_shared');
+
+  return new;
+end;
+$function$;
+
+revoke all on function app_private.invalidate_collected_parcel_otp_notifications()
+  from public, anon, authenticated, service_role;
+
+drop trigger if exists trg_invalidate_collected_parcel_otp_notifications on public.parcel_collections;
+create trigger trg_invalidate_collected_parcel_otp_notifications
+after insert on public.parcel_collections
+for each row
+execute function app_private.invalidate_collected_parcel_otp_notifications();
+
 -- Guard receives no plaintext OTP. The private notification and credential are
 -- created for the selected Owner in the same transaction as Parcel intake.
 create or replace function public.guard_register_parcel_for_resident(
