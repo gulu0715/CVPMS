@@ -1039,6 +1039,12 @@ begin
         where s.parcels_id = p.parcels_id and s.revoked_at is null
           and (o.profiles_id = p_profiles_id or d.profiles_id = p_profiles_id)
       )
+      or exists (
+        select 1 from public.parcel_collection_credentials c
+        where c.parcels_id = p.parcels_id
+          and c.profiles_id = p_profiles_id
+          and c.used_at is null and c.revoked_at is null
+      )
     )
   order by p.parcels_id for update;
 
