@@ -9,12 +9,28 @@ val localProps = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
-val supabaseUrl = localProps.getProperty("supabase.url")
-    ?: System.getenv("SUPABASE_URL")
+// The checked-in example contains the project's public client key. Use it as a
+// fallback so a clean local clone can still build a correctly configured APK.
+// A developer's local.properties or environment variables take precedence.
+val exampleProps = Properties().apply {
+    val file = rootProject.file("local.properties.example")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val supabaseUrl = localProps.getProperty("supabase.url")?.takeIf { it.isNotBlank() }
+    ?: System.getenv("SUPABASE_URL")?.takeIf { it.isNotBlank() }
+    ?: exampleProps.getProperty("supabase.url")
     ?: "https://kungburtizbyaxiifkck.supabase.co"
-val supabasePublishableKey = localProps.getProperty("supabase.publishableKey")
-    ?: System.getenv("SUPABASE_PUBLISHABLE_KEY")
+val supabasePublishableKey = localProps.getProperty("supabase.publishableKey")?.takeIf { it.isNotBlank() }
+    ?: System.getenv("SUPABASE_PUBLISHABLE_KEY")?.takeIf { it.isNotBlank() }
+    ?: exampleProps.getProperty("supabase.publishableKey")?.trim()
     ?: ""
+
+if (!supabasePublishableKey.startsWith("sb_publishable_")) {
+    throw GradleException(
+        "Missing Supabase Publishable Key. Set supabase.publishableKey in android/local.properties " +
+            "or SUPABASE_PUBLISHABLE_KEY in the environment. No APK will be built without it."
+    )
+}
 fun buildConfigString(value: String) = "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 val releaseStoreFile = System.getenv("ANDROID_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
 val releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
