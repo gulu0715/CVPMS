@@ -94,6 +94,14 @@ jobs:
       - name: Lint local database functions
         run: supabase db lint --level error
 
+      # The local database contract tests are complete. Stop the isolated stack and
+      # reclaim its large Docker images/volumes before allocating the Android AVD.
+      - name: Release local Supabase resources before Android emulator
+        run: |
+          set -euo pipefail
+          supabase stop --no-backup
+          docker system prune --all --force --volumes
+
       - name: Verify Supabase publishable key is configured
         env:
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
@@ -119,12 +127,43 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace clean testDebugUnitTest assembleDebug
 
+      # Prefer KVM when the runner exposes it. Fall back to TCG on runners
+      # without accessible /dev/kvm; recent Emulator releases require explicit
+      # opt-in before accepting software CPU emulation.
+      - name: Enable KVM or allow TCG fallback for Android Emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            sudo chmod 666 /dev/kvm
+          fi
+
+          if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+            echo "KVM is available; Android Emulator will use hardware acceleration."
+            ls -l /dev/kvm
+          else
+            echo "::warning::KVM is unavailable to this runner; Android Emulator will use slower TCG mode."
+            echo "ANDROID_I_WANT_MY_TCG=yes" >> "$GITHUB_ENV"
+          fi
+
       - name: Run Android Compose UI smoke tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
+          target: default
           arch: x86_64
-          script: cd android && ./gradlew --no-daemon connectedDebugAndroidTest
+          disk-size: 2048M
+          emulator-boot-timeout: 600
+          disable-linux-hw-accel: auto
+          script: |
+            set -euo pipefail
+            echo "Android emulator: $ANDROID_SERIAL"
+            adb -s "$ANDROID_SERIAL" wait-for-device
+            cd android
+            ./gradlew --no-daemon connectedDebugAndroidTest
 
       - name: Prepare Android release signing keystore
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
