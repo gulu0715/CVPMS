@@ -201,6 +201,81 @@ revoke all on function public.guard_assign_parcel_owner(uuid, uuid)
 grant execute on function public.guard_assign_parcel_owner(uuid, uuid)
   to authenticated;
 
+create or replace function public.resident_revoke_parcel_share(p_parcel_shares_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_owner_profiles_id uuid := (select app_private.current_profile_id());
+  v_parcels_id uuid;
+  v_delegate_profiles_id uuid;
+begin
+  if v_owner_profiles_id is null or not (select app_private.is_active_resident()) then
+    raise exception 'active_resident_required';
+  end if;
+
+  -- Read Parcel identity first, then lock Parcel -> Share -> Credential.
+  select s.parcels_id into v_parcels_id
+  from public.parcel_shares s
+  join public.parcel_share_owners owner_link
+    on owner_link.parcel_shares_id = s.parcel_shares_id
+  where s.parcel_shares_id = p_parcel_shares_id
+    and owner_link.profiles_id = v_owner_profiles_id;
+  if not found then raise exception 'active_share_not_found'; end if;
+
+  perform 1
+  from public.parcels p
+  where p.parcels_id = v_parcels_id
+  for update;
+  if not found then raise exception 'parcel_not_found'; end if;
+
+  select recipient.profiles_id into v_delegate_profiles_id
+  from public.parcel_shares s
+  join public.parcel_share_owners owner_link
+    on owner_link.parcel_shares_id = s.parcel_shares_id
+  join public.parcel_share_recipients recipient
+    on recipient.parcel_shares_id = s.parcel_shares_id
+  where s.parcel_shares_id = p_parcel_shares_id
+    and owner_link.profiles_id = v_owner_profiles_id
+    and s.revoked_at is null
+  for update of s;
+  if not found then raise exception 'active_share_not_found'; end if;
+
+  update public.parcel_shares
+  set revoked_at = now()
+  where parcel_shares_id = p_parcel_shares_id;
+
+  update public.parcel_collection_credentials
+  set revoked_at = now()
+  where parcels_id = v_parcels_id
+    and profiles_id = v_delegate_profiles_id
+    and used_at is null
+    and revoked_at is null;
+
+  insert into public.parcel_notifications(
+    parcels_id, profiles_id, notification_type, title, message
+  )
+  values (
+    v_parcels_id, v_delegate_profiles_id, 'parcel_share_revoked',
+    'Parcel access revoked',
+    'The parcel Owner removed your access. You can no longer view or collect this parcel.'
+  );
+
+  insert into public.audit_logs(profiles_id, action, entity_type, entity_id, metadata)
+  values (
+    v_owner_profiles_id, 'parcel_share_revoked', 'parcel_share', p_parcel_shares_id::text,
+    jsonb_build_object('parcels_id', v_parcels_id, 'delegate_profiles_id', v_delegate_profiles_id)
+  );
+end;
+$function$;
+
+revoke all on function public.resident_revoke_parcel_share(uuid)
+  from public, anon;
+grant execute on function public.resident_revoke_parcel_share(uuid)
+  to authenticated;
+
 create or replace function public.resident_share_parcel(
   p_parcels_id uuid,
   p_shared_with_profiles_id uuid
