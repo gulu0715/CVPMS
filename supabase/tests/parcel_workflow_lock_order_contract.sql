@@ -3,7 +3,7 @@
 -- revocation races or deadlocks between Guard verification and membership changes.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(8);
+select extensions.plan(9);
 
 select extensions.ok(
   position('from public.parcels p' in pg_get_functiondef(
@@ -119,6 +119,22 @@ select extensions.ok(
     'public.resident_share_parcel(uuid,uuid)'::regprocedure
   )),
   'Resident sharing locks Owner/Delegate Profiles in a deterministic order before Unit and Parcel rows'
+);
+
+select extensions.ok(
+  position('from public.parcels p' in pg_get_functiondef(
+    'public.resident_revoke_parcel_share(uuid)'::regprocedure
+  )) <
+  position('for update of s' in pg_get_functiondef(
+    'public.resident_revoke_parcel_share(uuid)'::regprocedure
+  ))
+  and position('for update of s' in pg_get_functiondef(
+    'public.resident_revoke_parcel_share(uuid)'::regprocedure
+  )) <
+  position('update public.parcel_collection_credentials' in pg_get_functiondef(
+    'public.resident_revoke_parcel_share(uuid)'::regprocedure
+  )),
+  'Owner share revocation locks the Parcel before the Share and OTP credential'
 );
 
 select * from extensions.finish();
