@@ -136,6 +136,8 @@ Optional relationship fields are intentional:
 
 All 21 exposed public entity tables have RLS enabled. `app_private.registration_access_keys` is the only private application table and has RLS enabled with no direct client SELECT privilege. A dedicated pgTAP contract verifies these conditions together with membership, key, visitor-pass, collection and credential uniqueness.
 
+The follow-up migration `20261127060000_cvpms_secure_resident_unit_change.sql` hardens the self-service Unit-change workflow. The function locks source/destination Units in a deterministic order, invalidates the departing Resident's old source-Unit Access Key and issues a replacement only when the source Unit remains active with a current key. It revokes active parcel shares and unused credentials, returns the departing Owner's pending parcels to the unassigned staff queue, preserves completed Parcel history and records the transfer in AuditLogs. The isolated contract `supabase/tests/resident_unit_change_security_workflow.sql` covers these effects and the modern `request.jwt.claims` service-role path. It is source-reviewed but has not yet been executed on the current PR head.
+
 **Verification status:** migration replay, test fixtures and the 22-entity PK/FK/normalization/nullability contracts have passed on a previous PR head. Every later commit triggers a new CI run; the latest head must pass the complete suite before this work can be accepted. This is not final acceptance yet.
 
 ## 8. Required verification and deployment boundary
