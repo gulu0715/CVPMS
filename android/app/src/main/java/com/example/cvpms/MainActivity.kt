@@ -1058,7 +1058,26 @@ internal fun FeatureScreen(
             }
             "unit_deactivate", "unit_activate" -> {
                 val targetStatus = if (actionMode == "unit_deactivate") "INACTIVE" else "ACTIVE"
-                ConfirmActionDialog(if (targetStatus == "INACTIVE") "Deactivate this unit?" else "Activate this unit?", "Controls new visitor passes and parcel intake for this Unit.", { actionItem = null; actionMode = "" }) {
+                val deactivating = targetStatus == "INACTIVE"
+                ConfirmActionDialog(
+                    tx(
+                        if (deactivating) "Deactivate this Unit?" else "Activate this Unit?",
+                        if (deactivating) "停用此住宅单位？" else "启用此住宅单位？",
+                    ),
+                    tx(
+                        if (deactivating) {
+                            "Deactivating this Unit cancels all outstanding Visitor PreApprovals and QR passes for the Unit, and stops new visitor passes and parcel intake. Existing Resident memberships are kept."
+                        } else {
+                            "Reactivating this Unit allows eligible Residents to create new visitor passes and Guards to register parcels again. Previously cancelled QR passes are not restored."
+                        },
+                        if (deactivating) {
+                            "停用此单位会取消该单位所有尚未完成的访客预批准及二维码通行证，并停止新访客通行证和包裹登记。现有住户成员关系会保留。"
+                        } else {
+                            "重新启用单位后，符合条件的住户可再次创建访客通行证，保安也可登记新包裹。此前已取消的二维码通行证不会恢复。"
+                        },
+                    ),
+                    { actionItem = null; actionMode = "" },
+                ) {
                     scope.launch {
                         submitPatch("units/${actionItem!!.get("id").asString}/", JsonObject().apply {
                             addProperty("status", targetStatus)
