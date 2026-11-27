@@ -302,7 +302,7 @@ internal fun navigationFor(role: String): List<NavItem> = when (role) {
         NavItem("accounts", "User Account Management", "Account access and roles", Icons.Outlined.PeopleAlt),
         NavItem("units", "Unit Management", "Create and manage residential units", Icons.Outlined.HomeWork),
         NavItem("residents", "Resident Management", "Manage Resident accounts and Unit memberships", Icons.Outlined.PeopleAlt),
-        NavItem("visitors", "Visitor Record Management", "Check-in and check-out", Icons.Outlined.Badge),
+        NavItem("visitors", "Community Visitor Records", "Review visitor entry history across the community", Icons.Outlined.Badge),
         NavItem("preapprovals", "Visitor Pre-Approval", "Visitor passes", Icons.Outlined.QrCode2),
         NavItem("parcels", "Parcel Receiving Management", "Received parcels", Icons.Outlined.Inventory2),
         NavItem("collections", "Parcel Collection Management", "Verified collections", Icons.Outlined.Verified),
