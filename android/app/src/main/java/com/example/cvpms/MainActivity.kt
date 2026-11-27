@@ -56,6 +56,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.cvpms.core.auth.SecureSessionStore
 import com.example.cvpms.core.auth.ResidentRegistrationValidator
 import com.example.cvpms.core.network.CvpmsApiClient
+import com.example.cvpms.core.network.CvpmsAccountNotActiveException
 import com.example.cvpms.core.network.SessionExpiredException
 import com.example.cvpms.core.network.jsonObject
 import com.example.cvpms.ui.CvpmsTheme
@@ -114,7 +115,7 @@ private fun CvpmsRoot(api: CvpmsApiClient, store: SecureSessionStore, initialNot
             } catch (e: Exception) {
                 // A transient network error must not erase a still-valid encrypted session.
                 // Expired / invalid refresh tokens are cleared inside CvpmsApiClient.
-                globalMessage = friendlyError(e)
+                globalMessage = friendlyError(e, language)
             }
         }
         checkingSession = false
@@ -3200,7 +3201,25 @@ private fun readable(key: String): String = tx(
 private fun JsonElement.asStringOrValue(): String = try { if (isJsonPrimitive) asString else toString() } catch (_: Exception) { toString() }
 private fun isSuccess(response: JsonObject): Boolean = response.get("success")?.asBoolean == true
 private fun responseMessage(response: JsonObject): String = response.get("message")?.asString ?: "Request completed."
-private fun friendlyError(error: Exception): String = when (error) {
+internal fun accountAccessMessage(status: String, language: String): String {
+    val messages = when (status.uppercase()) {
+        "PENDING", "PENDING_APPROVAL" ->
+            "This account is awaiting activation. Contact the management office for assistance." to
+                "此账号正在等待启用。请联系管理处确认账号状态。"
+        "REJECTED" ->
+            "This account was not approved. Contact the management office for assistance." to
+                "此账号未获批准。请联系管理处确认账号状态。"
+        "SUSPENDED" ->
+            "This account is suspended. Contact the management office for assistance." to
+                "此账号目前已暂停使用。请联系管理处确认账号状态。"
+        else ->
+            "This account is not active. Contact the management office for assistance." to
+                "此账号目前未启用。请联系管理处确认账号状态。"
+    }
+    return if (language == "zh") messages.second else messages.first
+}
+
+private fun friendlyError(error: Exception, language: String = "en"): String = when (error) {
     is HttpException -> {
         val text = try { error.response()?.errorBody()?.string().orEmpty() } catch (_: Exception) { "" }
         if (text.isNotBlank()) try {
@@ -3212,6 +3231,7 @@ private fun friendlyError(error: Exception): String = when (error) {
         else "Server returned HTTP ${error.code()}."
     }
     is SessionExpiredException -> error.message ?: "Your session has expired. Please sign in again."
+    is CvpmsAccountNotActiveException -> accountAccessMessage(error.status, language)
     is IOException -> "Cannot reach Supabase. Check your internet connection and Supabase project status."
     else -> error.message ?: "Unexpected error."
 }

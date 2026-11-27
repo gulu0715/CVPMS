@@ -5,6 +5,22 @@ import org.junit.Test
 
 class WorkflowErrorMessagesTest {
     @Test
+    fun distinguishesInactiveAccountStatesFromNetworkFailures() {
+        assertEquals(
+            "此账号目前已暂停使用。请联系管理处确认账号状态。",
+            accountAccessMessage("SUSPENDED", "zh"),
+        )
+        assertEquals(
+            "This account is awaiting activation. Contact the management office for assistance.",
+            accountAccessMessage("PENDING_APPROVAL", "en"),
+        )
+        assertEquals(
+            "此账号未获批准。请联系管理处确认账号状态。",
+            accountAccessMessage("REJECTED", "zh"),
+        )
+    }
+
+    @Test
     fun localizesExpiredReusedAndUnapprovedQrPasses() {
         assertEquals(
             "二维码无效、已过期或已使用。请住户重新生成访客通行证。",

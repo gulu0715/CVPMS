@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit
  * with Supabase Auth, PostgREST reads, and the project's security-checked RPC functions.
  */
 internal class SessionExpiredException(message: String) : IOException(message)
+internal class CvpmsAccountNotActiveException(val status: String) : Exception()
 
 class CvpmsApiClient(private val sessions: SecureSessionStore) {
     private val api: SupabaseApi
@@ -239,7 +240,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         val role = string(profile, "app_role", "resident").uppercase()
         val status = profileStatus(string(profile, "account_status", "pending"))
         if (status != "ACTIVE") {
-            throw IOException("This CVPMS account is not active. Contact the management office for assistance.")
+            throw CvpmsAccountNotActiveException(status)
         }
         val data = profile.deepCopy().apply {
             addProperty("auth_user_id", userId)
@@ -413,17 +414,25 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         val source = rpc("resident_get_household_overview")
         if (!source.isJsonObject) throw IOException("Household information is unavailable for this account.")
         val original = source.asJsonObject
+        val units = asArray(original.get("units") ?: JsonNull.INSTANCE)
+        val unitCodesById = units.mapNotNull { row ->
+            if (!row.isJsonObject) return@mapNotNull null
+            val unit = row.asJsonObject
+            val unitId = householdResidentialUnitId(unit)
+            if (unitId.isBlank()) null else unitId to string(unit, "unit_code")
+        }.toMap()
         val members = JsonArray()
         asArray(original.get("members") ?: JsonNull.INSTANCE).forEach { row ->
             if (!row.isJsonObject) return@forEach
             val member = row.asJsonObject
+            val memberUnitId = string(member, "residential_units_id")
             members.add(JsonObject().apply {
                 add("auth_user_id", member.get("auth_user_id") ?: JsonNull.INSTANCE)
                 add("profiles_id", member.get("profiles_id") ?: JsonNull.INSTANCE)
                 add("residential_units_id", member.get("residential_units_id") ?: JsonNull.INSTANCE)
                 addProperty("display_name", string(member, "display_name", "Resident"))
                 addProperty("role", "Resident")
-                addProperty("unit_code", string(member, "unit_code"))
+                addProperty("unit_code", unitCodesById[memberUnitId].orEmpty())
             })
         }
         val data = JsonObject().apply {
@@ -751,7 +760,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     ?: throw IOException("Household information is unavailable for this account.")
                 val units = asArray(overview.get("units") ?: JsonNull.INSTANCE)
                 val belongsToUnit = units.any { row ->
-                    row.isJsonObject && string(row.asJsonObject, "id") == unitId
+                    row.isJsonObject && householdResidentialUnitId(row.asJsonObject) == unitId
                 }
                 if (!belongsToUnit) throw IOException("You do not have access to this Unit's household details.")
 
@@ -1174,6 +1183,11 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         }
     }
 }
+
+internal fun householdResidentialUnitId(unit: JsonObject): String =
+    runCatching {
+        unit.get("residential_units_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+    }.getOrDefault("")
 
 /**
  * A parcel is notified only when it has an Owner and the canonical notified_at
