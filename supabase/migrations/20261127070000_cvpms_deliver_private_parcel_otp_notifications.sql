@@ -7,6 +7,7 @@ begin;
 create or replace function app_private.issue_parcel_collection_otp_notification(
   p_parcels_id uuid,
   p_profiles_id uuid,
+  p_actor_profiles_id uuid,
   p_notification_type text,
   p_notification_title text,
   p_notification_intro text
@@ -27,7 +28,7 @@ begin
   if p_notification_type not in ('parcel_received', 'parcel_shared') then
     raise exception 'parcel_otp_notification_type_invalid';
   end if;
-  if p_parcels_id is null or p_profiles_id is null then
+  if p_parcels_id is null or p_profiles_id is null or p_actor_profiles_id is null then
     raise exception 'parcel_otp_notification_target_required';
   end if;
 
@@ -89,15 +90,19 @@ begin
 
   insert into public.audit_logs(profiles_id, action, entity_type, entity_id, metadata)
   values (
-    p_profiles_id, 'parcel_collection_otp_generated', 'parcel', p_parcels_id::text,
-    jsonb_build_object('expires_at', v_expires_at, 'notification_type', p_notification_type)
+    p_actor_profiles_id, 'parcel_collection_otp_issued', 'parcel', p_parcels_id::text,
+    jsonb_build_object(
+      'recipient_profiles_id', p_profiles_id,
+      'expires_at', v_expires_at,
+      'notification_type', p_notification_type
+    )
   );
 
   return query select v_otp, v_expires_at;
 end;
 $function$;
 
-revoke all on function app_private.issue_parcel_collection_otp_notification(uuid, uuid, text, text, text)
+revoke all on function app_private.issue_parcel_collection_otp_notification(uuid, uuid, uuid, text, text, text)
   from public, anon, authenticated, service_role;
 
 -- Any code previously delivered to a Delegate becomes visibly invalid when its
@@ -258,6 +263,7 @@ begin
     from app_private.issue_parcel_collection_otp_notification(
       v_parcels_id,
       p_recipient_profiles_id,
+      v_receiver_profiles_id,
       'parcel_received',
       'Parcel received',
       'A parcel for your Unit has arrived. Your personal collection code is included in this private notification.'
@@ -335,6 +341,7 @@ begin
   from app_private.issue_parcel_collection_otp_notification(
     p_parcels_id,
     p_recipient_profiles_id,
+    v_guard_profiles_id,
     'parcel_received',
     'Parcel received',
     'A parcel has been assigned to you. Your personal collection code is included in this private notification.'
@@ -409,6 +416,7 @@ begin
   select issued.collection_otp, issued.otp_expires_at
   from app_private.issue_parcel_collection_otp_notification(
     p_parcels_id,
+    v_profile_id,
     v_profile_id,
     v_notification_type,
     v_notification_title,
@@ -490,6 +498,7 @@ begin
   from app_private.issue_parcel_collection_otp_notification(
     p_parcels_id,
     p_shared_with_profiles_id,
+    v_owner_profiles_id,
     'parcel_shared',
     'Parcel shared with you',
     'A household member shared a Parcel with you. Your personal collection code is included in this private notification.'
@@ -510,7 +519,7 @@ revoke all on function public.resident_share_parcel(uuid, uuid)
 grant execute on function public.resident_share_parcel(uuid, uuid)
   to authenticated;
 
-comment on function app_private.issue_parcel_collection_otp_notification(uuid, uuid, text, text, text) is
+comment on function app_private.issue_parcel_collection_otp_notification(uuid, uuid, uuid, text, text, text) is
 'Creates/refreshes one Resident-specific hashed collection OTP and places its plaintext only in that Resident''s RLS-protected ParcelNotifications inbox.';
 
 notify pgrst, 'reload schema';
