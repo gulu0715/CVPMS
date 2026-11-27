@@ -80,5 +80,15 @@ select extensions.throws_ok(
   'Guard rejects a QR token issued before Admin removed its creator from the Unit'
 );
 
+select extensions.ok(
+  not exists (
+    select 1 from public.unit_memberships
+    where profiles_id = current_setting('cvpms.admin_qr.resident_profiles_id')::uuid
+      and residential_units_id = current_setting('cvpms.admin_qr.unit_id')::uuid
+      and is_active
+  ),
+  'Admin removal deactivates the same UnitMembership whose trigger invalidates QR passes'
+);
+
 select * from extensions.finish();
 rollback;
