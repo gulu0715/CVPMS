@@ -187,11 +187,11 @@ select set_config('request.jwt.claim.role', 'authenticated', true);
 set local role authenticated;
 
 select extensions.throws_ok(
-  $select public.guard_verify_parcel_collection_otp(
+  $otp_lock$select public.guard_verify_parcel_collection_otp(
     current_setting('cvpms.otp.parcels_id')::uuid,
     current_setting('cvpms.otp.owner_profiles_id')::uuid,
     '654321'
-  )$,
+  )$otp_lock$,
   'P0001', 'otp_temporarily_locked',
   'A correct OTP is still rejected while the credential is locked'
 );
