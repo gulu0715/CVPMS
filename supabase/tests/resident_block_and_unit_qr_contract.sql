@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(16);
+select extensions.plan(17);
 
 select extensions.ok(
   position('p.account_status = ''active''::public.account_status' in lower(pg_get_functiondef('app_private.is_unit_member(uuid)'::regprocedure))) > 0
@@ -133,6 +133,13 @@ select extensions.ok(
     where schemaname='public' and tablename='user_notifications'
       and policyname='user_notifications_update_own'))) > 0,
   'User notification read/update policies use the Auth UUID recipient field and require active Resident access'
+);
+
+select extensions.ok(
+  has_column_privilege('authenticated', 'public.user_notifications', 'read_at', 'UPDATE')
+  and not has_column_privilege('authenticated', 'public.user_notifications', 'title', 'UPDATE')
+  and not has_column_privilege('authenticated', 'public.user_notifications', 'message', 'UPDATE'),
+  'Authenticated Residents can update only the read_at field of their UserNotifications'
 );
 
 select * from extensions.finish();
