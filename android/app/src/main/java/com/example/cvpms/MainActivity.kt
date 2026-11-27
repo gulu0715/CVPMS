@@ -436,7 +436,7 @@ internal fun FeatureScreen(
                     api.post("notifications/$source/$id/read/")
                     reload()
                 } catch (error: Exception) {
-                    message = friendlyError(error)
+                    message = friendlyError(error, language)
                 }
             }
         }
@@ -460,7 +460,7 @@ internal fun FeatureScreen(
                 false
             }
         } catch (e: Exception) {
-            message = localized(friendlyError(e))
+            message = localized(friendlyError(e, language))
             if (e is SessionExpiredException) onLogout()
             false
         } finally {
@@ -475,7 +475,7 @@ internal fun FeatureScreen(
             message = responseMessage(res)
             if (isSuccess(res)) reload()
         } catch (e: Exception) {
-            message = friendlyError(e)
+            message = friendlyError(e, language)
             if (e is SessionExpiredException) onLogout()
         }
         busy = false
@@ -489,7 +489,7 @@ internal fun FeatureScreen(
         response = try {
             api.get(endpoint)
         } catch (e: Exception) {
-            message = friendlyError(e)
+            message = friendlyError(e, language)
             if (e is SessionExpiredException) onLogout()
             null
         }
@@ -533,7 +533,7 @@ internal fun FeatureScreen(
                 availableCollectors = api.parcelCollectors(actionItem!!.get("id").asString)
             } catch (e: Exception) {
                 availableCollectors = JsonArray()
-                message = friendlyError(e)
+                message = friendlyError(e, language)
             }
         } else if (actionMode == "share_parcel") {
             try {
@@ -541,14 +541,14 @@ internal fun FeatureScreen(
                 availableHouseholdMembers = householdResponse.getAsJsonObject("data")?.getAsJsonArray("members") ?: JsonArray()
             } catch (e: Exception) {
                 availableHouseholdMembers = JsonArray()
-                message = friendlyError(e)
+                message = friendlyError(e, language)
             }
         } else if (actionMode == "assign_parcel_owner" && actionItem != null) {
             try {
                 availableParcelResidents = api.unitResidents(actionItem!!.get("residential_units_id")?.asString.orEmpty())
             } catch (e: Exception) {
                 availableParcelResidents = JsonArray()
-                message = friendlyError(e)
+                message = friendlyError(e, language)
             }
         } else if (actionMode == "manage_parcel_shares" && actionItem != null) {
             try {
@@ -556,7 +556,7 @@ internal fun FeatureScreen(
                 availableParcelShares = shareResponse.getAsJsonArray("data") ?: JsonArray()
             } catch (e: Exception) {
                 availableParcelShares = JsonArray()
-                message = friendlyError(e)
+                message = friendlyError(e, language)
             }
         }
     }
@@ -571,7 +571,7 @@ internal fun FeatureScreen(
                     val unitResponse = api.get("units/")
                     visitorUnits = unitResponse.getAsJsonArray("data") ?: JsonArray()
                     showWalkInVisitorDialog = true
-                } catch (e: Exception) { message = friendlyError(e) }
+                } catch (e: Exception) { message = friendlyError(e, language) }
             }
         }) else null
         "preapprovals" -> if (role == "RESIDENT") ({
@@ -586,7 +586,7 @@ internal fun FeatureScreen(
                     val unitResponse = api.get("units/")
                     parcelUnits = unitResponse.getAsJsonArray("data") ?: JsonArray()
                     showParcelDialog = true
-                } catch (e: Exception) { message = friendlyError(e) }
+                } catch (e: Exception) { message = friendlyError(e, language) }
             }
         }) else null
         else -> null
@@ -605,7 +605,7 @@ internal fun FeatureScreen(
                                     val unitResponse = api.get("units/")
                                     parcelUnits = unitResponse.getAsJsonArray("data") ?: JsonArray()
                                     showParcelDialog = true
-                                } catch (e: Exception) { message = friendlyError(e) }
+                                } catch (e: Exception) { message = friendlyError(e, language) }
                             }
                         }
                         "action_register_walk_in" -> {
@@ -614,7 +614,7 @@ internal fun FeatureScreen(
                                     val unitResponse = api.get("units/")
                                     visitorUnits = unitResponse.getAsJsonArray("data") ?: JsonArray()
                                     showWalkInVisitorDialog = true
-                                } catch (e: Exception) { message = friendlyError(e) }
+                                } catch (e: Exception) { message = friendlyError(e, language) }
                             }
                         }
                         "action_verify_collection" -> {
@@ -634,7 +634,7 @@ internal fun FeatureScreen(
                                         }
                                         else -> showCollectionPicker = true
                                     }
-                                } catch (e: Exception) { message = friendlyError(e) }
+                                } catch (e: Exception) { message = friendlyError(e, language) }
                             }
                         }
                         "action_create_visitor_pass" -> {
@@ -870,7 +870,7 @@ internal fun FeatureScreen(
                                                             ?.takeUnless { it.isJsonNull }
                                                             ?.asString.orEmpty()
                                                     } catch (error: Exception) {
-                                                        message = friendlyError(error)
+                                                        message = friendlyError(error, language)
                                                         ""
                                                     }
                                                     onKeyLoaded(keyValue)
@@ -1317,7 +1317,7 @@ internal fun FeatureScreen(
                                             selectedNotification = null
                                         }
                                     } catch (error: Exception) {
-                                        message = friendlyError(error)
+                                        message = friendlyError(error, language)
                                     } finally {
                                         notificationQrLoading = false
                                     }
@@ -1509,7 +1509,7 @@ private fun QrValidationContent(api: CvpmsApiClient, message: String, onMessage:
                     val response = api.post("visitor-passes/validate/", jsonObject("token" to token.trim()))
                     onMessage(localizeQrValidationMessage(responseMessage(response), language))
                     if (isSuccess(response)) { token = ""; onRefresh() }
-                } catch (e: Exception) { onMessage(localizeQrValidationMessage(friendlyError(e), language)) }
+                } catch (e: Exception) { onMessage(localizeQrValidationMessage(friendlyError(e, language), language)) }
                 busy = false
             }
         }) {
@@ -1632,6 +1632,7 @@ private fun ChangeUnitDialog(
     var resolving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val language = LocalCvpmsLanguage.current
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
@@ -1675,7 +1676,7 @@ private fun ChangeUnitDialog(
                                 }
                             } catch (e: Exception) {
                                 resolvedUnitLabel = ""
-                                message = friendlyError(e)
+                                message = friendlyError(e, language)
                             }
                             resolving = false
                         }
