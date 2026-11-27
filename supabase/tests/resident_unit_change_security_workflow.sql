@@ -3,10 +3,12 @@
 -- Requires the deterministic local demo fixtures from supabase/seed_demo_data.sh.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(7);
+select extensions.plan(9);
 
 select set_config('cvpms.move.auth_user_id',
   (select id::text from auth.users where lower(email)='brandon.lim@cvpms.test'), true);
+select set_config('cvpms.move.guard_auth_id',
+  (select id::text from auth.users where lower(email)='guard@cvpms.test'), true);
 select set_config('cvpms.move.profile_id',
   (select profiles_id::text from public.profiles p join auth.users u on u.id=p.id
    where lower(u.email)='brandon.lim@cvpms.test'), true);
@@ -44,6 +46,26 @@ update public.parcel_collection_credentials
 set profiles_id=current_setting('cvpms.move.profile_id')::uuid
 where parcels_id=current_setting('cvpms.move.owned_pending_parcel_id')::uuid
   and profiles_id=current_setting('cvpms.move.owner_profile_id')::uuid;
+
+-- Issue a QR pass while Brandon is still a member of the source Unit.
+select set_config('request.jwt.claim.sub', current_setting('cvpms.move.auth_user_id'), true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+set local role authenticated;
+
+select
+  set_config('cvpms.move.visitor_preapproval_id', p.visitor_pre_approvals_id::text, true),
+  set_config('cvpms.move.visitor_qr_token', p.qr_token, true)
+from public.resident_create_visitor_preapproval(
+  current_setting('cvpms.move.source_unit_id')::uuid,
+  'Brandon Unit Transfer Visitor',
+  now() + interval '1 hour',
+  now() + interval '3 hours',
+  null,
+  null,
+  'Must be invalidated after Unit transfer'
+) p;
+
+reset role;
 
 -- Exercise the modern PostgREST JWT claims path used by service-role RPC calls.
 select set_config('request.jwt.claim.role', '', true);
@@ -150,6 +172,31 @@ select extensions.ok(
   ),
   'A pending Parcel owned in the source Unit returns to the unassigned staff queue while its name snapshot is preserved'
 );
+
+select extensions.ok(
+  exists (
+    select 1
+    from public.visitor_pre_approvals vpa
+    join public.visitor_passes vp
+      on vp.visitor_pre_approvals_id = vpa.visitor_pre_approvals_id
+    where vpa.visitor_pre_approvals_id = current_setting('cvpms.move.visitor_preapproval_id')::uuid
+      and vpa.status = 'cancelled'
+      and vp.used_at is not null
+  ),
+  'Unit transfer cancels the departing Resident PreApproval and consumes its QR Pass'
+);
+
+select set_config('request.jwt.claim.sub', current_setting('cvpms.move.guard_auth_id'), true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+set local role authenticated;
+
+select extensions.throws_ok(
+  $select public.guard_validate_visitor_qr(current_setting('cvpms.move.visitor_qr_token'))$,
+  'P0001', 'preapproval_not_approved',
+  'Guard rejects the old QR token after its creator leaves the Unit'
+);
+
+reset role;
 
 select * from extensions.finish();
 rollback;
