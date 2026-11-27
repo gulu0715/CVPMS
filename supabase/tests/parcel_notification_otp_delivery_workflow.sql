@@ -6,6 +6,9 @@ select extensions.plan(5);
 
 select set_config('cvpms.notice.guard_auth_id',
   (select id::text from auth.users where lower(email)='guard@cvpms.test'), true);
+select set_config('cvpms.notice.guard_profiles_id',
+  (select profiles_id::text from public.profiles p join auth.users u on u.id=p.id
+   where lower(u.email)='guard@cvpms.test'), true);
 select set_config('cvpms.notice.owner_auth_id',
   (select id::text from auth.users where lower(email)='chloe.ng@cvpms.test'), true);
 select set_config('cvpms.notice.owner_profiles_id',
@@ -69,6 +72,13 @@ select extensions.ok(
     where c.parcels_id=current_setting('cvpms.notice.parcels_id')::uuid
       and c.profiles_id=current_setting('cvpms.notice.owner_profiles_id')::uuid
       and extensions.crypt(current_setting('cvpms.notice.owner_delivered_otp'),c.otp_hash)=c.otp_hash
+  )
+  and exists (
+    select 1 from public.audit_logs
+    where action='parcel_collection_otp_generated'
+      and entity_id=current_setting('cvpms.notice.parcels_id')
+      and profiles_id=current_setting('cvpms.notice.guard_profiles_id')::uuid
+      and metadata->>'recipient_profiles_id'=current_setting('cvpms.notice.owner_profiles_id')
   ),
   'Guard receives no OTP while only the assigned Owner can read the matching arrival-notification code'
 );
@@ -136,6 +146,13 @@ select extensions.ok(
     where c.parcels_id=current_setting('cvpms.notice.parcels_id')::uuid
       and c.profiles_id=current_setting('cvpms.notice.delegate_profiles_id')::uuid
       and extensions.crypt(current_setting('cvpms.notice.delegate_delivered_otp'),c.otp_hash)=c.otp_hash
+  )
+  and exists (
+    select 1 from public.audit_logs
+    where action='parcel_collection_otp_generated'
+      and entity_id=current_setting('cvpms.notice.parcels_id')
+      and profiles_id=current_setting('cvpms.notice.owner_profiles_id')::uuid
+      and metadata->>'recipient_profiles_id'=current_setting('cvpms.notice.delegate_profiles_id')
   ),
   'The explicitly selected Delegate receives a separate private notification with their own matching OTP'
 );
