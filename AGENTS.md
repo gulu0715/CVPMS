@@ -28,3 +28,12 @@ Old PR descriptions, handoffs, migrations and chats are history, not current req
 - Preserve real profiles, Units, memberships, visitors, parcels, notifications, collections and audit history.
 - Verify every fix. Report source, automated tests, hosted deployment and physical-device acceptance separately.
 - Integrate approved work into \`main\`; avoid long-lived parallel implementations.
+
+
+## Single-main workflow (user requirement)
+- `main` is the only development branch and the single source of truth. Make future changes directly on `main`.
+- Do not create feature branches, draft branches, pull requests, or parallel implementations unless the user explicitly requests them.
+- Do not create additional PRs to carry work that can be committed directly to `main`.
+- GitHub Actions must remain manual-only (`workflow_dispatch`). Do not add automatic `push` or `pull_request` triggers, dispatch workflows, or rerun jobs unless the user explicitly asks.
+- Build Android APKs locally on the user's computer; do not add or use Actions-based APK build workflows unless explicitly requested.
+- Keep hosted Supabase schema changes as forward-only migrations committed to `main`; preserve existing production data and keep repository migration versions aligned with the hosted migration history.
