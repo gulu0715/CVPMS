@@ -57,6 +57,12 @@ internal fun localizeParcelOtpMessage(message: String, language: String): String
             "找不到此包裹记录。请刷新列表后重试。"
         value.contains("guard_required") ->
             "此操作仅限已授权的保安或管理员账号。"
+        value.contains("parcel registered. the selected owner") ->
+            "包裹已登记。所选住户已收到包含个人领取验证码的私人通知。"
+        value.contains("parcel registered as unassigned") ->
+            "包裹已登记为未分配状态，并保留在保安待处理列表中。指派住户后，系统才会发送私人领取验证码。"
+        value.contains("parcel assigned.") ->
+            "包裹已指派给所选住户，并已发送包含个人领取验证码的私人通知。"
         value.contains("your personal collection code is ready") ->
             "个人领取验证码已生成。领取包裹时仅向保安出示。"
         value.contains("otp verified") ->
