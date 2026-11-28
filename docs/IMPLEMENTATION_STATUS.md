@@ -59,10 +59,10 @@ Post-migration integrity checks found no missing target primary keys, no broken 
 Never claim Android build, pgTAP, emulator, or physical-device acceptance from source inspection or hosted schema checks alone.
 ## 2026-11-28 native Android continuation
 
-- Canonical source is `main`, now containing commit `b8e319fcbacde9945e2028365df10a83fb2c97f7`.
+- Canonical source is `main`; the native code change is commit `b8e319fcbacde9945e2028365df10a83fb2c97f7`, and this status note is commit `ad973cd346d8aa7ba7a36b70f77deaac7fa20f22`.
 - Admin account approval, activation/deactivation, Resident block/unblock, Resident removal from Unit, and Unit activation/deactivation confirmation actions now retain their dialog after an unsuccessful API/RPC response. The dialog displays the returned error, disables duplicate confirmation and dismissal while the request is in flight, and closes only after success.
 - Account actions use the explicit `auth_user_id` read-model field; Unit and Profile identifiers remain distinct. The PATCH helper now returns an explicit success result and always clears its busy state in `finally`.
 - This is a source change only. No Android Gradle build, JUnit run, Emulator test or APK was executed for this commit.
 - The current Android CI workflow is intentionally `workflow_dispatch`-only under `AGENTS.md`. No workflow run or status check exists for this commit yet. To obtain the required Android gate, run **Actions → Android CI → Run workflow** against `main`; the workflow also requires the repository's `SUPABASE_PUBLISHABLE_KEY` Actions secret.
-- PR #1 is already merged. The older open Draft PR #9 is 200 commits behind current `main` and is not the canonical implementation; the repository's current single-`main` policy is being followed. No PR was merged or rewritten in this run.
+- PR #1 is already merged. The older open Draft PR #9 is 201 commits behind current `main` and is not the canonical implementation; the repository's current single-`main` policy is being followed. No PR was merged or rewritten in this run.
 - No Hosted Supabase schema, data, RLS, RPC, grants, Auth settings, test accounts, OTPs or notifications were changed.
