@@ -614,22 +614,45 @@ internal fun ConfirmInputDialog(title: String, description: String, label: Strin
 }
 
 @Composable
-internal fun ConfirmActionDialog(title: String, description: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+internal fun ConfirmActionDialog(
+    title: String,
+    description: String,
+    onDismiss: () -> Unit,
+    busy: Boolean = false,
+    message: String = "",
+    onConfirm: () -> Unit,
+) {
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         shape = RoundedCornerShape(24.dp),
         containerColor = CvpmsTokens.Surface,
         titleContentColor = CvpmsTokens.Navy,
         textContentColor = CvpmsTokens.SecondaryText,
         title = { Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
-        text = { Text(description, style = MaterialTheme.typography.bodySmall) },
-        confirmButton = {
-            Button(onClick = onConfirm, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy)) { Text(tx("Confirm","确认")) }
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(description, style = MaterialTheme.typography.bodySmall)
+                if (message.isNotBlank()) {
+                    Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel")) } }
+        confirmButton = {
+            Button(
+                enabled = !busy,
+                onClick = onConfirm,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
+            ) {
+                Text(if (busy) tx("Processing...", "处理中...") else tx("Confirm", "确认"))
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !busy, onClick = onDismiss) { Text(tx("Cancel", "取消")) }
+        },
     )
 }
-
 @Composable
 internal fun VerifyCollectionDialog(
     parcel: JsonObject?,

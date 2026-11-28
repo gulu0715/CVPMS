@@ -131,6 +131,9 @@ internal fun FeatureScreen(
     var pendingCollectionParcels by remember { mutableStateOf(JsonArray()) }
     val scope = rememberCoroutineScope()
     val language = LocalCvpmsLanguage.current
+    val accountIdMissingMessage = tx("Account ID is missing.", "缺少账号 ID。")
+    val residentUnitMissingMessage = tx("Resident or Unit ID is missing.", "缺少住户或住宅单位 ID。")
+    val unitIdMissingMessage = tx("Unit ID is missing.", "缺少住宅单位 ID。")
     val context = LocalContext.current
     var selectedNotification by remember(route) { mutableStateOf<JsonObject?>(null) }
     var notificationQrLoading by remember { mutableStateOf(false) }
@@ -243,18 +246,25 @@ internal fun FeatureScreen(
             busy = false
         }
     }
-    suspend fun submitPatch(path: String, payload: JsonObject) {
+    suspend fun submitPatch(path: String, payload: JsonObject): Boolean {
         busy = true
         message = ""
-        try {
+        return try {
             val res = api.patch(path, payload)
             message = responseMessage(res)
-            if (isSuccess(res)) reload()
+            if (isSuccess(res)) {
+                reload()
+                true
+            } else {
+                false
+            }
         } catch (e: Exception) {
             message = friendlyError(e, language)
             if (e is SessionExpiredException) onLogout()
+            false
+        } finally {
+            busy = false
         }
-        busy = false
     }
 
     var consumedInitialNotification by remember(initialNotificationEntityId) { mutableStateOf(false) }
@@ -304,6 +314,7 @@ internal fun FeatureScreen(
     }
 
     LaunchedEffect(actionMode, actionItem) {
+        message = ""
         if (actionMode == "verify_collection" && actionItem != null) {
             try {
                 availableCollectors = api.parcelCollectors(actionItem!!.get("id").asString)
@@ -724,19 +735,37 @@ internal fun FeatureScreen(
 
     if (actionItem != null && actionMode.isNotBlank()) {
         when (actionMode) {
-            "approve_guard" -> ConfirmActionDialog("Approve as Guard?", "This account will gain Guard access and will not be linked to a Unit.", { actionItem = null; actionMode = "" }) {
-                scope.launch { submit("admin/accounts/${actionItem!!.get("auth_user_id").asString}/approval/", jsonObject("action" to "approve_guard")); actionItem = null; actionMode = "" }
+            "approve_guard" -> ConfirmActionDialog(
+                "Approve as Guard?",
+                "This account will gain Guard access and will not be linked to a Unit.",
+                onDismiss = { actionItem = null; actionMode = "" },
+                busy = busy,
+                message = message,
+            ) {
+                scope.launch {
+                    val authUserId = actionItem?.get("auth_user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                    if (authUserId.isBlank()) {
+                        message = accountIdMissingMessage
+                    } else if (submit("admin/accounts/$authUserId/approval/", jsonObject("action" to "approve_guard"))) {
+                        actionItem = null
+                        actionMode = ""
+                    }
+                }
             }
             "remove_resident_from_unit" -> ConfirmActionDialog(
                 "Remove Resident from this Unit?",
                 "Ends this Unit membership; the account and history remain. Pending parcels become unassigned, shares and unused OTPs are revoked, and the Unit Access Key is rotated.",
-                { actionItem = null; actionMode = "" },
+                onDismiss = { actionItem = null; actionMode = "" },
+                busy = busy,
+                message = message,
             ) {
                 scope.launch {
                     val residentId = actionItem?.get("auth_user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     val unitId = actionItem?.get("residential_units_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                    if (residentId.isNotBlank() && unitId.isNotBlank()) {
-                        submit("residents/$residentId/remove-from-unit/", jsonObject("residential_units_id" to unitId)) { data ->
+                    if (residentId.isBlank() || unitId.isBlank()) {
+                        message = residentUnitMissingMessage
+                    } else {
+                        val completed = submit("residents/$residentId/remove-from-unit/", jsonObject("residential_units_id" to unitId)) { data ->
                             val newKey = data.get("unit_access_key")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                             val unassigned = data.get("unassigned_parcels")?.takeUnless { it.isJsonNull }?.asInt ?: 0
                             if (newKey.isNotBlank()) {
@@ -747,9 +776,11 @@ internal fun FeatureScreen(
                                 message = "Resident removed. The Unit is inactive, so its existing key was revoked; no new key was generated."
                             }
                         }
+                        if (completed) {
+                            actionItem = null
+                            actionMode = ""
+                        }
                     }
-                    actionItem = null
-                    actionMode = ""
                 }
             }
             "block_resident" -> ConfirmActionDialog(
@@ -758,17 +789,18 @@ internal fun FeatureScreen(
                     "This Resident will no longer be able to sign in or access CVPMS. Their Unit membership and existing records will remain.",
                     "此住户将无法登录或使用 CVPMS，但会保留原有住宅单位关联及记录。"
                 ),
-                { actionItem = null; actionMode = "" },
+                onDismiss = { actionItem = null; actionMode = "" },
+                busy = busy,
+                message = message,
             ) {
                 scope.launch {
                     val residentId = actionItem?.get("auth_user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     if (residentId.isBlank()) {
-                        message = if (language == "zh") "缺少住户账号 ID。" else "Resident ID is missing."
-                    } else {
-                        submit("admin/accounts/$residentId/status/", jsonObject("action" to "deactivate", "role" to "RESIDENT"))
+                        message = accountIdMissingMessage
+                    } else if (submit("admin/accounts/$residentId/status/", jsonObject("action" to "deactivate", "role" to "RESIDENT"))) {
+                        actionItem = null
+                        actionMode = ""
                     }
-                    actionItem = null
-                    actionMode = ""
                 }
             }
             "unblock_resident" -> ConfirmActionDialog(
@@ -777,24 +809,55 @@ internal fun FeatureScreen(
                     "This Resident will regain access to CVPMS using the existing Unit membership.",
                     "此住户将恢复 CVPMS 访问权限，并保留原有住宅单位关联。"
                 ),
-                { actionItem = null; actionMode = "" },
+                onDismiss = { actionItem = null; actionMode = "" },
+                busy = busy,
+                message = message,
             ) {
                 scope.launch {
                     val residentId = actionItem?.get("auth_user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     if (residentId.isBlank()) {
-                        message = if (language == "zh") "缺少住户账号 ID。" else "Resident ID is missing."
-                    } else {
-                        submit("admin/accounts/$residentId/status/", jsonObject("action" to "activate", "role" to "RESIDENT"))
+                        message = accountIdMissingMessage
+                    } else if (submit("admin/accounts/$residentId/status/", jsonObject("action" to "activate", "role" to "RESIDENT"))) {
+                        actionItem = null
+                        actionMode = ""
                     }
-                    actionItem = null
-                    actionMode = ""
                 }
             }
-            "deactivate" -> ConfirmActionDialog("Deactivate this account?", "This user will no longer be able to access protected API functions.", { actionItem = null; actionMode = "" }) {
-                scope.launch { submit("admin/accounts/${actionItem!!.get("auth_user_id").asString}/status/", jsonObject("action" to "deactivate", "role" to (actionItem!!.get("role")?.asString ?: "RESIDENT"))); actionItem = null; actionMode = "" }
+            "deactivate" -> ConfirmActionDialog(
+                "Deactivate this account?",
+                "This user will no longer be able to access protected API functions.",
+                onDismiss = { actionItem = null; actionMode = "" },
+                busy = busy,
+                message = message,
+            ) {
+                scope.launch {
+                    val authUserId = actionItem?.get("auth_user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                    val accountRole = actionItem?.get("role")?.takeUnless { it.isJsonNull }?.asString ?: "RESIDENT"
+                    if (authUserId.isBlank()) {
+                        message = accountIdMissingMessage
+                    } else if (submit("admin/accounts/$authUserId/status/", jsonObject("action" to "deactivate", "role" to accountRole))) {
+                        actionItem = null
+                        actionMode = ""
+                    }
+                }
             }
-            "activate" -> ConfirmActionDialog("Reactivate this account?", "The account will regain access according to its assigned role.", { actionItem = null; actionMode = "" }) {
-                scope.launch { submit("admin/accounts/${actionItem!!.get("auth_user_id").asString}/status/", jsonObject("action" to "activate", "role" to (actionItem!!.get("role")?.asString ?: "RESIDENT"))); actionItem = null; actionMode = "" }
+            "activate" -> ConfirmActionDialog(
+                "Reactivate this account?",
+                "The account will regain access according to its assigned role.",
+                onDismiss = { actionItem = null; actionMode = "" },
+                busy = busy,
+                message = message,
+            ) {
+                scope.launch {
+                    val authUserId = actionItem?.get("auth_user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                    val accountRole = actionItem?.get("role")?.takeUnless { it.isJsonNull }?.asString ?: "RESIDENT"
+                    if (authUserId.isBlank()) {
+                        message = accountIdMissingMessage
+                    } else if (submit("admin/accounts/$authUserId/status/", jsonObject("action" to "activate", "role" to accountRole))) {
+                        actionItem = null
+                        actionMode = ""
+                    }
+                }
             }
             "unit_deactivate", "unit_activate" -> {
                 val targetStatus = if (actionMode == "unit_deactivate") "INACTIVE" else "ACTIVE"
@@ -816,16 +879,26 @@ internal fun FeatureScreen(
                             "重新启用单位后，符合条件的住户可再次创建访客通行证，保安也可登记新包裹。此前已取消的二维码通行证不会恢复。"
                         },
                     ),
-                    { actionItem = null; actionMode = "" },
+                    onDismiss = { actionItem = null; actionMode = "" },
+                    busy = busy,
+                    message = message,
                 ) {
                     scope.launch {
-                        submitPatch("units/${actionItem!!.get("id").asString}/", JsonObject().apply {
-                            addProperty("status", targetStatus)
-                            addProperty("block", actionItem!!.get("block")?.asString.orEmpty())
-                            addProperty("unit_number", actionItem!!.get("unit_number")?.asString.orEmpty())
-                            addProperty("floor_label", actionItem!!.get("floor_label")?.asString.orEmpty())
-                        })
-                        actionItem = null; actionMode = ""
+                        val unitId = actionItem?.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                        if (unitId.isBlank()) {
+                            message = unitIdMissingMessage
+                        } else {
+                            val completed = submitPatch("units/$unitId/", JsonObject().apply {
+                                addProperty("status", targetStatus)
+                                addProperty("block", actionItem?.get("block")?.asString.orEmpty())
+                                addProperty("unit_number", actionItem?.get("unit_number")?.asString.orEmpty())
+                                addProperty("floor_label", actionItem?.get("floor_label")?.asString.orEmpty())
+                            })
+                            if (completed) {
+                                actionItem = null
+                                actionMode = ""
+                            }
+                        }
                     }
                 }
             }
