@@ -102,3 +102,15 @@ Never claim Android build, pgTAP, emulator, or physical-device acceptance from s
 - Hosted database verification used the active Guard role and an active Unit. Walk-in registration with null phone/vehicle/notes passed. Parcel registration with courier, tracking, description and parcel label all null passed and generated a fallback label. Both test inserts were rolled back inside savepoint-style PL/pgSQL exception blocks; no production records were retained.
 - Four Android regression tests were added for Guard walk-in optional values, Guard parcel submit gating, all-null parcel metadata serialization, and trimming nonblank parcel metadata. Together with the prior five tests, nine source-level unit tests are now present.
 - Source and hosted migration are updated directly on `main`. Android Gradle compilation, JUnit execution, APK generation and device acceptance still require the local Windows build and are not claimed as passed.
+
+
+## 2026-11-29 cross-role optional-input production audit
+
+- Audited every current Android free-text form for Admin, Guard and Resident against its submit gate, API mapping, deployed RPC/Edge Function contract and hosted column nullability.
+- Admin: Floor Label is optional on Unit creation and update. Both hosted RPC paths accepted NULL in rollback-only probes.
+- All three roles: Profile Phone is optional in Edit Profile. Authenticated self-update through the `profiles_update_self` RLS policy successfully wrote SQL NULL for one active Admin, Guard and Resident respectively; each transaction was rolled back.
+- Resident: Visitor Pass phone, vehicle number and notes are optional in Android, API and the deployed `resident_create_visitor_preapproval` RPC. Hosted RPC probe with all three NULL succeeded and was rolled back.
+- Guard: Walk-in Visitor phone, vehicle number and notes accepted NULL/empty/whitespace values. Parcel courier, tracking reference, description and parcel label accepted NULL/empty/whitespace values; the repaired trigger generated a fallback label from `parcels_id`. All probe inserts were rolled back.
+- Required-field negative probes also behaved as expected: blank Admin Block was rejected (`unit_details_required`); blank Resident and Guard visitor names were rejected (`visitor_name_required`); missing Guard parcel Unit was rejected (`unit_not_found_or_inactive`).
+- Resident registration is intentionally different from Profile editing: Full Name, Email, Phone, Password, Confirm Password and Unit Access Key are required by both the Android registration form and the deployed `resident-registration` Edge Function (ACTIVE version 7). No live registration request was sent, avoiding creation of disposable Auth users. Password change, Unit change, OTP verification and household sharing identifiers remain required/protected workflow inputs, not optional text metadata.
+- Post-test checks found zero probe rows in visitor records, visitor pre-approvals, parcels or residential units. All test writes, including profile NULL updates, were rolled back. No hosted production business data was retained or changed.
