@@ -1,6 +1,7 @@
 package com.example.cvpms
 
 import com.example.cvpms.ui.screens.FieldSpec
+import com.example.cvpms.core.network.createCvpmsRequestGson
 import com.example.cvpms.ui.screens.buildFormPayload
 import com.example.cvpms.ui.screens.buildGuardParcelReceivePayload
 import com.example.cvpms.ui.screens.buildGuardWalkInPayload
@@ -12,6 +13,8 @@ import com.example.cvpms.ui.screens.detailsRecordKey
 import com.example.cvpms.ui.screens.isDetailsRecordExpanded
 import com.example.cvpms.ui.screens.toggleDetailsRecordKey
 import com.google.gson.JsonObject
+import com.google.gson.JsonNull
+import com.google.gson.JsonParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -157,6 +160,42 @@ class OptionalFieldAndDetailsStateTest {
         assertTrue(canSaveProfileName("Resident A"))
         assertFalse(canSaveProfileName(""))
         assertFalse(canSaveProfileName("   "))
+    }
+
+
+    @Test
+    fun apiRequestSerializerPreservesNullNamedRpcArguments() {
+        val walkInArgs = JsonObject().apply {
+            addProperty("p_residential_units_id", "unit-1")
+            addProperty("p_visitor_name", "Visitor A")
+            add("p_visitor_phone", JsonNull.INSTANCE)
+            add("p_vehicle_no", JsonNull.INSTANCE)
+            add("p_notes", JsonNull.INSTANCE)
+        }
+        val parcelArgs = JsonObject().apply {
+            addProperty("p_residential_units_id", "unit-1")
+            add("p_recipient_profiles_id", JsonNull.INSTANCE)
+            add("p_courier_name", JsonNull.INSTANCE)
+            add("p_tracking_reference", JsonNull.INSTANCE)
+            add("p_description", JsonNull.INSTANCE)
+            add("p_parcel_label", JsonNull.INSTANCE)
+        }
+
+        val gson = createCvpmsRequestGson()
+        val serializedWalkIn = JsonParser.parseString(gson.toJson(walkInArgs)).asJsonObject
+        val serializedParcel = JsonParser.parseString(gson.toJson(parcelArgs)).asJsonObject
+
+        listOf("p_visitor_phone", "p_vehicle_no", "p_notes").forEach { key ->
+            assertTrue(serializedWalkIn.has(key))
+            assertTrue(serializedWalkIn.get(key).isJsonNull)
+        }
+        listOf(
+            "p_recipient_profiles_id", "p_courier_name", "p_tracking_reference",
+            "p_description", "p_parcel_label",
+        ).forEach { key ->
+            assertTrue(serializedParcel.has(key))
+            assertTrue(serializedParcel.get(key).isJsonNull)
+        }
     }
 
 }
