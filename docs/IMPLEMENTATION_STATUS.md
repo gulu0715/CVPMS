@@ -81,3 +81,13 @@ Never claim Android build, pgTAP, emulator, or physical-device acceptance from s
 - The current `.github/workflows/android-ci.yml` remains `workflow_dispatch`-only. The combined commit status for `17e40a2` has no checks, and no PR-triggered workflow run is associated with that commit. The workflow is not automatically dispatched. Run **GitHub Actions → Android CI → Run workflow** on `main` to execute the gate; the repository Actions secret `SUPABASE_PUBLISHABLE_KEY` must be configured. The workflow's demo fixtures are created only in its disposable local Supabase stack, not in the hosted project.
 - PR #1 is merged. PR #9 remains an older open Draft and is not the canonical development source; current work follows the repository's single-`main` policy. No PR was merged, closed or rewritten in this run.
 - Final APK, APK SHA-256, Emulator acceptance and physical-device acceptance remain outstanding. No hosted Supabase business records or test accounts were created or changed.
+
+
+## 2026-11-29 Admin details and optional input handling
+
+- Admin account detail expansion now keys off `auth_user_id`, because the account read model intentionally does not expose a generic `id`. Missing identities remain collapsed and cannot leave a details row permanently expanded.
+- Generic form fields now declare required/optional state explicitly rather than inferring it from the English label. Empty optional fields are included in the submitted JSON as explicit `null` values.
+- Visitor phone, vehicle plate, purpose, parcel tracking number and description use a consistent blank-to-NULL path. Profile phone can also be cleared to SQL NULL.
+- Residential Unit Floor label is optional at the UI, API and database RPC layers. The hosted `admin_create_unit_with_generated_key` function was updated to accept NULL/blank floor labels while keeping Block and Unit number required.
+- A Kotlin regression test covers Admin detail identity, missing IDs, required-field validation, and explicit NULL serialization for optional fields.
+- Android Gradle build and device acceptance remain pending; no automated test result is claimed until executed locally.

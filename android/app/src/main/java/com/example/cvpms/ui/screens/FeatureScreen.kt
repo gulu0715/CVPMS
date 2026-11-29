@@ -350,7 +350,7 @@ internal fun FeatureScreen(
 
     val createAction: (() -> Unit)? = when (route) {
         "accounts" -> null
-        "units" -> if (role == "ADMIN") ({ formTitle = "Create residential unit"; formEndpoint = "units/"; formSpec = listOf(FieldSpec("block", "Block / Building"), FieldSpec("floor_label", "Floor label"), FieldSpec("unit_number", "Unit number")); showForm = true }) else null
+        "units" -> if (role == "ADMIN") ({ formTitle = "Create residential unit"; formEndpoint = "units/"; formSpec = listOf(FieldSpec("block", "Block / Building"), FieldSpec("floor_label", "Floor label (optional)", required = false), FieldSpec("unit_number", "Unit number")); showForm = true }) else null
         "household" -> null
         "visitors" -> if (role == "GUARD") ({ openWalkInVisitorDialog() }) else null
         "preapprovals" -> if (role == "RESIDENT") ({
@@ -598,10 +598,9 @@ internal fun FeatureScreen(
                                             item = item,
                                             route = route,
                                             role = role,
-                                            detailsExpanded = expandedDetailsRecordId == item.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty(),
+                                            detailsExpanded = isDetailsRecordExpanded(route, item, expandedDetailsRecordId),
                                             onToggleDetails = {
-                                                val recordId = item.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                                                expandedDetailsRecordId = if (expandedDetailsRecordId == recordId) "" else recordId
+                                                expandedDetailsRecordId = toggleDetailsRecordKey(route, item, expandedDetailsRecordId)
                                             },
                                             onLoadUnitMembers = { unitId, onLoaded ->
                                                 scope.launch { onLoaded(runCatching { api.unitResidentsForDetails(unitId) }) }

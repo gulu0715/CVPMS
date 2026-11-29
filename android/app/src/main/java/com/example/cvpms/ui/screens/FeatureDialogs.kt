@@ -83,6 +83,11 @@ import java.time.format.DateTimeFormatter
 import com.example.cvpms.*
 import com.example.cvpms.*
 
+private fun JsonObject.addOptionalText(key: String, value: String) {
+    val normalized = value.trim()
+    if (normalized.isBlank()) add(key, JsonNull.INSTANCE) else addProperty(key, normalized)
+}
+
 @Composable
 internal fun ParcelReceiveDialog(
     units: JsonArray,
@@ -268,8 +273,8 @@ internal fun ParcelReceiveDialog(
                         else addProperty("recipient_profiles_id", selectedResidentId)
                         addProperty("courier_company", courierValue)
                         addProperty("parcel_label", parcelLabel.trim())
-                        if (tracking.isNotBlank()) addProperty("tracking_number", tracking.trim())
-                        if (description.isNotBlank()) addProperty("description", description.trim())
+                        addOptionalText("tracking_number", tracking)
+                        addOptionalText("description", description)
                     })
                 },
                 shape = RoundedCornerShape(12.dp),
@@ -508,9 +513,9 @@ internal fun VisitorPassFormDialog(
                     val expiryIso = expiryAt.atZone(zone).toOffsetDateTime().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
                     onSubmit(JsonObject().apply {
                         addProperty("visitor_name", visitorName.trim())
-                        if (visitorPhone.isNotBlank()) addProperty("visitor_phone", visitorPhone.trim())
-                        if (vehiclePlate.isNotBlank()) addProperty("vehicle_plate", vehiclePlate.trim())
-                        if (purpose.isNotBlank()) addProperty("purpose", purpose.trim())
+                        addOptionalText("visitor_phone", visitorPhone)
+                        addOptionalText("vehicle_plate", vehiclePlate)
+                        addOptionalText("purpose", purpose)
                         addProperty("expected_at", expectedIso)
                         addProperty("expires_at", expiryIso)
                     })
@@ -534,8 +539,8 @@ private fun LocalDateTime.withTime(time: LocalTime): LocalDateTime =
 @Composable
 internal fun CvpmsFormDialog(title: String, fields: List<FieldSpec>, busy: Boolean, errorMessage: String, onDismiss: () -> Unit, onSubmit: (JsonObject) -> Unit) {
     val values = remember(fields) { fields.associate { it.key to mutableStateOf(it.initial) } }
-    val requiredFields = fields.filter { !it.label.contains("optional", true) }
-    val canSubmit = requiredFields.all { values[it.key]?.value?.isNotBlank() == true }
+    val currentValues = values.mapValues { it.value.value }
+    val canSubmit = canSubmitForm(fields, currentValues)
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         shape = RoundedCornerShape(24.dp),
@@ -573,12 +578,7 @@ internal fun CvpmsFormDialog(title: String, fields: List<FieldSpec>, busy: Boole
             Button(
                 enabled = !busy && canSubmit,
                 onClick = {
-                    val payload = JsonObject()
-                    fields.forEach { field ->
-                        val value = values[field.key]?.value?.trim().orEmpty()
-                        if (value.isNotBlank()) payload.addProperty(field.key, value)
-                    }
-                    onSubmit(payload)
+                    onSubmit(buildFormPayload(fields, currentValues))
                 },
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
@@ -1244,7 +1244,7 @@ internal fun WalkInVisitorDialog(
                 OutlinedTextField(
                     value = purpose,
                     onValueChange = { purpose = it },
-                    label = { Text(tx("Purpose of visit", "访客目的")) },
+                    label = { Text(tx("Purpose of visit (optional)", "访客目的（选填）")) },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
                     shape = RoundedCornerShape(13.dp),
@@ -1258,9 +1258,9 @@ internal fun WalkInVisitorDialog(
                     onSubmit(JsonObject().apply {
                         addProperty("residential_units_id", selectedUnitId)
                         addProperty("visitor_name", visitorName.trim())
-                        if (visitorPhone.isNotBlank()) addProperty("visitor_phone", visitorPhone.trim())
-                        if (vehiclePlate.isNotBlank()) addProperty("vehicle_plate", vehiclePlate.trim())
-                        if (purpose.isNotBlank()) addProperty("purpose", purpose.trim())
+                        addOptionalText("visitor_phone", visitorPhone)
+                        addOptionalText("vehicle_plate", vehiclePlate)
+                        addOptionalText("purpose", purpose)
                     })
                 },
                 shape = RoundedCornerShape(12.dp),

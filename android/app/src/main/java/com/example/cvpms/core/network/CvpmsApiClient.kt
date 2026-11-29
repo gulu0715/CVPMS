@@ -825,6 +825,10 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         require(it.isNotBlank()) { "Please provide $name." }
     }
 
+    /** Optional database text columns receive SQL NULL, never an empty/whitespace string. */
+    private fun optionalText(obj: JsonObject, name: String): String? =
+        string(obj, name).trim().takeIf { it.isNotEmpty() }
+
     private fun rpcArgs(vararg pairs: Pair<String, String?>): JsonObject = JsonObject().apply {
         // Keep null-valued keys in the JSON body. PostgREST distinguishes an explicit null
         // from an omitted argument when resolving a named RPC signature.
@@ -897,7 +901,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val result = rpc("admin_create_unit_with_generated_key", rpcArgs(
                     "p_block_name" to required(payload, "block"),
                     "p_unit_number" to required(payload, "unit_number"),
-                    "p_floor_label" to required(payload, "floor_label"),
+                    "p_floor_label" to optionalText(payload, "floor_label"),
                 ))
                 val row = firstObject(result) ?: throw IOException("The Unit was not created.")
                 success(JsonObject().apply {
@@ -920,9 +924,9 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val result = rpc("guard_register_walk_in", rpcArgs(
                     "p_residential_units_id" to required(payload, "residential_units_id"),
                     "p_visitor_name" to required(payload, "visitor_name"),
-                    "p_visitor_phone" to string(payload, "visitor_phone").ifBlank { null },
-                    "p_vehicle_no" to string(payload, "vehicle_plate").ifBlank { null },
-                    "p_notes" to listOf(string(payload, "purpose"), string(payload, "condition_notes")).filter { it.isNotBlank() }.joinToString(" | ").ifBlank { null },
+                    "p_visitor_phone" to optionalText(payload, "visitor_phone"),
+                    "p_vehicle_no" to optionalText(payload, "vehicle_plate"),
+                    "p_notes" to listOfNotNull(optionalText(payload, "purpose"), optionalText(payload, "condition_notes")).joinToString(" | ").takeIf { it.isNotBlank() },
                 ))
                 success(JsonObject().apply { add("id", result) }, "Walk-in visitor checked in.")
             }
@@ -950,9 +954,9 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     "p_visitor_name" to required(payload, "visitor_name"),
                     "p_expected_at" to required(payload, "expected_at"),
                     "p_expires_at" to required(payload, "expires_at"),
-                    "p_visitor_phone" to string(payload, "visitor_phone").ifBlank { null },
-                    "p_vehicle_no" to string(payload, "vehicle_plate").ifBlank { null },
-                    "p_notes" to string(payload, "purpose").ifBlank { null },
+                    "p_visitor_phone" to optionalText(payload, "visitor_phone"),
+                    "p_vehicle_no" to optionalText(payload, "vehicle_plate"),
+                    "p_notes" to optionalText(payload, "purpose"),
                 ))
                 val row = firstObject(result) ?: throw IOException("Visitor pass was not created.")
                 val preapprovalId = string(row, "visitor_pre_approvals_id")
@@ -992,12 +996,12 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 success(message = "Visitor checked out.")
             }
             clean == "parcels" -> {
-                val notes = listOf(string(payload, "description"), string(payload, "condition_notes")).filter { it.isNotBlank() }.joinToString(" | ").ifBlank { null }
+                val notes = listOfNotNull(optionalText(payload, "description"), optionalText(payload, "condition_notes")).joinToString(" | ").takeIf { it.isNotBlank() }
                 val result = rpc("guard_register_parcel_for_resident", rpcArgs(
                     "p_residential_units_id" to required(payload, "residential_units_id"),
-                    "p_recipient_profiles_id" to string(payload, "recipient_profiles_id").ifBlank { null },
+                    "p_recipient_profiles_id" to optionalText(payload, "recipient_profiles_id"),
                     "p_courier_name" to required(payload, "courier_company"),
-                    "p_tracking_reference" to string(payload, "tracking_number").ifBlank { null },
+                    "p_tracking_reference" to optionalText(payload, "tracking_number"),
                     "p_description" to notes,
                     "p_parcel_label" to required(payload, "parcel_label"),
                 ))
@@ -1166,7 +1170,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     "p_residential_units_id" to unitId,
                     "p_block_name" to required(payload, "block"),
                     "p_unit_number" to required(payload, "unit_number"),
-                    "p_floor_label" to string(payload, "floor_label").ifBlank { null },
+                    "p_floor_label" to optionalText(payload, "floor_label"),
                 ).apply { addProperty("p_is_active", string(payload, "status").equals("ACTIVE", true)) }
                 val result = rpc("admin_update_unit", unitArgs)
                 success(result, "Unit updated.")
@@ -1176,7 +1180,10 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val userId = required(me, "id")
                 val update = JsonObject().apply {
                     if (payload.has("display_name")) add("full_name", payload.get("display_name"))
-                    if (payload.has("phone")) add("phone", payload.get("phone"))
+                    if (payload.has("phone")) {
+                        val phone = optionalText(payload, "phone")
+                        if (phone == null) add("phone", JsonNull.INSTANCE) else addProperty("phone", phone)
+                    }
                 }
                 val response = authenticated { auth ->
                     api.patch("profiles", mapOf("id" to "eq.$userId"), apiKey, auth, "return=minimal", update)
