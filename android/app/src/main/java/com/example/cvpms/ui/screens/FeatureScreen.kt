@@ -902,8 +902,20 @@ internal fun FeatureScreen(
                     }
                 }
             }
-            "checkout" -> ConfirmActionDialog("Check visitor out?", "This records the visitor's departure time.", { actionItem = null; actionMode = "" }) {
-                scope.launch { submit("visitors/${actionItem!!.get("id").asString}/check-out/", JsonObject()); actionItem = null; actionMode = "" }
+            "checkout" -> ConfirmActionDialog(
+                "Check visitor out?",
+                "This records the visitor's departure time.",
+                onDismiss = { actionItem = null; actionMode = "" },
+                busy = busy,
+                message = message,
+            ) {
+                scope.launch {
+                    val completed = submit("visitors/${actionItem!!.get("id").asString}/check-out/", JsonObject())
+                    if (completed) {
+                        actionItem = null
+                        actionMode = ""
+                    }
+                }
             }
             "show_visitor_qr" -> {
                 qrPayload = actionItem?.get("qr_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
@@ -916,31 +928,65 @@ internal fun FeatureScreen(
                 val passId = actionItem?.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                 val visitorName = actionItem?.get("visitor_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                 scope.launch {
-                    if (passId.isNotBlank()) {
-                        submit("visitor-pre-approvals/$passId/regenerate/", JsonObject()) { data ->
-                            qrPayload = data.get("pass_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                    if (passId.isBlank()) {
+                        message = tx("The visitor pass ID is missing.", "缺少访客通行证编号。")
+                        return@launch
+                    }
+                    var regeneratedPayload = ""
+                    val completed = submit("visitor-pre-approvals/$passId/regenerate/", JsonObject()) { data ->
+                        regeneratedPayload = data.get("pass_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                        if (regeneratedPayload.isNotBlank()) {
+                            qrPayload = regeneratedPayload
                             qrVisitorName = visitorName
                             qrExpiresAt = formatVisitorDateTime(data.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty())
                         }
                     }
-                    actionItem = null
-                    actionMode = ""
+                    if (completed && regeneratedPayload.isNotBlank()) {
+                        actionItem = null
+                        actionMode = ""
+                    } else if (completed) {
+                        message = tx(
+                            "The server regenerated the pass but did not return its QR payload. Refresh the pass record before continuing.",
+                            "服务器已重新生成通行证，但没有返回二维码内容。请先刷新通行证记录再继续。",
+                        )
+                    }
                 }
             }
-            "cancel_pass" -> ConfirmActionDialog("Cancel visitor pass?", "A cancelled QR pass can no longer be used.", { actionItem = null; actionMode = "" }) {
-                scope.launch { submit("visitor-pre-approvals/${actionItem!!.get("id").asString}/cancel/", JsonObject()); actionItem = null; actionMode = "" }
+            "cancel_pass" -> ConfirmActionDialog(
+                "Cancel visitor pass?",
+                "A cancelled QR pass can no longer be used.",
+                onDismiss = { actionItem = null; actionMode = "" },
+                busy = busy,
+                message = message,
+            ) {
+                scope.launch {
+                    val completed = submit("visitor-pre-approvals/${actionItem!!.get("id").asString}/cancel/", JsonObject())
+                    if (completed) {
+                        actionItem = null
+                        actionMode = ""
+                    }
+                }
             }
             "manage_parcel_shares" -> ManageParcelSharesDialog(
                 shares = availableParcelShares,
+                busy = busy,
+                errorMessage = message,
                 onDismiss = { actionItem = null; actionMode = "" },
                 onRevoke = { shareId ->
                     scope.launch {
-                        submit("parcel-shares/$shareId/revoke/", JsonObject())
-                        val currentParcelId = actionItem?.get("id")?.asString.orEmpty()
-                        if (currentParcelId.isNotBlank()) {
-                            runCatching {
-                                val shareResponse = api.get("parcels/$currentParcelId/shares/")
-                                availableParcelShares = shareResponse.getAsJsonArray("data") ?: JsonArray()
+                        if (submit("parcel-shares/$shareId/revoke/", JsonObject())) {
+                            val currentParcelId = actionItem?.get("id")?.asString.orEmpty()
+                            if (currentParcelId.isNotBlank()) {
+                                try {
+                                    val shareResponse = api.get("parcels/$currentParcelId/shares/")
+                                    if (isSuccess(shareResponse)) {
+                                        availableParcelShares = shareResponse.getAsJsonArray("data") ?: JsonArray()
+                                    } else {
+                                        message = responseMessage(shareResponse)
+                                    }
+                                } catch (error: Exception) {
+                                    message = friendlyError(error, language)
+                                }
                             }
                         }
                     }
@@ -949,59 +995,84 @@ internal fun FeatureScreen(
             "assign_parcel_owner" -> AssignParcelOwnerDialog(
                 residents = availableParcelResidents,
                 busy = busy,
+                errorMessage = message,
                 onDismiss = { actionItem = null; actionMode = "" },
             ) { residentId ->
                 scope.launch {
-                    submit("parcels/${actionItem!!.get("id").asString}/assign-owner/", jsonObject("recipient_profiles_id" to residentId))
-                    actionItem = null
-                    actionMode = ""
+                    if (submit("parcels/${actionItem!!.get("id").asString}/assign-owner/", jsonObject("recipient_profiles_id" to residentId))) {
+                        actionItem = null
+                        actionMode = ""
+                    }
                 }
             }
             "generate_parcel_otp" -> ConfirmActionDialog(
                 "Generate your personal collection code?",
                 "Replaces any unused code. Only you can view this new OTP.",
-                { actionItem = null; actionMode = "" },
+                onDismiss = { actionItem = null; actionMode = "" },
+                busy = busy,
+                message = message,
             ) {
                 scope.launch {
-                    submit("parcels/${actionItem!!.get("id").asString}/generate-otp/", JsonObject()) { data ->
-                        val otp = data.get("collection_otp")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                        if (otp.isNotBlank()) {
+                    var generatedOtp = ""
+                    val completed = submit("parcels/${actionItem!!.get("id").asString}/generate-otp/", JsonObject()) { data ->
+                        generatedOtp = data.get("collection_otp")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                        if (generatedOtp.isNotBlank()) {
                             secretTitle = "Your parcel collection OTP"
                             secretDescription = "Only the selected Resident can use this OTP. It is also saved in your private Notifications inbox, expires after 15 minutes, and is invalidated when refreshed, revoked or collected."
-                            secretValue = otp
+                            secretValue = generatedOtp
                         }
                     }
-                    actionItem = null
-                    actionMode = ""
+                    if (completed && generatedOtp.isNotBlank()) {
+                        actionItem = null
+                        actionMode = ""
+                    } else if (completed) {
+                        message = tx(
+                            "The server accepted OTP generation but did not return the one-time code. Do not share or guess a code; refresh the parcel and request a new one if needed.",
+                            "服务器已接受 OTP 生成请求，但没有返回一次性验证码。请勿猜测或分享验证码；如有需要，请刷新包裹后重新申请。",
+                        )
+                    }
                 }
             }
             "rotate_unit_key" -> ConfirmActionDialog(
                 "Generate a new Unit Access Key?",
                 "The old key stops working immediately. Existing Residents remain active; reveal the new key in Unit Management.",
-                { actionItem = null; actionMode = "" },
+                onDismiss = { actionItem = null; actionMode = "" },
+                busy = busy,
+                message = message,
             ) {
                 scope.launch {
-                    submit("units/${actionItem!!.get("id").asString}/rotate-key/", JsonObject()) { data ->
-                        val key = data.get("unit_access_key")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                        if (key.isNotBlank()) {
+                    var generatedKey = ""
+                    val completed = submit("units/${actionItem!!.get("id").asString}/rotate-key/", JsonObject()) { data ->
+                        generatedKey = data.get("unit_access_key")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                        if (generatedKey.isNotBlank()) {
                             secretTitle = "New Unit Access Key"
                             secretDescription = "Save this new key for Unit Residents. The previous key is no longer valid."
-                            secretValue = key
+                            secretValue = generatedKey
                         }
                     }
-                    actionItem = null
-                    actionMode = ""
+                    if (completed && generatedKey.isNotBlank()) {
+                        actionItem = null
+                        actionMode = ""
+                    } else if (completed) {
+                        message = tx(
+                            "The key was rotated but the response did not include the new key. Use Unit Management to retrieve the current key before sharing it.",
+                            "访问密钥已轮换，但响应没有包含新密钥。请前往单位管理重新取得当前密钥后再分享。",
+                        )
+                    }
                 }
             }
             "revoke_unit_key" -> ConfirmActionDialog(
                 "Revoke this Unit Access Key?",
                 "New Residents cannot join until a new key is generated. Existing memberships remain active.",
-                { actionItem = null; actionMode = "" },
+                onDismiss = { actionItem = null; actionMode = "" },
+                busy = busy,
+                message = message,
             ) {
                 scope.launch {
-                    submit("units/${actionItem!!.get("id").asString}/revoke-key/", JsonObject())
-                    actionItem = null
-                    actionMode = ""
+                    if (submit("units/${actionItem!!.get("id").asString}/revoke-key/", JsonObject())) {
+                        actionItem = null
+                        actionMode = ""
+                    }
                 }
             }
             "share_parcel" -> ShareParcelDialog(
@@ -1009,26 +1080,31 @@ internal fun FeatureScreen(
                 ownerUserId = actionItem?.get("recipient_profiles_id")?.asString.orEmpty(),
                 unitId = actionItem?.get("residential_units_id")?.asString.orEmpty(),
                 busy = busy,
+                errorMessage = message,
                 onDismiss = { actionItem = null; actionMode = "" },
             ) { memberId ->
                 scope.launch {
-                    submit("parcel-shares/", jsonObject(
+                    if (submit("parcel-shares/", jsonObject(
                         "parcels_id" to actionItem!!.get("id").asString,
                         "shared_with_profiles_id" to memberId,
-                    ))
-                    actionItem = null
-                    actionMode = ""
+                    ))) {
+                        actionItem = null
+                        actionMode = ""
+                    }
                 }
             }
             "revoke_parcel_share" -> ConfirmActionDialog(
                 "Revoke parcel access?",
                 "This member immediately loses parcel access; unused delegated OTPs are revoked.",
-                { actionItem = null; actionMode = "" },
+                onDismiss = { actionItem = null; actionMode = "" },
+                busy = busy,
+                message = message,
             ) {
                 scope.launch {
-                    submit("parcel-shares/${actionItem!!.get("share_id").asString}/revoke/", JsonObject())
-                    actionItem = null
-                    actionMode = ""
+                    if (submit("parcel-shares/${actionItem!!.get("share_id").asString}/revoke/", JsonObject())) {
+                        actionItem = null
+                        actionMode = ""
+                    }
                 }
             }
             "verify_collection" -> VerifyCollectionDialog(
@@ -1046,18 +1122,25 @@ internal fun FeatureScreen(
                     }
                 }
             }
-            "change_password" -> ChangePasswordDialog(busy = busy, onDismiss = { actionItem = null; actionMode = "" }) { old, new ->
-                scope.launch { submit("auth/change-password/", jsonObject("old_password" to old, "new_password" to new)); actionItem = null; actionMode = "" }
+            "change_password" -> ChangePasswordDialog(busy = busy, errorMessage = message, onDismiss = { actionItem = null; actionMode = "" }) { old, new ->
+                scope.launch {
+                    if (submit("auth/change-password/", jsonObject("old_password" to old, "new_password" to new))) {
+                        actionItem = null
+                        actionMode = ""
+                    }
+                }
             }
             "change_unit" -> ChangeUnitDialog(
                 api = api,
                 busy = busy,
+                errorMessage = message,
                 onDismiss = { actionItem = null; actionMode = "" },
                 onConfirm = { key ->
                     scope.launch {
-                        submit("resident/change-unit/", jsonObject("unit_access_key" to key))
-                        actionItem = null
-                        actionMode = ""
+                        if (submit("resident/change-unit/", jsonObject("unit_access_key" to key))) {
+                            actionItem = null
+                            actionMode = ""
+                        }
                     }
                 },
             )
@@ -1065,11 +1148,14 @@ internal fun FeatureScreen(
                 initialName = userField(response, "display_name"),
                 initialPhone = userField(response, "phone"),
                 busy = busy,
+                errorMessage = message,
                 onDismiss = { actionItem = null; actionMode = "" },
                 onConfirm = { name, phone ->
                     scope.launch {
-                        submitPatch("auth/me/", jsonObject("display_name" to name, "phone" to phone))
-                        actionItem = null; actionMode = ""
+                        if (submitPatch("auth/me/", jsonObject("display_name" to name, "phone" to phone))) {
+                            actionItem = null
+                            actionMode = ""
+                        }
                     }
                 }
             )
