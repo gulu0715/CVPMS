@@ -1179,7 +1179,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val me = currentAuthUser()
                 val userId = required(me, "id")
                 val update = JsonObject().apply {
-                    if (payload.has("display_name")) add("full_name", payload.get("display_name"))
+                    if (payload.has("display_name")) addProperty("full_name", required(payload, "display_name"))
                     if (payload.has("phone")) {
                         val phone = optionalText(payload, "phone")
                         if (phone == null) add("phone", JsonNull.INSTANCE) else addProperty("phone", phone)
