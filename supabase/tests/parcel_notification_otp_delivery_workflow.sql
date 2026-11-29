@@ -1,8 +1,9 @@
--- Parcel arrival/share notifications must deliver the matching personal OTP
--- only to the authorized Resident. Guard RPC responses never contain OTP plaintext.
+-- Parcel notifications never contain OTP plaintext.
+-- A Resident generates their own OTP from their signed-in session.
+-- Guard intake/assignment and Owner sharing create notices only.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(7);
+select extensions.plan(8);
 
 select set_config('cvpms.notice.guard_auth_id',
   (select id::text from auth.users where lower(email)='guard@cvpms.test'), true);
@@ -39,10 +40,10 @@ select extensions.ok(
     'app_private.issue_parcel_collection_otp_notification(uuid,uuid,uuid,text,text,text)',
     'EXECUTE'
   ),
-  'The internal OTP notification issuer cannot be called directly by anon, authenticated or service_role clients'
+  'The internal OTP issuer cannot be called directly by client roles'
 );
 
--- Guard receives no code in the RPC response and cannot read the Owner's inbox.
+-- Guard registers a parcel for Chloe. This creates a notice but no credential.
 select set_config('request.jwt.claim.sub',current_setting('cvpms.notice.guard_auth_id'),true);
 select set_config('request.jwt.claim.role','authenticated',true);
 set local role authenticated;
@@ -63,6 +64,11 @@ select set_config('cvpms.notice.guard_notification_count',
 
 reset role;
 
+select set_config('cvpms.notice.owner_credentials_before_generate',
+  (select count(*)::text from public.parcel_collection_credentials
+   where parcels_id=current_setting('cvpms.notice.parcels_id')::uuid
+     and profiles_id=current_setting('cvpms.notice.owner_profiles_id')::uuid),true);
+
 select set_config('request.jwt.claim.sub',current_setting('cvpms.notice.owner_auth_id'),true);
 select set_config('request.jwt.claim.role','authenticated',true);
 set local role authenticated;
@@ -71,40 +77,55 @@ select set_config('cvpms.notice.owner_notification_count',
   (select count(*)::text from public.parcel_notifications
    where parcels_id=current_setting('cvpms.notice.parcels_id')::uuid
      and profiles_id=current_setting('cvpms.notice.owner_profiles_id')::uuid),true);
-select set_config('cvpms.notice.owner_delivered_otp',
-  (select substring(message from 'Collection code: ([0-9]{6})')
+select set_config('cvpms.notice.owner_notice_has_plaintext',
+  (select (message ~* 'collection code:[[:space:]]*[0-9]{6}')::text
    from public.parcel_notifications
    where parcels_id=current_setting('cvpms.notice.parcels_id')::uuid
      and profiles_id=current_setting('cvpms.notice.owner_profiles_id')::uuid
      and notification_type='parcel_received'
    order by created_at desc limit 1),true);
 
+select set_config('cvpms.notice.owner_returned_otp',o.collection_otp,true)
+from public.resident_generate_parcel_collection_otp(
+  current_setting('cvpms.notice.parcels_id')::uuid
+) o;
+
 reset role;
 
 select extensions.ok(
   current_setting('cvpms.notice.guard_returned_otp')='<NULL>'
   and current_setting('cvpms.notice.guard_notification_count')='0'
-  and current_setting('cvpms.notice.owner_notification_count')='1'
+  and current_setting('cvpms.notice.owner_credentials_before_generate')='0',
+  'Guard intake neither reveals an OTP nor creates an Owner credential before the Owner requests one'
+);
+
+select extensions.ok(
+  current_setting('cvpms.notice.owner_notification_count')='1'
+  and current_setting('cvpms.notice.owner_notice_has_plaintext')='false',
+  'Only the assigned Owner receives the arrival notice and it contains no OTP plaintext'
+);
+
+select extensions.ok(
+  current_setting('cvpms.notice.owner_returned_otp') ~ '^[0-9]{6}$'
   and exists (
-    select 1
-    from public.parcel_collection_credentials c
+    select 1 from public.parcel_collection_credentials c
     where c.parcels_id=current_setting('cvpms.notice.parcels_id')::uuid
       and c.profiles_id=current_setting('cvpms.notice.owner_profiles_id')::uuid
-      and extensions.crypt(current_setting('cvpms.notice.owner_delivered_otp'),c.otp_hash)=c.otp_hash
+      and extensions.crypt(current_setting('cvpms.notice.owner_returned_otp'),c.otp_hash)=c.otp_hash
+      and c.expires_at > now()
   )
   and exists (
     select 1 from public.audit_logs
     where action='parcel_collection_otp_generated'
       and entity_id=current_setting('cvpms.notice.parcels_id')
-      and profiles_id=current_setting('cvpms.notice.guard_profiles_id')::uuid
+      and profiles_id=current_setting('cvpms.notice.owner_profiles_id')::uuid
       and metadata->>'recipient_profiles_id'=current_setting('cvpms.notice.owner_profiles_id')
   ),
-  'Guard receives no OTP while only the assigned Owner can read the matching arrival-notification code'
+  'The Owner alone generates the OTP through their session and receives the matching plaintext response'
 );
 
--- Also exercise the Guard's later assignment flow for a Parcel that arrived
--- without an identified Resident. The newly assigned Owner receives the code;
--- the Guard still cannot read or receive it.
+-- An initially unassigned parcel is later assigned by Guard. Assignment also
+-- creates only a notice; it does not create the Resident's OTP.
 select set_config('request.jwt.claim.sub',current_setting('cvpms.notice.guard_auth_id'),true);
 select set_config('request.jwt.claim.role','authenticated',true);
 set local role authenticated;
@@ -128,12 +149,21 @@ select set_config('cvpms.notice.assigned_guard_notification_count',
 
 reset role;
 
+select set_config('cvpms.notice.assigned_owner_credentials_before_generate',
+  (select count(*)::text from public.parcel_collection_credentials
+   where parcels_id=current_setting('cvpms.notice.assigned_parcel_id')::uuid
+     and profiles_id=current_setting('cvpms.notice.owner_profiles_id')::uuid),true);
+
 select set_config('request.jwt.claim.sub',current_setting('cvpms.notice.owner_auth_id'),true);
 select set_config('request.jwt.claim.role','authenticated',true);
 set local role authenticated;
 
-select set_config('cvpms.notice.assigned_owner_otp',
-  (select substring(message from 'Collection code: ([0-9]{6})')
+select set_config('cvpms.notice.assigned_owner_notification_count',
+  (select count(*)::text from public.parcel_notifications
+   where parcels_id=current_setting('cvpms.notice.assigned_parcel_id')::uuid
+     and profiles_id=current_setting('cvpms.notice.owner_profiles_id')::uuid),true);
+select set_config('cvpms.notice.assigned_owner_notice_has_plaintext',
+  (select (message ~* 'collection code:[[:space:]]*[0-9]{6}')::text
    from public.parcel_notifications
    where parcels_id=current_setting('cvpms.notice.assigned_parcel_id')::uuid
      and profiles_id=current_setting('cvpms.notice.owner_profiles_id')::uuid
@@ -144,50 +174,14 @@ reset role;
 
 select extensions.ok(
   current_setting('cvpms.notice.assigned_guard_notification_count')='0'
-  and current_setting('cvpms.notice.assigned_owner_otp') is not null
-  and exists (
-    select 1
-    from public.parcel_collection_credentials c
-    where c.parcels_id=current_setting('cvpms.notice.assigned_parcel_id')::uuid
-      and c.profiles_id=current_setting('cvpms.notice.owner_profiles_id')::uuid
-      and extensions.crypt(current_setting('cvpms.notice.assigned_owner_otp'),c.otp_hash)=c.otp_hash
-  )
-  and exists (
-    select 1 from public.audit_logs
-    where action='parcel_collection_otp_generated'
-      and entity_id=current_setting('cvpms.notice.assigned_parcel_id')
-      and profiles_id=current_setting('cvpms.notice.guard_profiles_id')::uuid
-      and metadata->>'recipient_profiles_id'=current_setting('cvpms.notice.owner_profiles_id')
-  ),
-  'Guard assignment of a staff-only Parcel issues a private matching Owner code without exposing it to Guard'
+  and current_setting('cvpms.notice.assigned_owner_credentials_before_generate')='0'
+  and current_setting('cvpms.notice.assigned_owner_notification_count')='1'
+  and current_setting('cvpms.notice.assigned_owner_notice_has_plaintext')='false',
+  'Guard assignment notifies only the selected Owner and does not pre-generate an OTP'
 );
 
-select set_config('request.jwt.claim.sub',current_setting('cvpms.notice.owner_auth_id'),true);
-select set_config('request.jwt.claim.role','authenticated',true);
-set local role authenticated;
-
-select set_config('cvpms.notice.owner_refreshed_otp',o.collection_otp,true)
-from public.resident_generate_parcel_collection_otp(
-  current_setting('cvpms.notice.parcels_id')::uuid
-) o;
-
-reset role;
-
-select extensions.ok(
-  exists (
-    select 1
-    from public.parcel_notifications n
-    join public.parcel_collection_credentials c
-      on c.parcels_id=n.parcels_id and c.profiles_id=n.profiles_id
-    where n.parcels_id=current_setting('cvpms.notice.parcels_id')::uuid
-      and n.profiles_id=current_setting('cvpms.notice.owner_profiles_id')::uuid
-      and n.notification_type='parcel_received'
-      and substring(n.message from 'Collection code: ([0-9]{6})')=current_setting('cvpms.notice.owner_refreshed_otp')
-      and extensions.crypt(current_setting('cvpms.notice.owner_refreshed_otp'),c.otp_hash)=c.otp_hash
-  ),
-  'Owner OTP regeneration refreshes the same recipient-only notification with the current valid code'
-);
-
+-- Owner shares the first parcel. The Delegate is notified but must generate
+-- their own OTP from their own signed-in session.
 select set_config('request.jwt.claim.sub',current_setting('cvpms.notice.owner_auth_id'),true);
 select set_config('request.jwt.claim.role','authenticated',true);
 set local role authenticated;
@@ -200,6 +194,11 @@ from public.resident_share_parcel(
 
 reset role;
 
+select set_config('cvpms.notice.delegate_credentials_before_generate',
+  (select count(*)::text from public.parcel_collection_credentials
+   where parcels_id=current_setting('cvpms.notice.parcels_id')::uuid
+     and profiles_id=current_setting('cvpms.notice.delegate_profiles_id')::uuid),true);
+
 select set_config('request.jwt.claim.sub',current_setting('cvpms.notice.delegate_auth_id'),true);
 select set_config('request.jwt.claim.role','authenticated',true);
 set local role authenticated;
@@ -207,40 +206,15 @@ set local role authenticated;
 select set_config('cvpms.notice.delegate_notification_count',
   (select count(*)::text from public.parcel_notifications
    where parcels_id=current_setting('cvpms.notice.parcels_id')::uuid),true);
-select set_config('cvpms.notice.delegate_delivered_otp',
-  (select substring(message from 'Collection code: ([0-9]{6})')
+select set_config('cvpms.notice.delegate_notice_has_plaintext',
+  (select (message ~* 'collection code:[[:space:]]*[0-9]{6}')::text
    from public.parcel_notifications
    where parcels_id=current_setting('cvpms.notice.parcels_id')::uuid
+     and profiles_id=current_setting('cvpms.notice.delegate_profiles_id')::uuid
      and notification_type='parcel_shared'
    order by created_at desc limit 1),true);
 
-reset role;
-
-select extensions.ok(
-  current_setting('cvpms.notice.delegate_notification_count')='1'
-  and current_setting('cvpms.notice.delegate_delivered_otp') is not null
-  and exists (
-    select 1
-    from public.parcel_collection_credentials c
-    where c.parcels_id=current_setting('cvpms.notice.parcels_id')::uuid
-      and c.profiles_id=current_setting('cvpms.notice.delegate_profiles_id')::uuid
-      and extensions.crypt(current_setting('cvpms.notice.delegate_delivered_otp'),c.otp_hash)=c.otp_hash
-  )
-  and exists (
-    select 1 from public.audit_logs
-    where action='parcel_collection_otp_generated'
-      and entity_id=current_setting('cvpms.notice.parcels_id')
-      and profiles_id=current_setting('cvpms.notice.owner_profiles_id')::uuid
-      and metadata->>'recipient_profiles_id'=current_setting('cvpms.notice.delegate_profiles_id')
-  ),
-  'The explicitly selected Delegate receives a separate private notification with their own matching OTP'
-);
-
-select set_config('request.jwt.claim.sub',current_setting('cvpms.notice.delegate_auth_id'),true);
-select set_config('request.jwt.claim.role','authenticated',true);
-set local role authenticated;
-
-select set_config('cvpms.notice.delegate_refreshed_otp',o.collection_otp,true)
+select set_config('cvpms.notice.delegate_returned_otp',o.collection_otp,true)
 from public.resident_generate_parcel_collection_otp(
   current_setting('cvpms.notice.parcels_id')::uuid
 ) o;
@@ -248,21 +222,33 @@ from public.resident_generate_parcel_collection_otp(
 reset role;
 
 select extensions.ok(
-  exists (
-    select 1
-    from public.parcel_notifications n
-    join public.parcel_collection_credentials c
-      on c.parcels_id=n.parcels_id and c.profiles_id=n.profiles_id
-    where n.parcels_id=current_setting('cvpms.notice.parcels_id')::uuid
-      and n.profiles_id=current_setting('cvpms.notice.delegate_profiles_id')::uuid
-      and n.notification_type='parcel_shared'
-      and substring(n.message from 'Collection code: ([0-9]{6})')=current_setting('cvpms.notice.delegate_refreshed_otp')
-      and extensions.crypt(current_setting('cvpms.notice.delegate_refreshed_otp'),c.otp_hash)=c.otp_hash
-  ),
-  'Delegate OTP regeneration refreshes only that Delegate's private notification code'
+  current_setting('cvpms.notice.delegate_credentials_before_generate')='0'
+  and current_setting('cvpms.notice.delegate_notification_count')='1'
+  and current_setting('cvpms.notice.delegate_notice_has_plaintext')='false',
+  'Only the explicitly selected Delegate receives the share notice, with no embedded or pre-generated OTP'
 );
 
--- Owner revocation updates the previous shared-code notification and locks the credential.
+select extensions.ok(
+  current_setting('cvpms.notice.delegate_returned_otp') ~ '^[0-9]{6}$'
+  and exists (
+    select 1 from public.parcel_collection_credentials c
+    where c.parcels_id=current_setting('cvpms.notice.parcels_id')::uuid
+      and c.profiles_id=current_setting('cvpms.notice.delegate_profiles_id')::uuid
+      and extensions.crypt(current_setting('cvpms.notice.delegate_returned_otp'),c.otp_hash)=c.otp_hash
+      and c.expires_at > now()
+  )
+  and exists (
+    select 1 from public.audit_logs
+    where action='parcel_collection_otp_generated'
+      and entity_id=current_setting('cvpms.notice.parcels_id')
+      and profiles_id=current_setting('cvpms.notice.delegate_profiles_id')::uuid
+      and metadata->>'recipient_profiles_id'=current_setting('cvpms.notice.delegate_profiles_id')
+  ),
+  'The Delegate generates and receives only their own matching OTP from their session'
+);
+
+-- Revocation must keep the original share-granted notice and add exactly one
+-- dedicated parcel_share_revoked notice. It must not rewrite the grant notice.
 select set_config('request.jwt.claim.sub',current_setting('cvpms.notice.owner_auth_id'),true);
 select set_config('request.jwt.claim.role','authenticated',true);
 set local role authenticated;
@@ -271,14 +257,33 @@ select public.resident_revoke_parcel_share(current_setting('cvpms.notice.share_i
 
 reset role;
 
+select set_config('request.jwt.claim.sub',current_setting('cvpms.notice.delegate_auth_id'),true);
+select set_config('request.jwt.claim.role','authenticated',true);
+set local role authenticated;
+
+select set_config('cvpms.notice.dedicated_revoke_count',
+  (select count(*)::text from public.parcel_notifications
+   where parcels_id=current_setting('cvpms.notice.parcels_id')::uuid
+     and profiles_id=current_setting('cvpms.notice.delegate_profiles_id')::uuid
+     and notification_type='parcel_share_revoked'),true);
+select set_config('cvpms.notice.rewritten_grant_count',
+  (select count(*)::text from public.parcel_notifications
+   where parcels_id=current_setting('cvpms.notice.parcels_id')::uuid
+     and profiles_id=current_setting('cvpms.notice.delegate_profiles_id')::uuid
+     and notification_type='parcel_shared'
+     and title='Parcel access revoked'),true);
+
+reset role;
+
 select extensions.ok(
-  exists (
+  current_setting('cvpms.notice.dedicated_revoke_count')='1'
+  and current_setting('cvpms.notice.rewritten_grant_count')='0'
+  and exists (
     select 1 from public.parcel_notifications
     where parcels_id=current_setting('cvpms.notice.parcels_id')::uuid
       and profiles_id=current_setting('cvpms.notice.delegate_profiles_id')::uuid
       and notification_type='parcel_shared'
-      and title='Parcel access revoked'
-      and message ilike '%code is invalidated%'
+      and title='Parcel shared with you'
   )
   and exists (
     select 1 from public.parcel_collection_credentials
@@ -286,7 +291,7 @@ select extensions.ok(
       and profiles_id=current_setting('cvpms.notice.delegate_profiles_id')::uuid
       and revoked_at is not null
   ),
-  'Revoking a share invalidates the Delegate credential and visibly marks its previously delivered code as unusable'
+  'Revocation produces one dedicated notice, preserves the grant history and invalidates the Delegate OTP'
 );
 
 select * from extensions.finish();
