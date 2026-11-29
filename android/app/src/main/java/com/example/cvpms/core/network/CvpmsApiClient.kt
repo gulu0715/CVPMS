@@ -6,6 +6,8 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonNull
 import com.google.gson.JsonObject
+import com.google.gson.Gson
+import com.google.gson.GsonBuilder
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
@@ -27,6 +29,14 @@ import java.util.concurrent.TimeUnit
 internal class SessionExpiredException(message: String) : IOException(message)
 internal class CvpmsAccountNotActiveException(val status: String) : Exception()
 
+/**
+ * Keep explicit JSON nulls in request bodies. PostgREST resolves named RPC calls
+ * from the supplied argument names; Gson's default configuration silently omits
+ * JsonNull object members and makes optional RPC arguments look missing.
+ */
+internal fun createCvpmsRequestGson(): Gson =
+    GsonBuilder().serializeNulls().create()
+
 class CvpmsApiClient(private val sessions: SecureSessionStore) {
     private val api: SupabaseApi
     private val apiKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY.trim()
@@ -45,7 +55,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     .retryOnConnectionFailure(true)
                     .build()
             )
-            .addConverterFactory(GsonConverterFactory.create())
+            .addConverterFactory(GsonConverterFactory.create(createCvpmsRequestGson()))
             .build()
             .create(SupabaseApi::class.java)
     }
