@@ -1024,7 +1024,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 }, if (assignedToResident) {
                     "Parcel registered. The selected Owner has been notified and can generate their personal collection code in My Parcels."
                 } else {
-                    "Parcel registered as unassigned. It remains in the Guard queue; assign it to a Resident to send a private collection code."
+                    "Parcel registered as unassigned. It remains in the Guard queue; assign it to a Resident to notify them to generate their own collection code in My Parcels."
                 })
             }
             clean.matches(Regex("parcels/[^/]+/verify-collection")) -> {
