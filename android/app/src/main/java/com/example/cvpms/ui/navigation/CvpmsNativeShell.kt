@@ -2,6 +2,7 @@ package com.example.cvpms.ui.navigation
 
 import com.example.cvpms.*
 import com.example.cvpms.ui.screens.FeatureScreen
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -15,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,7 +52,11 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
                 modifier=Modifier.fillMaxWidth().statusBarsPadding(),
             ) {
                 Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)) {
-                    Surface(color=CvpmsTokens.Navy,shape=RoundedCornerShape(12.dp),modifier=Modifier.size(39.dp)){Icon(Icons.Outlined.HomeWork,null,tint=Color.White,modifier=Modifier.padding(10.dp))}
+                    Image(
+                        painter = painterResource(id = com.example.cvpms.R.drawable.cvpms_brand_logo),
+                        contentDescription = "CVPMS",
+                        modifier = Modifier.size(44.dp),
+                    )
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)) {
                         Text(tx("CVPMS"),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy,letterSpacing=(-0.3).sp)
                         Text("${tx(roleLabel(role))} ${tx("WORKSPACE")}",style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.Teal,letterSpacing=0.8.sp)

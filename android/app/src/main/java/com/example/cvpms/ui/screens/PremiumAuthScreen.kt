@@ -1,5 +1,6 @@
 package com.example.cvpms
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -92,9 +94,11 @@ fun PremiumAuthScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Surface(color = CvpmsTokens.Navy, shape = RoundedCornerShape(15.dp), modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Outlined.HomeWork, null, tint = Color.White, modifier = Modifier.padding(12.dp))
-                    }
+                    Image(
+                        painter = painterResource(id = com.example.cvpms.R.drawable.cvpms_brand_logo),
+                        contentDescription = "CVPMS",
+                        modifier = Modifier.size(52.dp),
+                    )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(tx("CVPMS"), fontSize = 21.sp, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy, letterSpacing = (-0.4).sp)
                         Text(tx("COMMUNITY SERVICES"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText, letterSpacing = 1.1.sp)
