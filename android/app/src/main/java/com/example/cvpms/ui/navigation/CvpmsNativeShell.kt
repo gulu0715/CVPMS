@@ -62,9 +62,16 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(0.dp)) {
                         Text("CVPMS",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy,letterSpacing=(-0.3).sp)
                         Text(
-                            tx("Community Visitor and Parcel Management System","社区访客与包裹管理系统"),
+                            "社区访客与包裹管理系统",
                             style=MaterialTheme.typography.labelSmall,
                             fontSize=8.sp,
+                            color=CvpmsTokens.SecondaryText,
+                            maxLines=1,
+                        )
+                        Text(
+                            "Community Visitor and Parcel Management System",
+                            style=MaterialTheme.typography.labelSmall,
+                            fontSize=7.sp,
                             color=CvpmsTokens.SecondaryText,
                             maxLines=1,
                         )
