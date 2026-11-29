@@ -6,6 +6,7 @@ import com.example.cvpms.ui.screens.buildGuardParcelReceivePayload
 import com.example.cvpms.ui.screens.buildGuardWalkInPayload
 import com.example.cvpms.ui.screens.canSubmitGuardParcelReceive
 import com.example.cvpms.ui.screens.canSubmitGuardWalkIn
+import com.example.cvpms.ui.screens.canSaveProfileName
 import com.example.cvpms.ui.screens.canSubmitForm
 import com.example.cvpms.ui.screens.detailsRecordKey
 import com.example.cvpms.ui.screens.isDetailsRecordExpanded
@@ -148,6 +149,14 @@ class OptionalFieldAndDetailsStateTest {
         assertEquals("Envelope", payload.get("parcel_label").asString)
         assertEquals("TRACK-99", payload.get("tracking_number").asString)
         assertEquals("Documents", payload.get("description").asString)
+    }
+
+
+    @Test
+    fun profileDisplayNameIsRequiredButWhitespaceIsNotAccepted() {
+        assertTrue(canSaveProfileName("Resident A"))
+        assertFalse(canSaveProfileName(""))
+        assertFalse(canSaveProfileName("   "))
     }
 
 }
