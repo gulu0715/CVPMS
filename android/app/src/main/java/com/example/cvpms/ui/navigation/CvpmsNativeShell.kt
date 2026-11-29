@@ -1,8 +1,8 @@
 package com.example.cvpms.ui.navigation
 
 import com.example.cvpms.*
-import com.example.cvpms.ui.screens.FeatureScreen
 import androidx.compose.foundation.Image
+import com.example.cvpms.ui.screens.FeatureScreen
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,10 +16,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.painterResource
 import com.example.cvpms.core.auth.SecureSessionStore
 import com.example.cvpms.core.network.CvpmsApiClient
 import com.example.cvpms.ui.theme.CvpmsTokens
@@ -51,15 +51,31 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
                 shadowElevation=0.dp,
                 modifier=Modifier.fillMaxWidth().statusBarsPadding(),
             ) {
-                Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)) {
-                    Image(
-                        painter = painterResource(id = com.example.cvpms.R.drawable.cvpms_brand_logo),
-                        contentDescription = "CVPMS",
-                        modifier = Modifier.size(44.dp),
-                    )
-                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)) {
-                        Text(tx("CVPMS"),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy,letterSpacing=(-0.3).sp)
-                        Text("${tx(roleLabel(role))} ${tx("WORKSPACE")}",style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.Teal,letterSpacing=0.8.sp)
+                Row(Modifier.fillMaxWidth().height(74.dp).padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)) {
+                    Surface(color=CvpmsTokens.Navy,shape=RoundedCornerShape(13.dp),modifier=Modifier.size(44.dp)) {
+                        Image(
+                            painter = painterResource(id = com.example.cvpms.R.drawable.cvpms_brand_mark),
+                            contentDescription = "CVPMS",
+                            modifier = Modifier.fillMaxSize().padding(4.dp),
+                        )
+                    }
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(0.dp)) {
+                        Text("CVPMS",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy,letterSpacing=(-0.3).sp)
+                        Text(
+                            "社区访客与包裹管理系统",
+                            style=MaterialTheme.typography.labelSmall,
+                            fontSize=8.sp,
+                            color=CvpmsTokens.SecondaryText,
+                            maxLines=1,
+                        )
+                        Text(
+                            "Community Visitor and Parcel Management System",
+                            style=MaterialTheme.typography.labelSmall,
+                            fontSize=7.sp,
+                            color=CvpmsTokens.SecondaryText,
+                            maxLines=1,
+                        )
+                        Text("${tx(roleLabel(role))} ${tx("WORKSPACE")}",style=MaterialTheme.typography.labelSmall,fontSize=8.sp,color=CvpmsTokens.Teal,letterSpacing=0.5.sp)
                     }
                     TextButton(onClick={onLanguageChange(if(language=="en") "zh" else "en")}) {
                         Text(if(language=="en") "中文" else "EN",fontWeight=FontWeight.Bold,color=CvpmsTokens.Blue)
@@ -79,8 +95,8 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
         bottomBar={
             if (!useNavigationRail) {
             NavigationBar(containerColor=CvpmsTokens.Surface,tonalElevation=0.dp) {
-                pinnedItems.forEach{item->NavigationBarItem(selected=selected==item.route,onClick={selected=item.route},icon={Icon(item.icon,item.title)},label={Text(localizedBottomLabel(item.route, role),maxLines=1)},colors=NavigationBarItemDefaults.colors(selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,indicatorColor=CvpmsTokens.SoftBlue,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.SecondaryText))}
-                NavigationBarItem(selected=selected !in pinned,onClick={showMore=true},icon={Icon(Icons.Outlined.MoreHoriz,"More options")},label={Text(tx("More","更多"))},colors=NavigationBarItemDefaults.colors(selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,indicatorColor=CvpmsTokens.SoftBlue,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.SecondaryText))
+                pinnedItems.forEach{item->NavigationBarItem(selected=selected==item.route,onClick={selected=item.route},icon={Icon(item.icon,item.title)},label={Text(bilingualBottomLabel(item.route, role),maxLines=2,fontSize=10.sp,lineHeight=11.sp)},colors=NavigationBarItemDefaults.colors(selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,indicatorColor=CvpmsTokens.SoftBlue,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.SecondaryText))}
+                NavigationBarItem(selected=selected !in pinned,onClick={showMore=true},icon={Icon(Icons.Outlined.MoreHoriz,"More options")},label={Text("更多\nMore")},colors=NavigationBarItemDefaults.colors(selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,indicatorColor=CvpmsTokens.SoftBlue,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.SecondaryText))
             }
             }
         },
@@ -97,7 +113,7 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
                                 selected = selected == item.route,
                                 onClick = { selected = item.route },
                                 icon = { Icon(item.icon, item.title) },
-                                label = { Text(localizedBottomLabel(item.route, role)) },
+                                label = { Text(bilingualBottomLabel(item.route, role)) },
                                 alwaysShowLabel = true,
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = CvpmsTokens.Navy,
@@ -113,7 +129,7 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
                             selected = selected !in pinned,
                             onClick = { showMore = true },
                             icon = { Icon(Icons.Outlined.MoreHoriz, "More options") },
-                            label = { Text(tx("More", "更多")) },
+                            label = { Text("更多\nMore") },
                             alwaysShowLabel = true,
                             colors = NavigationRailItemDefaults.colors(
                                 selectedIconColor = CvpmsTokens.Navy,
@@ -260,6 +276,20 @@ private fun nativeNavigationFor(role: String): List<NativeNavItem> {
 
     return nativeNavigationRouteIds(role).mapNotNull(catalog::get)
 }
+private fun bilingualBottomLabel(route: String, role: String): String = when(route) {
+    "dashboard" -> "主页\nHome"
+    "accounts" -> "账号\nAccounts"
+    "units" -> "单位\nUnits"
+    "qrvalidate" -> "二维码\nQR Code"
+    "visitors" -> "访客\nVisitors"
+    "preapprovals" -> "通行证\nPasses"
+    "parcels" -> "包裹\nParcels"
+    "collections" -> "领取记录\nCollections"
+    "notifications" -> "通知\nNotifications"
+    "profile" -> "个人资料\nProfile"
+    else -> if (role == "ADMIN") "管理\nManage" else "更多\nMore"
+}
+
 private fun bottomLabel(route:String, role:String)=when(route){
     "dashboard" -> "Home"
     "accounts" -> "Accounts"
