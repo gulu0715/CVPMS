@@ -1000,10 +1000,10 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val result = rpc("guard_register_parcel_for_resident", rpcArgs(
                     "p_residential_units_id" to required(payload, "residential_units_id"),
                     "p_recipient_profiles_id" to optionalText(payload, "recipient_profiles_id"),
-                    "p_courier_name" to required(payload, "courier_company"),
+                    "p_courier_name" to optionalText(payload, "courier_company"),
                     "p_tracking_reference" to optionalText(payload, "tracking_number"),
                     "p_description" to notes,
-                    "p_parcel_label" to required(payload, "parcel_label"),
+                    "p_parcel_label" to optionalText(payload, "parcel_label"),
                 ))
                 val row = firstObject(result) ?: throw IOException("Parcel was not registered.")
                 val assignedToResident = string(payload, "recipient_profiles_id").isNotBlank()
