@@ -981,6 +981,7 @@ internal fun FeatureScreen(
                 onRevoke = { shareId ->
                     scope.launch {
                         if (submit("parcel-shares/$shareId/revoke/", JsonObject())) {
+                            message = ""
                             val currentParcelId = actionItem?.get("id")?.asString.orEmpty()
                             if (currentParcelId.isNotBlank()) {
                                 try {
