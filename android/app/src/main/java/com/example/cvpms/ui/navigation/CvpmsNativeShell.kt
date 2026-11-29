@@ -52,13 +52,11 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
                 modifier=Modifier.fillMaxWidth().statusBarsPadding(),
             ) {
                 Row(Modifier.fillMaxWidth().height(74.dp).padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)) {
-                    Surface(color=CvpmsTokens.Navy,shape=RoundedCornerShape(13.dp),modifier=Modifier.size(44.dp)) {
-                        Image(
-                            painter = painterResource(id = com.example.cvpms.R.drawable.cvpms_brand_mark),
-                            contentDescription = "CVPMS",
-                            modifier = Modifier.fillMaxSize().padding(4.dp),
-                        )
-                    }
+                    Image(
+                        painter = painterResource(id = com.example.cvpms.R.drawable.cvpms_brand_logo),
+                        contentDescription = "CVPMS",
+                        modifier = Modifier.size(48.dp),
+                    )
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(0.dp)) {
                         Text("CVPMS",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy,letterSpacing=(-0.3).sp)
                         Text(
