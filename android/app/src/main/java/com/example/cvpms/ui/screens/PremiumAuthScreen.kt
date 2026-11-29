@@ -94,13 +94,11 @@ fun PremiumAuthScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Surface(color = CvpmsTokens.Navy, shape = RoundedCornerShape(15.dp), modifier = Modifier.size(48.dp)) {
-                        Image(
-                            painter = painterResource(id = com.example.cvpms.R.drawable.cvpms_brand_mark),
-                            contentDescription = "CVPMS",
-                            modifier = Modifier.fillMaxSize().padding(4.dp),
-                        )
-                    }
+                    Image(
+                        painter = painterResource(id = com.example.cvpms.R.drawable.cvpms_brand_logo),
+                        contentDescription = "CVPMS",
+                        modifier = Modifier.size(52.dp),
+                    )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("CVPMS", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy, letterSpacing = (-0.4).sp)
                         Text("社区访客与包裹管理系统", style = MaterialTheme.typography.labelSmall, fontSize = 8.sp, color = CvpmsTokens.SecondaryText, maxLines = 1)
