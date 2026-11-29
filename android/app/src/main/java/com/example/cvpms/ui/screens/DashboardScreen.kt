@@ -161,7 +161,8 @@ fun DashboardScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = CvpmsTokens.SecondaryText,
                                         textAlign = TextAlign.Center,
-                                        maxLines = 1,
+                                        maxLines = 2,
+                                        lineHeight = 13.sp,
                                     )
                                 }
                             }
