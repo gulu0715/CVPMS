@@ -115,7 +115,6 @@ internal fun ParcelReceiveDialog(
     val scope = rememberCoroutineScope()
     val courierOptions = listOf("J&T Express", "DHL eCommerce", "Ninja Van", "Shopee Xpress", "Pos Laju", "Flash Express", "City-Link Express", "FedEx", "UPS", "Other")
     val matchingUnits = findClosestUnits(units, unitQuery)
-    val courierValue = if (courier == "Other") courierOther.trim() else courier
     val unassignedRecipientLabel = tx("Unassigned (staff only)", "暂未分配（仅工作人员可见）")
 
     AlertDialog(
@@ -224,7 +223,7 @@ internal fun ParcelReceiveDialog(
                 }
                 Box {
                     OutlinedButton(onClick = { courierExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
-                        Text(courier.ifBlank { tx("Select courier company", "选择快递公司") }, modifier = Modifier.weight(1f))
+                        Text(courier.ifBlank { tx("Select courier company (optional)", "选择快递公司（选填）") }, modifier = Modifier.weight(1f))
                         Text(tx("⌄"))
                     }
                     DropdownMenu(expanded = courierExpanded, onDismissRequest = { courierExpanded = false }) {
@@ -249,7 +248,7 @@ internal fun ParcelReceiveDialog(
                 OutlinedTextField(
                     value = parcelLabel,
                     onValueChange = { parcelLabel = it },
-                    label = { Text(tx("Parcel name / identifier *", "包裹名称 / 识别名称 *")) },
+                    label = { Text(tx("Parcel name / identifier (optional)", "包裹名称 / 识别名称（选填）")) },
                     placeholder = { Text(tx("e.g. Black backpack / Document envelope", "例如：黑色背包 / 文件信封")) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
@@ -263,19 +262,20 @@ internal fun ParcelReceiveDialog(
         },
         confirmButton = {
             Button(
-                enabled = !busy && !loadingResidents && selectedUnitId.isNotBlank() &&
-                    (selectedResidentId.isNotBlank() || unassignedRecipient) &&
-                    courierValue.isNotBlank() && parcelLabel.isNotBlank(),
+                enabled = !busy && !loadingResidents &&
+                    canSubmitGuardParcelReceive(selectedUnitId, selectedResidentId, unassignedRecipient),
                 onClick = {
-                    onSubmit(JsonObject().apply {
-                        addProperty("residential_units_id", selectedUnitId)
-                        if (unassignedRecipient) add("recipient_profiles_id", JsonNull.INSTANCE)
-                        else addProperty("recipient_profiles_id", selectedResidentId)
-                        addProperty("courier_company", courierValue)
-                        addProperty("parcel_label", parcelLabel.trim())
-                        addOptionalText("tracking_number", tracking)
-                        addOptionalText("description", description)
-                    })
+                    onSubmit(
+                        buildGuardParcelReceivePayload(
+                            residentialUnitId = selectedUnitId,
+                            recipientProfilesId = selectedResidentId,
+                            unassignedRecipient = unassignedRecipient,
+                            courierCompany = courier,
+                            parcelLabel = parcelLabel,
+                            trackingNumber = tracking,
+                            description = description,
+                        )
+                    )
                 },
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
@@ -1253,15 +1253,17 @@ internal fun WalkInVisitorDialog(
         },
         confirmButton = {
             Button(
-                enabled = !busy && selectedUnitId.isNotBlank() && visitorName.isNotBlank(),
+                enabled = !busy && canSubmitGuardWalkIn(selectedUnitId, visitorName),
                 onClick = {
-                    onSubmit(JsonObject().apply {
-                        addProperty("residential_units_id", selectedUnitId)
-                        addProperty("visitor_name", visitorName.trim())
-                        addOptionalText("visitor_phone", visitorPhone)
-                        addOptionalText("vehicle_plate", vehiclePlate)
-                        addOptionalText("purpose", purpose)
-                    })
+                    onSubmit(
+                        buildGuardWalkInPayload(
+                            residentialUnitId = selectedUnitId,
+                            visitorName = visitorName,
+                            visitorPhone = visitorPhone,
+                            vehiclePlate = vehiclePlate,
+                            purpose = purpose,
+                        )
+                    )
                 },
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
