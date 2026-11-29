@@ -924,31 +924,37 @@ internal fun FeatureScreen(
                 actionItem = null
                 actionMode = ""
             }
-            "regenerate_visitor_qr" -> {
-                val passId = actionItem?.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                val visitorName = actionItem?.get("visitor_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+            "regenerate_visitor_qr" -> ConfirmActionDialog(
+                "Regenerate visitor pass QR?",
+                "The current QR token will be replaced; the previous QR must no longer be used.",
+                onDismiss = { actionItem = null; actionMode = "" },
+                busy = busy,
+                message = message,
+            ) {
                 scope.launch {
+                    val passId = actionItem?.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                    val visitorName = actionItem?.get("visitor_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     if (passId.isBlank()) {
                         message = tx("The visitor pass ID is missing.", "缺少访客通行证编号。")
-                        return@launch
-                    }
-                    var regeneratedPayload = ""
-                    val completed = submit("visitor-pre-approvals/$passId/regenerate/", JsonObject()) { data ->
-                        regeneratedPayload = data.get("pass_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                        if (regeneratedPayload.isNotBlank()) {
-                            qrPayload = regeneratedPayload
-                            qrVisitorName = visitorName
-                            qrExpiresAt = formatVisitorDateTime(data.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty())
+                    } else {
+                        var regeneratedPayload = ""
+                        val completed = submit("visitor-pre-approvals/$passId/regenerate/", JsonObject()) { data ->
+                            regeneratedPayload = data.get("pass_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                            if (regeneratedPayload.isNotBlank()) {
+                                qrPayload = regeneratedPayload
+                                qrVisitorName = visitorName
+                                qrExpiresAt = formatVisitorDateTime(data.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty())
+                            }
                         }
-                    }
-                    if (completed && regeneratedPayload.isNotBlank()) {
-                        actionItem = null
-                        actionMode = ""
-                    } else if (completed) {
-                        message = tx(
-                            "The server regenerated the pass but did not return its QR payload. Refresh the pass record before continuing.",
-                            "服务器已重新生成通行证，但没有返回二维码内容。请先刷新通行证记录再继续。",
-                        )
+                        if (completed && regeneratedPayload.isNotBlank()) {
+                            actionItem = null
+                            actionMode = ""
+                        } else if (completed) {
+                            message = tx(
+                                "The server regenerated the pass but did not return its QR payload. Refresh the pass record before continuing.",
+                                "服务器已重新生成通行证，但没有返回二维码内容。请先刷新通行证记录再继续。",
+                            )
+                        }
                     }
                 }
             }
