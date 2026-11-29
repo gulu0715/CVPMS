@@ -1,7 +1,6 @@
 package com.example.cvpms.ui.navigation
 
 import com.example.cvpms.*
-import androidx.compose.foundation.Image
 import com.example.cvpms.ui.screens.FeatureScreen
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -19,7 +18,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.res.painterResource
 import com.example.cvpms.core.auth.SecureSessionStore
 import com.example.cvpms.core.network.CvpmsApiClient
 import com.example.cvpms.ui.theme.CvpmsTokens
@@ -51,29 +49,11 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
                 shadowElevation=0.dp,
                 modifier=Modifier.fillMaxWidth().statusBarsPadding(),
             ) {
-                Row(Modifier.fillMaxWidth().height(74.dp).padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)) {
-                    Image(
-                        painter = painterResource(id = com.example.cvpms.R.drawable.cvpms_brand_logo),
-                        contentDescription = "CVPMS",
-                        modifier = Modifier.size(48.dp),
-                    )
-                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(0.dp)) {
-                        Text("CVPMS",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy,letterSpacing=(-0.3).sp)
-                        Text(
-                            "社区访客与包裹管理系统",
-                            style=MaterialTheme.typography.labelSmall,
-                            fontSize=8.sp,
-                            color=CvpmsTokens.SecondaryText,
-                            maxLines=1,
-                        )
-                        Text(
-                            "Community Visitor and Parcel Management System",
-                            style=MaterialTheme.typography.labelSmall,
-                            fontSize=7.sp,
-                            color=CvpmsTokens.SecondaryText,
-                            maxLines=1,
-                        )
-                        Text("${tx(roleLabel(role))} ${tx("WORKSPACE")}",style=MaterialTheme.typography.labelSmall,fontSize=8.sp,color=CvpmsTokens.Teal,letterSpacing=0.5.sp)
+                Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)) {
+                    Surface(color=CvpmsTokens.Navy,shape=RoundedCornerShape(12.dp),modifier=Modifier.size(39.dp)){Icon(Icons.Outlined.HomeWork,null,tint=Color.White,modifier=Modifier.padding(10.dp))}
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)) {
+                        Text(tx("CVPMS"),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=CvpmsTokens.Navy,letterSpacing=(-0.3).sp)
+                        Text("${tx(roleLabel(role))} ${tx("WORKSPACE")}",style=MaterialTheme.typography.labelSmall,color=CvpmsTokens.Teal,letterSpacing=0.8.sp)
                     }
                     TextButton(onClick={onLanguageChange(if(language=="en") "zh" else "en")}) {
                         Text(if(language=="en") "中文" else "EN",fontWeight=FontWeight.Bold,color=CvpmsTokens.Blue)
@@ -127,7 +107,7 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
                             selected = selected !in pinned,
                             onClick = { showMore = true },
                             icon = { Icon(Icons.Outlined.MoreHoriz, "More options") },
-                            label = { Text("更多\nMore") },
+                            label = { Text(tx("More", "更多")) },
                             alwaysShowLabel = true,
                             colors = NavigationRailItemDefaults.colors(
                                 selectedIconColor = CvpmsTokens.Navy,

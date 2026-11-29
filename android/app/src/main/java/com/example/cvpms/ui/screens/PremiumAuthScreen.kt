@@ -1,7 +1,6 @@
 package com.example.cvpms
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,7 +20,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.res.painterResource
 import com.example.cvpms.core.auth.SecureSessionStore
 import com.example.cvpms.core.auth.ResidentRegistrationValidator
 import com.example.cvpms.core.network.CvpmsApiClient
@@ -94,15 +92,12 @@ fun PremiumAuthScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Image(
-                        painter = painterResource(id = com.example.cvpms.R.drawable.cvpms_brand_logo),
-                        contentDescription = "CVPMS",
-                        modifier = Modifier.size(52.dp),
-                    )
+                    Surface(color = CvpmsTokens.Navy, shape = RoundedCornerShape(15.dp), modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Outlined.HomeWork, null, tint = Color.White, modifier = Modifier.padding(12.dp))
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("CVPMS", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy, letterSpacing = (-0.4).sp)
-                        Text("社区访客与包裹管理系统", style = MaterialTheme.typography.labelSmall, fontSize = 8.sp, color = CvpmsTokens.SecondaryText, maxLines = 1)
-                        Text("Community Visitor and Parcel Management System", style = MaterialTheme.typography.labelSmall, fontSize = 7.sp, color = CvpmsTokens.SecondaryText, maxLines = 1)
+                        Text(tx("CVPMS"), fontSize = 21.sp, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy, letterSpacing = (-0.4).sp)
+                        Text(tx("COMMUNITY SERVICES"), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText, letterSpacing = 1.1.sp)
                     }
                 }
                 TextButton(onClick = { onLanguageChange(if (language == "en") "zh" else "en") }) {
