@@ -1,6 +1,6 @@
 # CVPMS Implementation Status
 
-**Updated:** 2026-11-27  
+**Updated:** 2026-11-29  
 **Canonical source:** GitHub `main` only  
 **Product baseline:** `docs/CONFIRMED_CHANGE_SPEC_2026-11-16.md`
 
@@ -66,3 +66,17 @@ Never claim Android build, pgTAP, emulator, or physical-device acceptance from s
 - The current Android CI workflow is intentionally `workflow_dispatch`-only under `AGENTS.md`. No workflow run or status check exists for this commit yet. To obtain the required Android gate, run **Actions → Android CI → Run workflow** against `main`; the workflow also requires the repository's `SUPABASE_PUBLISHABLE_KEY` Actions secret.
 - PR #1 is already merged. The older open Draft PR #9 is substantially behind current `main` and is not the canonical implementation; the repository's current single-`main` policy is being followed. No PR was merged or rewritten in this run.
 - No Hosted Supabase schema, data, RLS, RPC, grants, Auth settings, test accounts, OTPs or notifications were changed.
+
+
+## 2026-11-29 native Android visitor, parcel and profile action recovery
+
+- Canonical source remains `main`. Latest source HEAD for this slice is `17e40a2d729b0475da12ce8f62cee1830503b788`.
+- `FeatureDialogs.kt` (`8412077`) now prevents walk-in visitor, visitor pass, parcel receive, generic form, OTP collection, parcel owner, parcel-share and password dialogs from being dismissed while their request is in flight. Parcel owner and parcel-share dialogs also show server errors and disable repeat actions while busy.
+- `FeatureRecordComponents.kt` (`6c1fcfa`) now surfaces API errors in Change Unit, Edit Profile and Share Parcel dialogs; their dismiss controls are disabled while a request or Unit-key resolution is in progress.
+- `FeatureScreen.kt` (`17e40a2`) now closes visitor checkout/cancel, parcel owner assignment, parcel share/revoke, Unit key revoke, OTP generation, password change, Unit change and profile edit only after the existing API helper reports success. QR regeneration and OTP/Unit-key generation also require the expected one-time payload to be returned before the action dialog is cleared. Parcel-share revoke refreshes the server share list only after successful revocation.
+- Confirm dialogs now receive the shared busy/error state for the affected Visitor and Parcel operations. Failure responses remain visible and the original action can be retried.
+- All operations continue through the existing `CvpmsApiClient` endpoints. No Supabase RPC signatures, PostgREST read contracts, role checks, RLS policies, migrations, grants, Auth settings or backend services were changed.
+- This is source-only verification. No Android Gradle compile, JUnit, Emulator instrumentation run or APK build was executed for HEAD `17e40a2`.
+- The current `.github/workflows/android-ci.yml` remains `workflow_dispatch`-only. The combined commit status for `17e40a2` has no checks, and no PR-triggered workflow run is associated with that commit. The workflow is not automatically dispatched. Run **GitHub Actions → Android CI → Run workflow** on `main` to execute the gate; the repository Actions secret `SUPABASE_PUBLISHABLE_KEY` must be configured. The workflow's demo fixtures are created only in its disposable local Supabase stack, not in the hosted project.
+- PR #1 is merged. PR #9 remains an older open Draft and is not the canonical development source; current work follows the repository's single-`main` policy. No PR was merged, closed or rewritten in this run.
+- Final APK, APK SHA-256, Emulator acceptance and physical-device acceptance remain outstanding. No hosted Supabase business records or test accounts were created or changed.
