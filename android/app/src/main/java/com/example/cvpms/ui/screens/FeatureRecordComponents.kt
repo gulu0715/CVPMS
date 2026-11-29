@@ -282,6 +282,7 @@ internal fun HouseholdContent(
 internal fun ChangeUnitDialog(
     api: CvpmsApiClient,
     busy: Boolean,
+    errorMessage: String = "",
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
@@ -292,7 +293,7 @@ internal fun ChangeUnitDialog(
     val scope = rememberCoroutineScope()
     val language = LocalCvpmsLanguage.current
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy && !resolving) onDismiss() },
         shape = RoundedCornerShape(24.dp),
         containerColor = CvpmsTokens.Surface,
         titleContentColor = CvpmsTokens.Navy,
@@ -355,6 +356,7 @@ internal fun ChangeUnitDialog(
                     }
                 }
                 if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Error)
+                if (errorMessage.isNotBlank()) Text(errorMessage, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.Error)
             }
         },
         confirmButton = {
@@ -368,7 +370,7 @@ internal fun ChangeUnitDialog(
                 else Text(tx("Confirm Unit change","确认更改住宅单位"))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel","取消"), color = CvpmsTokens.SecondaryText) } },
+        dismissButton = { TextButton(enabled = !busy && !resolving, onClick = onDismiss) { Text(tx("Cancel","取消"), color = CvpmsTokens.SecondaryText) } },
     )
 }
 
@@ -466,13 +468,14 @@ internal fun EditProfileDialog(
     initialName: String,
     initialPhone: String,
     busy: Boolean,
+    errorMessage: String = "",
     onDismiss: () -> Unit,
     onConfirm: (String, String) -> Unit,
 ) {
     var name by remember(initialName) { mutableStateOf(initialName) }
     var phone by remember(initialPhone) { mutableStateOf(initialPhone) }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         shape = RoundedCornerShape(24.dp),
         containerColor = CvpmsTokens.Surface,
         titleContentColor = CvpmsTokens.Navy,
@@ -485,6 +488,7 @@ internal fun EditProfileDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                if (errorMessage.isNotBlank()) Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(name, { name = it }, label = { Text(tx("Display name")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(13.dp))
                 OutlinedTextField(phone, { phone = it }, label = { Text(tx("Phone")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(13.dp))
             }
@@ -499,7 +503,7 @@ internal fun EditProfileDialog(
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text(tx("Save changes","保存更改"))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel"), color = CvpmsTokens.SecondaryText) } }
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(tx("Cancel"), color = CvpmsTokens.SecondaryText) } }
     )
 }
 
@@ -509,6 +513,7 @@ internal fun ShareParcelDialog(
     ownerUserId: String,
     unitId: String,
     busy: Boolean,
+    errorMessage: String = "",
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
@@ -521,7 +526,7 @@ internal fun ShareParcelDialog(
             it.asJsonObject.get("residential_units_id")?.asString == unitId
     }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         shape = RoundedCornerShape(24.dp),
         containerColor = CvpmsTokens.Surface,
         titleContentColor = CvpmsTokens.Navy,
@@ -534,6 +539,7 @@ internal fun ShareParcelDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                if (errorMessage.isNotBlank()) Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 Box {
                     OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
                         Text(selectedLabel.ifBlank { tx("Select household member","选择家庭成员") }, modifier = Modifier.weight(1f))
@@ -560,7 +566,7 @@ internal fun ShareParcelDialog(
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text(tx("Share parcel","共享包裹"))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel","取消")) } },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(tx("Cancel","取消")) } },
     )
 }
 
