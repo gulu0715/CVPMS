@@ -1034,7 +1034,7 @@ internal fun FeatureScreen(
                         generatedOtp = data.get("collection_otp")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                         if (generatedOtp.isNotBlank()) {
                             secretTitle = "Your parcel collection OTP"
-                            secretDescription = "Only the selected Resident can use this OTP. It is also saved in your private Notifications inbox, expires after 15 minutes, and is invalidated when refreshed, revoked or collected."
+                            secretDescription = "Only you can use this OTP. It expires after 15 minutes and is invalidated when refreshed, revoked or collected. It is shown once here and is never stored in Notifications."
                             secretValue = generatedOtp
                         }
                     }
