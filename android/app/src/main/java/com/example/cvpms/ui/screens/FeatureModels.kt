@@ -43,3 +43,56 @@ internal fun buildFormPayload(fields: List<FieldSpec>, values: Map<String, Strin
             }
         }
     }
+
+
+private fun JsonObject.addOptionalText(key: String, value: String) {
+    val normalized = value.trim()
+    if (normalized.isBlank()) add(key, JsonNull.INSTANCE) else addProperty(key, normalized)
+}
+
+/** A Guard walk-in requires a resolved Unit and visitor name; contact and visit details are optional. */
+internal fun canSubmitGuardWalkIn(residentialUnitId: String, visitorName: String): Boolean =
+    residentialUnitId.isNotBlank() && visitorName.isNotBlank()
+
+internal fun buildGuardWalkInPayload(
+    residentialUnitId: String,
+    visitorName: String,
+    visitorPhone: String,
+    vehiclePlate: String,
+    purpose: String,
+): JsonObject = JsonObject().apply {
+    addProperty("residential_units_id", residentialUnitId)
+    addProperty("visitor_name", visitorName.trim())
+    addOptionalText("visitor_phone", visitorPhone)
+    addOptionalText("vehicle_plate", vehiclePlate)
+    addOptionalText("purpose", purpose)
+}
+
+/** Recipient selection is required unless the Guard explicitly chooses the staff-only unassigned queue. */
+internal fun canSubmitGuardParcelReceive(
+    residentialUnitId: String,
+    recipientProfilesId: String,
+    unassignedRecipient: Boolean,
+): Boolean = residentialUnitId.isNotBlank() &&
+    (recipientProfilesId.isNotBlank() || unassignedRecipient)
+
+internal fun buildGuardParcelReceivePayload(
+    residentialUnitId: String,
+    recipientProfilesId: String,
+    unassignedRecipient: Boolean,
+    courierCompany: String,
+    parcelLabel: String,
+    trackingNumber: String,
+    description: String,
+): JsonObject = JsonObject().apply {
+    addProperty("residential_units_id", residentialUnitId)
+    if (unassignedRecipient || recipientProfilesId.isBlank()) {
+        add("recipient_profiles_id", JsonNull.INSTANCE)
+    } else {
+        addProperty("recipient_profiles_id", recipientProfilesId)
+    }
+    addOptionalText("courier_company", courierCompany)
+    addOptionalText("parcel_label", parcelLabel)
+    addOptionalText("tracking_number", trackingNumber)
+    addOptionalText("description", description)
+}
