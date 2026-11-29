@@ -91,3 +91,14 @@ Never claim Android build, pgTAP, emulator, or physical-device acceptance from s
 - Residential Unit Floor label is optional at the UI, API and database RPC layers. The hosted `admin_create_unit_with_generated_key` function was updated to accept NULL/blank floor labels while keeping Block and Unit number required.
 - A Kotlin regression test covers Admin detail identity, missing IDs, required-field validation, and explicit NULL serialization for optional fields.
 - Android Gradle build and device acceptance remain pending; no automated test result is claimed until executed locally.
+
+
+## 2026-11-29 Guard optional input end-to-end repair
+
+- Guard walk-in visitor optional fields (phone, vehicle plate and purpose) remain optional; their Android submit gate checks only the resolved Unit and visitor name.
+- Guard parcel receiving now treats courier company, parcel label, tracking number and description as optional. The submit gate requires a resolved Unit and an explicit recipient choice (Resident or the staff-only unassigned queue), not optional parcel metadata.
+- Guard Android payload builders include blank optional text fields as explicit JSON `null`. The API maps courier company and parcel label through the same blank-to-SQL-NULL conversion already used for tracking number and description.
+- Hosted Supabase inspection found the root database defect: `app_private.populate_parcel_label()` used the retired `NEW.id` field after the 3NF cutover. The current primary key is `NEW.parcels_id`; when all parcel metadata was blank, the trigger failed before the insert could complete. Migration `20261129074545_guard_optional_parcel_metadata_label_fix` changes the fallback to `NEW.parcels_id` and generates a stable `Parcel <first 8 UUID characters>` label.
+- Hosted database verification used the active Guard role and an active Unit. Walk-in registration with null phone/vehicle/notes passed. Parcel registration with courier, tracking, description and parcel label all null passed and generated a fallback label. Both test inserts were rolled back inside savepoint-style PL/pgSQL exception blocks; no production records were retained.
+- Four Android regression tests were added for Guard walk-in optional values, Guard parcel submit gating, all-null parcel metadata serialization, and trimming nonblank parcel metadata. Together with the prior five tests, nine source-level unit tests are now present.
+- Source and hosted migration are updated directly on `main`. Android Gradle compilation, JUnit execution, APK generation and device acceptance still require the local Windows build and are not claimed as passed.
