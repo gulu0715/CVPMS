@@ -114,6 +114,7 @@ internal fun ParcelReceiveDialog(
     var loadingResidents by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val courierOptions = listOf("J&T Express", "DHL eCommerce", "Ninja Van", "Shopee Xpress", "Pos Laju", "Flash Express", "City-Link Express", "FedEx", "UPS", "Other")
+    val courierValue = if (courier == "Other") courierOther.trim() else courier
     val matchingUnits = findClosestUnits(units, unitQuery)
     val unassignedRecipientLabel = tx("Unassigned (staff only)", "暂未分配（仅工作人员可见）")
 
@@ -270,7 +271,7 @@ internal fun ParcelReceiveDialog(
                             residentialUnitId = selectedUnitId,
                             recipientProfilesId = selectedResidentId,
                             unassignedRecipient = unassignedRecipient,
-                            courierCompany = courier,
+                            courierCompany = courierValue,
                             parcelLabel = parcelLabel,
                             trackingNumber = tracking,
                             description = description,
