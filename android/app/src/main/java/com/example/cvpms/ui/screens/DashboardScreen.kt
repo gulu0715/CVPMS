@@ -85,16 +85,34 @@ fun DashboardScreen(
     ) {
         Surface(
             color = CvpmsTokens.Navy,
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(22.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(
-                tx("Good day, $greeting", "你好，$greeting"),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 19.dp),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "你好，$greeting",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                    Text(
+                        "Hello, $greeting",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.88f),
+                    )
+                }
+                Icon(
+                    Icons.Outlined.HomeWork,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.16f),
+                    modifier = Modifier.size(68.dp),
+                )
+            }
         }
 
         if (message.isNotBlank()) {
@@ -105,7 +123,7 @@ fun DashboardScreen(
 
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(tx("Your next actions","快速操作"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
+            Text("快捷操作   Quick Actions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
             quickLinks(role).chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(11.dp), modifier = Modifier.fillMaxWidth()) {
                     pair.forEach { link ->
@@ -129,14 +147,23 @@ fun DashboardScreen(
                                 ) {
                                     Icon(link.icon, contentDescription = null, tint = CvpmsTokens.Blue, modifier = Modifier.padding(15.dp))
                                 }
-                                Text(
-                                    localizedQuickTitle(link.title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = CvpmsTokens.PrimaryText,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 2,
-                                )
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        quickChineseTitle(link.title),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = CvpmsTokens.PrimaryText,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                    )
+                                    Text(
+                                        link.title,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = CvpmsTokens.SecondaryText,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                    )
+                                }
                             }
                         }
                     }
@@ -150,7 +177,7 @@ fun DashboardScreen(
         if (role == "GUARD") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    tx("Status overview", "状态概览"),
+                    "状态概览   Overview",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = CvpmsTokens.PrimaryText,
@@ -195,7 +222,7 @@ fun DashboardScreen(
             if (count == null || count > 0) Triple(item.first, count, item) else null
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(tx("Action required", "待处理事项"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
+            Text("待处理事项   Pending Items", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
             if (pending.isEmpty()) {
                 Surface(color = CvpmsTokens.SoftTeal, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -216,7 +243,8 @@ fun DashboardScreen(
                         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Icon(entry.third.third, null, tint = CvpmsTokens.Teal)
                             Column(Modifier.weight(1f)) {
-                                Text(localizedMetricLabel(entry.first), fontWeight = FontWeight.SemiBold, color = CvpmsTokens.PrimaryText)
+                                Text(chineseMetricLabel(entry.first), fontWeight = FontWeight.SemiBold, color = CvpmsTokens.PrimaryText)
+                                Text(entry.first, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                             }
                             Text(displayOrDash(entry.second?.toString()), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy)
                         }
@@ -248,7 +276,8 @@ private fun MetricCard(metric: DashboardMetric, value: String, modifier: Modifie
             }
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(value, fontSize = 25.sp, fontWeight = FontWeight.Bold, color = CvpmsTokens.PrimaryText)
-                Text(localizedMetricLabel(metric.key), style = MaterialTheme.typography.labelMedium, color = CvpmsTokens.SecondaryText, lineHeight = 17.sp)
+                Text(chineseMetricLabel(metric.key), style = MaterialTheme.typography.labelMedium, color = CvpmsTokens.PrimaryText, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(metric.label, style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText, lineHeight = 15.sp)
             }
         }
     }
@@ -304,27 +333,22 @@ private fun metricsFor(role: String): List<DashboardMetric> {
     }
 }
 
-@Composable
-private fun localizedMetricLabel(key: String): String = tx(
-    key,
-    when(key) {
-        "Accounts" -> "用户账号"
-        "Residents" -> "住户人数"
-        "Residential units" -> "住宅单位"
-        "Visitors on site" -> "当前在场访客"
-        "Parcels awaiting collection" -> "待领取包裹"
-        "Collections (last 24 hours)" -> "过去 24 小时领取"
-        "My units" -> "我的住宅单位"
-        "Visitor passes" -> "访客通行证"
-        "Visitor records" -> "访客记录"
-        "Unread parcel notifications" -> "未读包裹通知"
-        else -> key
-    }
-)
+private fun chineseMetricLabel(key: String): String = when(key) {
+    "Accounts" -> "用户账号"
+    "Residents" -> "住户人数"
+    "Residential units" -> "住宅单位"
+    "Visitors on site" -> "当前在场访客"
+    "Parcels awaiting collection" -> "待领取包裹"
+    "Collections (last 24 hours)" -> "过去 24 小时领取"
+    "My units" -> "我的住宅单位"
+    "Visitor passes" -> "访客通行证"
+    "Visitor records" -> "访客记录"
+    "Unread parcel notifications" -> "未读包裹通知"
+    else -> key
+}
 
-@Composable
-private fun localizedQuickTitle(value: String): String = tx(value, when(value) {
-    "Approvals" -> "账号"
+private fun quickChineseTitle(value: String): String = when(value) {
+    "Approvals" -> "账号审批"
     "Scan Visitor QR" -> "扫描访客二维码"
     "Register walk-in visitor" -> "登记临时访客"
     "Receive parcel" -> "接收包裹"
@@ -345,7 +369,7 @@ private fun localizedQuickTitle(value: String): String = tx(value, when(value) {
     "My parcels" -> "我的包裹"
     "Notifications" -> "通知"
     else -> value
-})
+}
 
 @Composable
 private fun localizedQuickDetail(value: String): String = tx(value, when(value) {
