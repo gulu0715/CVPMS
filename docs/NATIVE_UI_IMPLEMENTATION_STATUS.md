@@ -43,10 +43,12 @@
 - Household and Profile pages use the accepted navy/teal card system with independent Resident accounts, same-Unit membership and privacy-first parcel sharing. Unit Access Key registration replaces the retired invitation workflow.
 - Parcel collection OTP confirmation remains a server-verified action; the client does not mark parcels collected before a successful RPC response.
 
-## Current CI gate
-- Latest implementation is on `feature/native-compose-premium-ui` and PR #1 remains a draft.
-- A first CI pass exposed a missing Dashboard callback parameter; this was corrected and the build/test workflow has been rerun on the updated head.
-- No APK is considered deliverable until the latest head completes CI, produces the checksum and uploads the artifact.
+## Current CI gate (supersedes historical PR references)
+- Canonical implementation is GitHub `main` only, as required by the current root `AGENTS.md`.
+- PR #1 is merged. PR #9 is an older open Draft and is not the canonical development source; no new PR or parallel branch is used.
+- `.github/workflows/android-ci.yml` is manual-only (`workflow_dispatch`). No combined status checks are attached to the latest native source HEAD `17e40a2d729b0475da12ce8f62cee1830503b788`, and no PR-triggered workflow run is associated with it.
+- Run **GitHub Actions → Android CI → Run workflow** on `main` to execute the configured Deno, disposable local Supabase, Android Gradle/JUnit, Emulator instrumentation and APK/checksum/artifact steps. The repository Actions secret `SUPABASE_PUBLISHABLE_KEY` is required. Local demo fixtures in this workflow are created only on the disposable local Supabase stack.
+- The latest source commits have not yet been Android Gradle compiled or JUnit/instrumentation tested. A previous historical APK is not the final APK for current HEAD.
 - Real-device validation remains outstanding.
 
 
@@ -60,3 +62,13 @@
 - The local fixture script validates both the Supabase API URL and PostgreSQL URL are localhost before creating demo Auth accounts or sample records. Hosted Supabase is never seeded.
 - CI #280 passed on 2026-11-19: 84 pgTAP assertions, six Deno tests, Android Gradle unit tests and Debug APK assembly, checksum and artifact upload. That run tested the PR #4 3NF migration through the PR merge ref; the new post-#280 localization and latest-main sync still require a fresh CI run.
 - No physical-device acceptance has been claimed.
+
+
+## 2026-11-29 visitor, parcel and profile retry-state slice on main
+
+- Source HEAD: `17e40a2d729b0475da12ce8f62cee1830503b788`.
+- `FeatureDialogs.kt` commit `8412077b965d0590d0d2dda9ab7671812958c8cd`: request-in-flight dialogs cannot be dismissed; cancel/revoke/confirm controls are disabled while busy. Assign Parcel Owner and Manage Parcel Shares show server errors; parcel-share revoke and Done controls are disabled during requests.
+- `FeatureRecordComponents.kt` commit `6c1fcfa596dc511a98e9fb5a613fa64230624fac`: Change Unit, Edit Profile and Share Parcel display request errors and block dismissal while busy. Change Unit also blocks dismissal during server-side Unit-key resolution.
+- `FeatureScreen.kt` commit `17e40a2d729b0475da12ce8f62cee1830503b788`: Visitor Checkout/Cancel, QR Regenerate, Parcel Owner Assignment, OTP Generation, Unit Key Rotate/Revoke, Parcel Share/Revoke, Change Password, Change Unit and Edit Profile retain their action state after failed requests. The QR/OTP/Unit-key flows verify that the expected secret payload was returned before clearing the action.
+- Every operation continues to use the existing API adapter and server responses. No client-side success simulation or backend contract changes were introduced.
+- Source inspection confirms the six module routes and three approved Unique Feature workflows remain present, but this is not end-to-end verification. Android compile, JUnit, Emulator, final APK and physical-device acceptance remain pending.
