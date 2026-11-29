@@ -1022,7 +1022,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     add("collection_otp", row.get("collection_otp") ?: JsonNull.INSTANCE)
                     add("otp_expires_at", row.get("otp_expires_at") ?: JsonNull.INSTANCE)
                 }, if (assignedToResident) {
-                    "Parcel registered. The selected Owner has received a private notification containing their collection code."
+                    "Parcel registered. The selected Owner has been notified and can generate their personal collection code in My Parcels."
                 } else {
                     "Parcel registered as unassigned. It remains in the Guard queue; assign it to a Resident to send a private collection code."
                 })
@@ -1045,7 +1045,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                     "p_parcels_id" to parcelId,
                     "p_recipient_profiles_id" to required(payload, "recipient_profiles_id"),
                 ))
-                success(message = "Parcel assigned. The selected Resident has received a private notification containing their collection code.")
+                success(message = "Parcel assigned. The selected Resident has been notified and can generate their personal collection code in My Parcels.")
             }
             clean.matches(Regex("parcels/[^/]+/generate-otp")) -> {
                 val parcelId = clean.split('/')[1]
@@ -1064,7 +1064,7 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
                 val row = firstObject(result) ?: throw IOException("Parcel sharing was not completed.")
                 success(JsonObject().apply {
                     add("share_id", row.get("share_id") ?: JsonNull.INSTANCE)
-                }, "Parcel shared. The selected Resident has received a private notification containing their own collection code.")
+                }, "Parcel shared. The selected Resident has been notified and can generate their own collection code in Shared With Me.")
             }
             clean.matches(Regex("parcel-shares/[^/]+/revoke")) -> {
                 rpc("resident_revoke_parcel_share", rpcArgs("p_parcel_shares_id" to clean.split('/')[1]))
