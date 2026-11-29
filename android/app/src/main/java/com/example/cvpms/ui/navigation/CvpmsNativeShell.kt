@@ -95,8 +95,8 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
         bottomBar={
             if (!useNavigationRail) {
             NavigationBar(containerColor=CvpmsTokens.Surface,tonalElevation=0.dp) {
-                pinnedItems.forEach{item->NavigationBarItem(selected=selected==item.route,onClick={selected=item.route},icon={Icon(item.icon,item.title)},label={Text(bilingualBottomLabel(item.route, role),maxLines=2,fontSize=10.sp,lineHeight=11.sp)},colors=NavigationBarItemDefaults.colors(selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,indicatorColor=CvpmsTokens.SoftBlue,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.SecondaryText))}
-                NavigationBarItem(selected=selected !in pinned,onClick={showMore=true},icon={Icon(Icons.Outlined.MoreHoriz,"More options")},label={Text("更多\nMore")},colors=NavigationBarItemDefaults.colors(selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,indicatorColor=CvpmsTokens.SoftBlue,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.SecondaryText))
+                pinnedItems.forEach{item->NavigationBarItem(selected=selected==item.route,onClick={selected=item.route},icon={Icon(item.icon,item.title)},label={Text(localizedBottomLabel(item.route, role),maxLines=2,fontSize=10.sp,lineHeight=11.sp)},colors=NavigationBarItemDefaults.colors(selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,indicatorColor=CvpmsTokens.SoftBlue,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.SecondaryText))}
+                NavigationBarItem(selected=selected !in pinned,onClick={showMore=true},icon={Icon(Icons.Outlined.MoreHoriz,"More options")},label={Text(tx("More", "更多"))},colors=NavigationBarItemDefaults.colors(selectedIconColor=CvpmsTokens.Navy,selectedTextColor=CvpmsTokens.Navy,indicatorColor=CvpmsTokens.SoftBlue,unselectedIconColor=CvpmsTokens.SecondaryText,unselectedTextColor=CvpmsTokens.SecondaryText))
             }
             }
         },
@@ -113,7 +113,7 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
                                 selected = selected == item.route,
                                 onClick = { selected = item.route },
                                 icon = { Icon(item.icon, item.title) },
-                                label = { Text(bilingualBottomLabel(item.route, role)) },
+                                label = { Text(localizedBottomLabel(item.route, role)) },
                                 alwaysShowLabel = true,
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = CvpmsTokens.Navy,
@@ -129,7 +129,7 @@ fun CvpmsNativeShell(api:CvpmsApiClient,store:SecureSessionStore,user:JsonObject
                             selected = selected !in pinned,
                             onClick = { showMore = true },
                             icon = { Icon(Icons.Outlined.MoreHoriz, "More options") },
-                            label = { Text("更多\nMore") },
+                            label = { Text(tx("More", "更多")) },
                             alwaysShowLabel = true,
                             colors = NavigationRailItemDefaults.colors(
                                 selectedIconColor = CvpmsTokens.Navy,
@@ -276,20 +276,6 @@ private fun nativeNavigationFor(role: String): List<NativeNavItem> {
 
     return nativeNavigationRouteIds(role).mapNotNull(catalog::get)
 }
-private fun bilingualBottomLabel(route: String, role: String): String = when(route) {
-    "dashboard" -> "主页\nHome"
-    "accounts" -> "账号\nAccounts"
-    "units" -> "单位\nUnits"
-    "qrvalidate" -> "二维码\nQR Code"
-    "visitors" -> "访客\nVisitors"
-    "preapprovals" -> "通行证\nPasses"
-    "parcels" -> "包裹\nParcels"
-    "collections" -> "领取记录\nCollections"
-    "notifications" -> "通知\nNotifications"
-    "profile" -> "个人资料\nProfile"
-    else -> if (role == "ADMIN") "管理\nManage" else "更多\nMore"
-}
-
 private fun bottomLabel(route:String, role:String)=when(route){
     "dashboard" -> "Home"
     "accounts" -> "Accounts"
