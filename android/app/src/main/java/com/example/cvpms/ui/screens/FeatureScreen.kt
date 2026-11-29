@@ -131,6 +131,19 @@ internal fun FeatureScreen(
     var pendingCollectionParcels by remember { mutableStateOf(JsonArray()) }
     val scope = rememberCoroutineScope()
     val language = LocalCvpmsLanguage.current
+    val visitorPassIdMissingMessage = tx("The visitor pass ID is missing.", "缺少访客通行证编号。")
+    val visitorPassQrPayloadMissingMessage = tx(
+        "The server regenerated the pass but did not return its QR payload. Refresh the pass record before continuing.",
+        "服务器已重新生成通行证，但没有返回二维码内容。请先刷新通行证记录再继续。",
+    )
+    val parcelOtpMissingMessage = tx(
+        "The server accepted OTP generation but did not return the one-time code. Do not share or guess a code; refresh the parcel and request a new one if needed.",
+        "服务器已接受 OTP 生成请求，但没有返回一次性验证码。请勿猜测或分享验证码；如有需要，请刷新包裹后重新申请。",
+    )
+    val unitAccessKeyMissingMessage = tx(
+        "The key was rotated but the response did not include the new key. Use Unit Management to retrieve the current key before sharing it.",
+        "访问密钥已轮换，但响应没有包含新密钥。请前往单位管理重新取得当前密钥后再分享。",
+    )
     val accountIdMissingMessage = tx("Account ID is missing.", "缺少账号 ID。")
     val residentUnitMissingMessage = tx("Resident or Unit ID is missing.", "缺少住户或住宅单位 ID。")
     val unitIdMissingMessage = tx("Unit ID is missing.", "缺少住宅单位 ID。")
@@ -934,7 +947,7 @@ internal fun FeatureScreen(
                     val passId = actionItem?.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     val visitorName = actionItem?.get("visitor_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     if (passId.isBlank()) {
-                        message = tx("The visitor pass ID is missing.", "缺少访客通行证编号。")
+                        message = visitorPassIdMissingMessage
                     } else {
                         var regeneratedPayload = ""
                         val completed = submit("visitor-pre-approvals/$passId/regenerate/", JsonObject()) { data ->
@@ -949,10 +962,7 @@ internal fun FeatureScreen(
                             actionItem = null
                             actionMode = ""
                         } else if (completed) {
-                            message = tx(
-                                "The server regenerated the pass but did not return its QR payload. Refresh the pass record before continuing.",
-                                "服务器已重新生成通行证，但没有返回二维码内容。请先刷新通行证记录再继续。",
-                            )
+                            message = visitorPassQrPayloadMissingMessage
                         }
                     }
                 }
@@ -1032,10 +1042,7 @@ internal fun FeatureScreen(
                         actionItem = null
                         actionMode = ""
                     } else if (completed) {
-                        message = tx(
-                            "The server accepted OTP generation but did not return the one-time code. Do not share or guess a code; refresh the parcel and request a new one if needed.",
-                            "服务器已接受 OTP 生成请求，但没有返回一次性验证码。请勿猜测或分享验证码；如有需要，请刷新包裹后重新申请。",
-                        )
+                        message = parcelOtpMissingMessage
                     }
                 }
             }
@@ -1060,10 +1067,7 @@ internal fun FeatureScreen(
                         actionItem = null
                         actionMode = ""
                     } else if (completed) {
-                        message = tx(
-                            "The key was rotated but the response did not include the new key. Use Unit Management to retrieve the current key before sharing it.",
-                            "访问密钥已轮换，但响应没有包含新密钥。请前往单位管理重新取得当前密钥后再分享。",
-                        )
+                        message = unitAccessKeyMissingMessage
                     }
                 }
             }
