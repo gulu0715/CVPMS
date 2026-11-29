@@ -114,7 +114,7 @@ internal fun ParcelReceiveDialog(
     val unassignedRecipientLabel = tx("Unassigned (staff only)", "暂未分配（仅工作人员可见）")
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         shape = RoundedCornerShape(24.dp),
         containerColor = CvpmsTokens.Surface,
         titleContentColor = CvpmsTokens.Navy,
@@ -279,7 +279,7 @@ internal fun ParcelReceiveDialog(
                 else Text(tx("Register parcel", "登记包裹"))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel")) } },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(tx("Cancel")) } },
     )
 }
 
@@ -303,7 +303,7 @@ internal fun VisitorPassFormDialog(
     val expectedIsValid = !expectedAt.isBefore(LocalDateTime.now().minusMinutes(1))
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         shape = RoundedCornerShape(24.dp),
         containerColor = CvpmsTokens.Surface,
         titleContentColor = CvpmsTokens.Navy,
@@ -522,7 +522,7 @@ internal fun VisitorPassFormDialog(
                 else Text(tx("Create visitor pass", "建立通行证"))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel", "取消")) } },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(tx("Cancel", "取消")) } },
     )
 }
 private fun LocalDateTime.withDate(date: LocalDate): LocalDateTime =
@@ -537,7 +537,7 @@ internal fun CvpmsFormDialog(title: String, fields: List<FieldSpec>, busy: Boole
     val requiredFields = fields.filter { !it.label.contains("optional", true) }
     val canSubmit = requiredFields.all { values[it.key]?.value?.isNotBlank() == true }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         shape = RoundedCornerShape(24.dp),
         containerColor = CvpmsTokens.Surface,
         titleContentColor = CvpmsTokens.Navy,
@@ -586,7 +586,7 @@ internal fun CvpmsFormDialog(title: String, fields: List<FieldSpec>, busy: Boole
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text(tx("Review and submit","确认并提交"))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel"), color = CvpmsTokens.SecondaryText) } }
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(tx("Cancel"), color = CvpmsTokens.SecondaryText) } }
     )
 }
 
@@ -686,7 +686,7 @@ internal fun VerifyCollectionDialog(
     val description = displayOrDash(parcel?.get("description")?.takeUnless { it.isJsonNull }?.asString)
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         shape = RoundedCornerShape(24.dp),
         containerColor = CvpmsTokens.Surface,
         titleContentColor = CvpmsTokens.Navy,
@@ -779,17 +779,17 @@ internal fun VerifyCollectionDialog(
                 else Text(tx("Verify and collect", "验证并完成领取"))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel")) } }
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(tx("Cancel")) } }
     )
 }
 
 @Composable
-internal fun ChangePasswordDialog(busy: Boolean, onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) {
+internal fun ChangePasswordDialog(busy: Boolean, errorMessage: String = "", onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) {
     var old by remember { mutableStateOf("") }
     var new by remember { mutableStateOf("") }
     val newPasswordStrong = ResidentRegistrationValidator.isPasswordStrong(new)
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         shape = RoundedCornerShape(24.dp),
         containerColor = CvpmsTokens.Surface,
         titleContentColor = CvpmsTokens.Navy,
@@ -797,6 +797,7 @@ internal fun ChangePasswordDialog(busy: Boolean, onDismiss: () -> Unit, onConfir
         title = { Text(tx("Change password","更改密码"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (errorMessage.isNotBlank()) Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(old, { old = it }, label = { Text(tx("Current password","当前密码")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(13.dp))
                 OutlinedTextField(
                     value = new,
@@ -822,7 +823,7 @@ internal fun ChangePasswordDialog(busy: Boolean, onDismiss: () -> Unit, onConfir
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text(tx("Update password","更新密码"))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel","取消")) } }
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(tx("Cancel","取消")) } }
     )
 }
 
@@ -1180,7 +1181,7 @@ internal fun WalkInVisitorDialog(
     var purpose by remember { mutableStateOf("") }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         shape = RoundedCornerShape(24.dp),
         containerColor = CvpmsTokens.Surface,
         titleContentColor = CvpmsTokens.Navy,
@@ -1270,7 +1271,7 @@ internal fun WalkInVisitorDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tx("Cancel", "取消")) }
+            TextButton(enabled = !busy, onClick = onDismiss) { Text(tx("Cancel", "取消")) }
         },
     )
 }
@@ -1422,6 +1423,7 @@ internal fun PendingCollectionPickerDialog(
 internal fun AssignParcelOwnerDialog(
     residents: JsonArray,
     busy: Boolean,
+    errorMessage: String = "",
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
@@ -1430,7 +1432,7 @@ internal fun AssignParcelOwnerDialog(
     var expanded by remember { mutableStateOf(false) }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         shape = RoundedCornerShape(24.dp),
         containerColor = CvpmsTokens.Surface,
         titleContentColor = CvpmsTokens.Navy,
@@ -1443,6 +1445,7 @@ internal fun AssignParcelOwnerDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (errorMessage.isNotBlank()) Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 Box {
                     OutlinedButton(
                         onClick = { expanded = true },
@@ -1485,7 +1488,7 @@ internal fun AssignParcelOwnerDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tx("Cancel")) }
+            TextButton(enabled = !busy, onClick = onDismiss) { Text(tx("Cancel")) }
         },
     )
 }
@@ -1494,11 +1497,13 @@ internal fun AssignParcelOwnerDialog(
 @Composable
 internal fun ManageParcelSharesDialog(
     shares: JsonArray,
+    busy: Boolean = false,
+    errorMessage: String = "",
     onDismiss: () -> Unit,
     onRevoke: (String) -> Unit,
 ) {
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         shape = RoundedCornerShape(24.dp),
         containerColor = CvpmsTokens.Surface,
         titleContentColor = CvpmsTokens.Navy,
@@ -1514,6 +1519,7 @@ internal fun ManageParcelSharesDialog(
                 Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (errorMessage.isNotBlank()) Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 if (shares.size() == 0) {
                     Text(tx("This parcel is not currently shared with anyone."), style = MaterialTheme.typography.bodySmall)
                 }
@@ -1538,7 +1544,7 @@ internal fun ManageParcelSharesDialog(
                                     Text(displayOrDash(status), style = MaterialTheme.typography.labelSmall, color = CvpmsTokens.SecondaryText)
                                 }
                                 if (status == "ACTIVE" && shareId.isNotBlank()) {
-                                    TextButton(onClick = { onRevoke(shareId) }) {
+                                    TextButton(enabled = !busy, onClick = { onRevoke(shareId) }) {
                                         Text(tx("Revoke"), color = CvpmsTokens.Error)
                                     }
                                 }
@@ -1549,7 +1555,7 @@ internal fun ManageParcelSharesDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(tx("Done")) }
+            TextButton(enabled = !busy, onClick = onDismiss) { Text(tx("Done")) }
         },
         dismissButton = {},
     )
