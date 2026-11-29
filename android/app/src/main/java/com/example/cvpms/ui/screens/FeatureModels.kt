@@ -96,3 +96,7 @@ internal fun buildGuardParcelReceivePayload(
     addOptionalText("tracking_number", trackingNumber)
     addOptionalText("description", description)
 }
+
+
+/** Profile Display Name is required; Phone remains an optional contact field. */
+internal fun canSaveProfileName(displayName: String): Boolean = displayName.isNotBlank()
