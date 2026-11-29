@@ -2,6 +2,10 @@ package com.example.cvpms
 
 import com.example.cvpms.ui.screens.FieldSpec
 import com.example.cvpms.ui.screens.buildFormPayload
+import com.example.cvpms.ui.screens.buildGuardParcelReceivePayload
+import com.example.cvpms.ui.screens.buildGuardWalkInPayload
+import com.example.cvpms.ui.screens.canSubmitGuardParcelReceive
+import com.example.cvpms.ui.screens.canSubmitGuardWalkIn
 import com.example.cvpms.ui.screens.canSubmitForm
 import com.example.cvpms.ui.screens.detailsRecordKey
 import com.example.cvpms.ui.screens.isDetailsRecordExpanded
@@ -78,4 +82,72 @@ class OptionalFieldAndDetailsStateTest {
 
         assertEquals("TRACK-123", payload.get("tracking_number").asString)
     }
+
+    @Test
+    fun guardWalkInAllowsBlankOptionalContactAndVisitDetails() {
+        assertTrue(canSubmitGuardWalkIn("unit-1", "Visitor A"))
+        assertFalse(canSubmitGuardWalkIn("", "Visitor A"))
+        assertFalse(canSubmitGuardWalkIn("unit-1", " "))
+
+        val payload = buildGuardWalkInPayload(
+            residentialUnitId = "unit-1",
+            visitorName = " Visitor A ",
+            visitorPhone = "",
+            vehiclePlate = "   ",
+            purpose = "",
+        )
+
+        assertEquals("unit-1", payload.get("residential_units_id").asString)
+        assertEquals("Visitor A", payload.get("visitor_name").asString)
+        assertTrue(payload.get("visitor_phone").isJsonNull)
+        assertTrue(payload.get("vehicle_plate").isJsonNull)
+        assertTrue(payload.get("purpose").isJsonNull)
+    }
+
+    @Test
+    fun guardParcelReceiveOnlyRequiresUnitAndRecipientDecision() {
+        assertTrue(canSubmitGuardParcelReceive("unit-1", "resident-1", false))
+        assertTrue(canSubmitGuardParcelReceive("unit-1", "", true))
+        assertFalse(canSubmitGuardParcelReceive("unit-1", "", false))
+        assertFalse(canSubmitGuardParcelReceive("", "resident-1", false))
+    }
+
+    @Test
+    fun guardParcelReceiveAllowsAllOptionalMetadataToBeBlank() {
+        val payload = buildGuardParcelReceivePayload(
+            residentialUnitId = "unit-1",
+            recipientProfilesId = "",
+            unassignedRecipient = true,
+            courierCompany = "",
+            parcelLabel = "   ",
+            trackingNumber = "",
+            description = " ",
+        )
+
+        assertEquals("unit-1", payload.get("residential_units_id").asString)
+        assertTrue(payload.get("recipient_profiles_id").isJsonNull)
+        assertTrue(payload.get("courier_company").isJsonNull)
+        assertTrue(payload.get("parcel_label").isJsonNull)
+        assertTrue(payload.get("tracking_number").isJsonNull)
+        assertTrue(payload.get("description").isJsonNull)
+    }
+
+    @Test
+    fun guardParcelOptionalMetadataIsTrimmedWhenProvided() {
+        val payload = buildGuardParcelReceivePayload(
+            residentialUnitId = "unit-1",
+            recipientProfilesId = "resident-1",
+            unassignedRecipient = false,
+            courierCompany = "  DHL  ",
+            parcelLabel = "  Envelope  ",
+            trackingNumber = "  TRACK-99  ",
+            description = "  Documents  ",
+        )
+
+        assertEquals("DHL", payload.get("courier_company").asString)
+        assertEquals("Envelope", payload.get("parcel_label").asString)
+        assertEquals("TRACK-99", payload.get("tracking_number").asString)
+        assertEquals("Documents", payload.get("description").asString)
+    }
+
 }
