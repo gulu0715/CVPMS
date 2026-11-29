@@ -489,13 +489,13 @@ internal fun EditProfileDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 if (errorMessage.isNotBlank()) Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(name, { name = it }, label = { Text(tx("Display name")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(13.dp))
+                OutlinedTextField(name, { name = it }, label = { Text(tx("Display name *", "显示名称 *")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(13.dp))
                 OutlinedTextField(phone, { phone = it }, label = { Text(tx("Phone (optional)", "电话（选填）")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(13.dp))
             }
         },
         confirmButton = {
             Button(
-                enabled = !busy && name.isNotBlank(),
+                enabled = !busy && canSaveProfileName(name),
                 onClick = { onConfirm(name.trim(), phone.trim()) },
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = CvpmsTokens.Navy),
