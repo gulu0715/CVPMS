@@ -103,13 +103,8 @@ fun PremiumAuthScreen(
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("CVPMS", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = CvpmsTokens.Navy, letterSpacing = (-0.4).sp)
-                        Text(
-                            tx("Community Visitor and Parcel Management System","社区访客与包裹管理系统"),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 8.sp,
-                            color = CvpmsTokens.SecondaryText,
-                            maxLines = 1,
-                        )
+                        Text("社区访客与包裹管理系统", style = MaterialTheme.typography.labelSmall, fontSize = 8.sp, color = CvpmsTokens.SecondaryText, maxLines = 1)
+                        Text("Community Visitor and Parcel Management System", style = MaterialTheme.typography.labelSmall, fontSize = 7.sp, color = CvpmsTokens.SecondaryText, maxLines = 1)
                     }
                 }
                 TextButton(onClick = { onLanguageChange(if (language == "en") "zh" else "en") }) {
