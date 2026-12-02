@@ -1,6 +1,7 @@
 package com.example.cvpms
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -20,6 +21,9 @@ class AuthEntryUiTest {
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("Welcome back").fetchSemanticsNodes().isNotEmpty()
         }
+
+        composeRule.onAllNodesWithText("Community Visitor and Parcel Management System").assertCountEquals(0)
+        composeRule.onAllNodesWithText("社区访客与包裹管理系统").assertCountEquals(0)
 
         composeRule.onNodeWithText("New resident? Create an account").performClick()
 

@@ -126,3 +126,12 @@ Never claim Android build, pgTAP, emulator, or physical-device acceptance from s
 - Other post-login inputs remain required security/workflow values: current/new Password (new password must meet the strength policy), Unit Access Key (server resolved and rate-limited), six-digit collection OTP plus a selected authorised collector, manual Visitor QR token, selected Parcel recipient/Owner, and selected active household member for sharing. These actions were not probed with dummy credentials because a bad OTP increments lockout counters, a valid QR is one-time-use, password change mutates Auth credentials, and successful sharing/assignment creates private notifications and OTP records.
 - Search text and Unit/Parcel lookup queries are transient filters only and do not write to database columns. Date/time and duration controls for Visitor Pass are required values with UI defaults and server-side expiry validation.
 - A source-level regression test now covers Profile Display Name required validation. Ten Kotlin tests are present in the optional/details test file; Gradle/JUnit execution remains pending local build.
+
+
+## 2026-12-02 native Android brand-header cleanup
+
+- Removed the long-form "Community Visitor and Parcel Management System" subtitle from both the unauthenticated sign-in header and the authenticated application top bar. The compact CVPMS brand mark remains; the authenticated shell retains its role workspace label and language toggle.
+- Extended `AuthEntryUiTest` to assert that neither the English nor Chinese long-form subtitle is rendered on the sign-in screen.
+- This is an Android source/UI test change only. Static replacement and source consistency checks were performed before commit; Android Gradle compilation, JUnit execution and Emulator instrumentation have **not** been run for this commit.
+- The Android workflow remains manual-only under `AGENTS.md`. A current build requires the user to run Actions → Android CI → Run workflow on `main`, or build locally with the configured Supabase publishable key.
+- No API client, Supabase Auth, PostgREST, RPC, RLS, migration, grant, hosted data, test account, OTP, email or SMS behavior was changed.
