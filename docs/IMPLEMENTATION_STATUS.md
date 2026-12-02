@@ -1,6 +1,6 @@
 # CVPMS Implementation Status
 
-**Updated:** 2026-11-29  
+**Updated:** 2026-12-02  
 **Canonical source:** GitHub `main` only  
 **Product baseline:** `docs/CONFIRMED_CHANGE_SPEC_2026-11-16.md`
 
@@ -131,7 +131,7 @@ Never claim Android build, pgTAP, emulator, or physical-device acceptance from s
 ## 2026-12-02 native Android brand-header cleanup
 
 - Removed the long-form "Community Visitor and Parcel Management System" subtitle from both the unauthenticated sign-in header and the authenticated application top bar. The compact CVPMS brand mark remains; the authenticated shell retains its role workspace label and language toggle.
-- Extended `AuthEntryUiTest` to assert that neither the English nor Chinese long-form subtitle is rendered on the sign-in screen.
+- Extended `AuthEntryUiTest` to verify the compact CVPMS wordmark remains visible and that the long-form subtitle is absent in both English and Chinese sign-in states.
 - This is an Android source/UI test change only. Static replacement and source consistency checks were performed before commit; Android Gradle compilation, JUnit execution and Emulator instrumentation have **not** been run for this commit.
 - The Android workflow remains manual-only under `AGENTS.md`. A current build requires the user to run Actions → Android CI → Run workflow on `main`, or build locally with the configured Supabase publishable key.
 - No API client, Supabase Auth, PostgREST, RPC, RLS, migration, grant, hosted data, test account, OTP, email or SMS behavior was changed.
