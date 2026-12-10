@@ -146,7 +146,7 @@ The CLI applies pending migration files in timestamp order and records successfu
 - Apply all migrations through the CLI. Do not run only the baseline file and assume the final database is ready.
 - Do not manually edit migration files that have already been applied to a shared database. Add a new forward migration for later schema changes.
 - **Never run `supabase db reset --remote` against a database containing real data.** A remote reset is destructive.
-- The existing CVPMS hosted project already has its own migration history. Do not treat it as a blank project or replay the reconstructed baseline against it. For an existing project, inspect its migration history and follow [SUPABASE_MIGRATION_HISTORY.md](../docs/SUPABASE_MIGRATION_HISTORY.md) before making any change.
+- The existing CVPMS hosted project already has its own migration history. Do not treat it as a blank project or replay the reconstructed baseline against it. For an existing project, inspect its migration history before making any change.
 
 ## 7. Apply the Supabase project configuration
 
@@ -304,7 +304,6 @@ Use the local demo-data process in [TEST_DATA_GUIDE.md](../docs/TEST_DATA_GUIDE.
 | [DATABASE_ERD.md](../docs/DATABASE_ERD.md) | Final 22-entity ERD, primary keys, relationships and database notes |
 | [DATABASE_AND_MODULES.md](../docs/DATABASE_AND_MODULES.md) | Mapping between the six system modules and database operations |
 | [RPC_REFERENCE.md](../docs/RPC_REFERENCE.md) | Database RPC functions used by the application |
-| [SUPABASE_MIGRATION_HISTORY.md](../docs/SUPABASE_MIGRATION_HISTORY.md) | Migration history and hosted database notes |
 | [TEST_DATA_GUIDE.md](../docs/TEST_DATA_GUIDE.md) | Local-only demo accounts and test data |
 | [ANDROID_SUPABASE_INTEGRATION.md](../docs/ANDROID_SUPABASE_INTEGRATION.md) | Android and Supabase integration details |
 
