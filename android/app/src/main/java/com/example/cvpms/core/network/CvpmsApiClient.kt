@@ -1,6 +1,7 @@
 package com.example.cvpms.core.network
 
 import com.example.cvpms.BuildConfig
+import com.example.cvpms.formatDeviceDateTime
 import com.example.cvpms.core.auth.SecureSessionStore
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
@@ -534,10 +535,8 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         return success(data, "Visitor passes loaded.")
     }
 
-    private fun displayTimestamp(value: String): String =
-        runCatching {
-            OffsetDateTime.parse(value).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
-        }.getOrDefault(value)
+    private fun displayTimestamp(value: String): String = formatDeviceDateTime(value)
+
 
     private suspend fun parcels(): JsonObject {
         val me = profileMe()
@@ -805,6 +804,24 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
         }
     }
 
+
+    suspend fun registerDeviceToken(token: String) {
+        updateDeviceToken("register", token)
+    }
+
+    suspend fun unregisterDeviceToken(token: String) {
+        updateDeviceToken("unregister", token)
+    }
+
+    private suspend fun updateDeviceToken(action: String, token: String) {
+        require(token.isNotBlank()) { "The Firebase device token is missing." }
+        val payload = JsonObject().apply {
+            addProperty("action", action)
+            addProperty("token", token)
+        }
+        val response = authenticated { auth -> api.updateFcmDeviceToken(apiKey, auth, payload) }
+        body(response)
+    }
 
     suspend fun get(path: String, query: Map<String, String> = emptyMap()): JsonObject {
         ensureConfigured()

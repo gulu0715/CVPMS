@@ -1,14 +1,9 @@
 package com.example.cvpms.ui.screens
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Context
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ContentValues
 import android.content.Intent
@@ -911,10 +906,7 @@ internal fun QrPassDialog(
     )
 }
 
-internal fun formatVisitorDateTime(value: String): String =
-    if (value.isBlank()) "-" else runCatching {
-        OffsetDateTime.parse(value).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
-    }.getOrDefault(value).ifBlank { "-" }
+internal fun formatVisitorDateTime(value: String): String = formatDeviceDateTime(value)
 
 internal fun saveVisitorQrImage(context: Context, bitmap: Bitmap, visitorName: String) {
     val fileName = "CVPMS_Visitor_QR_${System.currentTimeMillis()}.png"
@@ -1562,44 +1554,4 @@ internal fun ManageParcelSharesDialog(
         },
         dismissButton = {},
     )
-}
-
-
-@SuppressLint("MissingPermission")
-internal fun showVisitorPassPhoneNotification(context: Context, visitorName: String, preapprovalId: String) {
-    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    val channelId = "cvpms_visitor_passes"
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val channel = NotificationChannel(
-            channelId,
-            "Visitor pass alerts",
-            NotificationManager.IMPORTANCE_HIGH,
-        ).apply {
-            description = "Alerts when a Resident creates a visitor QR pass"
-            enableVibration(true)
-        }
-        manager.createNotificationChannel(channel)
-    }
-    val openIntent = Intent(context, MainActivity::class.java).apply {
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-        putExtra(EXTRA_NOTIFICATION_ENTITY_ID, preapprovalId)
-    }
-    val pendingIntent = PendingIntent.getActivity(
-        context,
-        preapprovalId.hashCode(),
-        openIntent,
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-    )
-    val displayName = displayOrDash(visitorName)
-    val notification = Notification.Builder(context, channelId)
-        .setSmallIcon(android.R.drawable.ic_dialog_info)
-        .setContentTitle("Visitor QR pass created")
-        .setContentText("$displayName's visitor pass is ready. Tap to view its details.")
-        .setContentIntent(pendingIntent)
-        .setAutoCancel(true)
-        .setCategory(Notification.CATEGORY_EVENT)
-        .setVisibility(Notification.VISIBILITY_PRIVATE)
-        .setPriority(Notification.PRIORITY_HIGH)
-        .build()
-    manager.notify(preapprovalId.hashCode(), notification)
 }

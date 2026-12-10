@@ -5,7 +5,7 @@ Android-first community management application backed by Supabase.
 ## Project layout
 - `android/` — Kotlin + Jetpack Compose Android application.
 - `supabase/` — database migrations, verification SQL and setup notes.
-- `docs/` — integration, RPC and build documentation.
+- `docs/` — integration, RPC, build and [notification / FCM setup](docs/NOTIFICATIONS_AND_FCM_SETUP.md) documentation.
 
 ## Build
 Open the `android/` directory in Android Studio, or run:

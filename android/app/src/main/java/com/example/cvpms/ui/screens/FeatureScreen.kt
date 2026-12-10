@@ -5,10 +5,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ContentValues
 import android.content.Intent
@@ -150,23 +146,6 @@ internal fun FeatureScreen(
     val context = LocalContext.current
     var selectedNotification by remember(route) { mutableStateOf<JsonObject?>(null) }
     var notificationQrLoading by remember { mutableStateOf(false) }
-    var pendingPhoneNotification by remember { mutableStateOf<Pair<String, String>?>(null) }
-    val phoneNotificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        val pending = pendingPhoneNotification
-        pendingPhoneNotification = null
-        if (granted && pending != null) showVisitorPassPhoneNotification(context, pending.first, pending.second)
-    }
-
-    fun notifyPhoneAboutVisitorPass(visitorName: String, preapprovalId: String) {
-        if (preapprovalId.isBlank()) return
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            pendingPhoneNotification = visitorName to preapprovalId
-            phoneNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            showVisitorPassPhoneNotification(context, visitorName, preapprovalId)
-        }
-    }
-
     // Reuse the same loading flow from Dashboard shortcuts and feature-page actions.
     fun openParcelDialog() {
         scope.launch {
@@ -713,10 +692,6 @@ internal fun FeatureScreen(
                         qrPayload = data.get("pass_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                         qrVisitorName = data.get("visitor_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                         qrExpiresAt = formatVisitorDateTime(data.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty())
-                        notifyPhoneAboutVisitorPass(
-                            qrVisitorName,
-                            data.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty(),
-                        )
                     }
                     if (submitted) { showForm = false; message = "" }
                 }
