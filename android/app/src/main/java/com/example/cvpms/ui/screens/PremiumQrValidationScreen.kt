@@ -65,7 +65,10 @@ import kotlin.math.roundToInt
 fun PremiumQrValidationScreen(
     api: CvpmsApiClient,
     message: String,
+    messageIsError: Boolean,
     onMessage: (String) -> Unit,
+    onError: (String) -> Unit,
+    onSuccess: (String) -> Unit,
     onRefresh: () -> Unit,
 ) {
     var token by remember { mutableStateOf("") }
@@ -86,7 +89,7 @@ fun PremiumQrValidationScreen(
         if (granted) {
             showScanner = true
         } else {
-            onMessage(cameraDeniedMessage)
+            onError(cameraDeniedMessage)
         }
     }
 
@@ -151,7 +154,7 @@ fun PremiumQrValidationScreen(
             }
         }
 
-        if (message.isNotBlank()) PremiumMessageStrip(message)
+        if (message.isNotBlank()) PremiumMessageStrip(message, isError = messageIsError)
 
         OutlinedTextField(
             value = token,
@@ -198,12 +201,23 @@ fun PremiumQrValidationScreen(
                             "visitor-passes/validate/",
                             jsonObject("token" to token.trim()),
                         )
-                        val serverMessage = response.get("message")?.asString
-                            ?: "Validation response received."
-                        onMessage(localizeQrValidationMessage(serverMessage, language))
+                        val serverMessage = response.get("message")?.asString.orEmpty()
                         if (response.get("success")?.asBoolean == true) {
+                            onSuccess(
+                                localizeQrValidationMessage(
+                                    serverMessage.ifBlank { "QR pass accepted." },
+                                    language,
+                                ),
+                            )
                             token = ""
                             onRefresh()
+                        } else {
+                            onError(
+                                localizeQrValidationMessage(
+                                    serverMessage.ifBlank { "Visitor pass validation was not successful. Check the QR code and try again." },
+                                    language,
+                                ),
+                            )
                         }
                     } catch (error: Exception) {
                         val detail = if (error is IOException) {
@@ -212,7 +226,7 @@ fun PremiumQrValidationScreen(
                             error.message?.takeIf { it.isNotBlank() }
                                 ?: "Unable to validate this pass. Check the connection and try again."
                         }
-                        onMessage(localizeQrValidationMessage(detail, language))
+                        onError(localizeQrValidationMessage(detail, language))
                     } finally {
                         busy = false
                     }

@@ -61,6 +61,7 @@ fun DashboardScreen(
     message: String,
     onRetry: () -> Unit,
     onNavigate: (String) -> Unit = {},
+    messageIsError: Boolean = false,
 ) {
     if (loading) {
         Column(
@@ -98,8 +99,17 @@ fun DashboardScreen(
         }
 
         if (message.isNotBlank()) {
-            Surface(color = CvpmsTokens.SoftAmber, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                Text(message, modifier = Modifier.padding(14.dp), color = CvpmsTokens.Warning, style = MaterialTheme.typography.bodySmall)
+            Surface(
+                color = if (messageIsError) CvpmsTokens.SoftRed else CvpmsTokens.SoftAmber,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    message,
+                    modifier = Modifier.padding(14.dp),
+                    color = if (messageIsError) CvpmsTokens.Error else CvpmsTokens.Warning,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
 

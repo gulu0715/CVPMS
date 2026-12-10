@@ -27,11 +27,39 @@ import java.time.format.DateTimeFormatter
 import androidx.compose.ui.text.style.TextOverflow
 
 @Composable
-fun PremiumMessageStrip(message:String) {
-    Surface(color=CvpmsTokens.SoftBlue,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(horizontal=13.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-            Icon(Icons.Outlined.Info,null,tint=CvpmsTokens.Blue,modifier=Modifier.size(18.dp))
-            Text(displayOrDash(message),Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=CvpmsTokens.Navy)
+fun PremiumMessageStrip(
+    message: String,
+    isSuccess: Boolean = false,
+    isError: Boolean = false,
+) {
+    val background = when {
+        isSuccess -> CvpmsTokens.SoftTeal
+        isError -> CvpmsTokens.SoftRed
+        else -> CvpmsTokens.SoftBlue
+    }
+    val foreground = when {
+        isSuccess -> CvpmsTokens.Success
+        isError -> CvpmsTokens.Error
+        else -> CvpmsTokens.Blue
+    }
+    val messageIcon = when {
+        isSuccess -> Icons.Outlined.CheckCircle
+        isError -> Icons.Outlined.ErrorOutline
+        else -> Icons.Outlined.Info
+    }
+    Surface(color = background, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            Icon(messageIcon, null, tint = foreground, modifier = Modifier.size(18.dp))
+            Text(
+                displayOrDash(message),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                color = foreground,
+            )
         }
     }
 }

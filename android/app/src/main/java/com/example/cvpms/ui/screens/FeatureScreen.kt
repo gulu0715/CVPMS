@@ -95,6 +95,8 @@ internal fun FeatureScreen(
     var response by remember(route) { mutableStateOf<JsonObject?>(null) }
     var loading by remember(route) { mutableStateOf(true) }
     var message by remember(route) { mutableStateOf("") }
+    var successMessage by remember(route) { mutableStateOf("") }
+    var messageIsError by remember(route) { mutableStateOf(false) }
     var searchQuery by remember(route) { mutableStateOf("") }
     var statusFilter by remember(route) { mutableStateOf("All") }
     var parcelTab by remember(route) { mutableStateOf("my") }
@@ -143,6 +145,42 @@ internal fun FeatureScreen(
     val residentUnitMissingMessage = tx("Resident or Unit ID is missing.", "缺少住户或住宅单位 ID。")
     val unitIdMissingMessage = tx("Unit ID is missing.", "缺少住宅单位 ID。")
     val context = LocalContext.current
+
+    fun clearInlineMessage() {
+        message = ""
+        messageIsError = false
+    }
+
+    fun clearOperationFeedback() {
+        clearInlineMessage()
+        successMessage = ""
+    }
+
+    fun showInfo(value: String) {
+        message = value
+        messageIsError = false
+    }
+
+    fun showError(value: String) {
+        message = value.ifBlank {
+            if (language == "zh") "操作失败，请检查资料后重试。" else "The operation failed. Check the details and try again."
+        }
+        messageIsError = true
+    }
+
+    fun showSuccess(value: String) {
+        successMessage = value.ifBlank {
+            if (language == "zh") "操作成功。" else "Operation completed successfully."
+        }
+        clearInlineMessage()
+    }
+
+    fun appendSuccess(value: String) {
+        successMessage = listOf(successMessage, value)
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+        clearInlineMessage()
+    }
     var selectedNotification by remember(route) { mutableStateOf<JsonObject?>(null) }
     var notificationQrLoading by remember { mutableStateOf(false) }
     // Reuse the same loading flow from Dashboard shortcuts and feature-page actions.
@@ -153,7 +191,7 @@ internal fun FeatureScreen(
                 parcelUnits = unitResponse.getAsJsonArray("data") ?: JsonArray()
                 showParcelDialog = true
             } catch (e: Exception) {
-                message = friendlyError(e, language)
+                showError(friendlyError(e, language))
             }
         }
     }
@@ -165,7 +203,7 @@ internal fun FeatureScreen(
                 visitorUnits = unitResponse.getAsJsonArray("data") ?: JsonArray()
                 showWalkInVisitorDialog = true
             } catch (e: Exception) {
-                message = friendlyError(e, language)
+                showError(friendlyError(e, language))
             }
         }
     }
@@ -203,10 +241,15 @@ internal fun FeatureScreen(
         if (status == "UNREAD" && id.isNotBlank() && source in setOf("user", "parcel")) {
             scope.launch {
                 try {
-                    api.post("notifications/$source/$id/read/")
-                    reload()
+                    val result = api.post("notifications/$source/$id/read/")
+                    if (isSuccess(result)) {
+                        showSuccess(if (language == "zh") "通知已标为已读。" else "Notification marked as read.")
+                        reload()
+                    } else {
+                        showError(responseMessage(result))
+                    }
                 } catch (error: Exception) {
-                    message = friendlyError(error, language)
+                    showError(friendlyError(error, language))
                 }
             }
         }
@@ -214,43 +257,47 @@ internal fun FeatureScreen(
 
     suspend fun submit(path: String, payload: JsonObject, onDone: (JsonObject) -> Unit = {}): Boolean {
         busy = true
-        message = ""
+        clearOperationFeedback()
         val parcelWorkflow = path.contains("parcels/") || path == "parcel-shares" || path.startsWith("parcel-shares/")
         fun localized(value: String): String =
             if (parcelWorkflow) localizeParcelOtpMessage(value, language) else value
         return try {
             val res = api.post(path, payload)
+            val resultMessage = localized(responseMessage(res))
             if (isSuccess(res)) {
-                message = localized(responseMessage(res))
+                showSuccess(resultMessage)
                 onDone(res.get("data")?.takeIf { it.isJsonObject }?.asJsonObject ?: JsonObject())
                 reload()
                 true
             } else {
-                message = localized(responseMessage(res))
+                showError(resultMessage)
                 false
             }
         } catch (e: Exception) {
-            message = localized(friendlyError(e, language))
+            showError(localized(friendlyError(e, language)))
             if (e is SessionExpiredException) onLogout()
             false
         } finally {
             busy = false
         }
     }
+
     suspend fun submitPatch(path: String, payload: JsonObject): Boolean {
         busy = true
-        message = ""
+        clearOperationFeedback()
         return try {
             val res = api.patch(path, payload)
-            message = responseMessage(res)
+            val resultMessage = responseMessage(res)
             if (isSuccess(res)) {
+                showSuccess(resultMessage)
                 reload()
                 true
             } else {
+                showError(resultMessage)
                 false
             }
         } catch (e: Exception) {
-            message = friendlyError(e, language)
+            showError(friendlyError(e, language))
             if (e is SessionExpiredException) onLogout()
             false
         } finally {
@@ -262,11 +309,11 @@ internal fun FeatureScreen(
 
     LaunchedEffect(route, refreshKey) {
         loading = true
-        message = ""
+        clearInlineMessage()
         response = try {
             api.get(endpoint)
         } catch (e: Exception) {
-            message = friendlyError(e, language)
+            showError(friendlyError(e, language))
             if (e is SessionExpiredException) onLogout()
             null
         }
@@ -287,7 +334,7 @@ internal fun FeatureScreen(
                 parcelTab = if (matching.get("is_owner")?.asBoolean == true) "my" else "shared"
             }
         } else {
-            message = "This record is no longer available. / 这条记录已不存在或你目前无权查看。"
+            showError("This record is no longer available. / 这条记录已不存在或你目前无权查看。")
         }
         onTargetEntityHandled()
     }
@@ -305,13 +352,13 @@ internal fun FeatureScreen(
     }
 
     LaunchedEffect(actionMode, actionItem) {
-        message = ""
+        clearInlineMessage()
         if (actionMode == "verify_collection" && actionItem != null) {
             try {
                 availableCollectors = api.parcelCollectors(actionItem!!.get("id").asString)
             } catch (e: Exception) {
                 availableCollectors = JsonArray()
-                message = friendlyError(e, language)
+                showError(friendlyError(e, language))
             }
         } else if (actionMode == "share_parcel") {
             try {
@@ -319,14 +366,14 @@ internal fun FeatureScreen(
                 availableHouseholdMembers = householdResponse.getAsJsonObject("data")?.getAsJsonArray("members") ?: JsonArray()
             } catch (e: Exception) {
                 availableHouseholdMembers = JsonArray()
-                message = friendlyError(e, language)
+                showError(friendlyError(e, language))
             }
         } else if (actionMode == "assign_parcel_owner" && actionItem != null) {
             try {
                 availableParcelResidents = api.unitResidents(actionItem!!.get("residential_units_id")?.asString.orEmpty())
             } catch (e: Exception) {
                 availableParcelResidents = JsonArray()
-                message = friendlyError(e, language)
+                showError(friendlyError(e, language))
             }
         } else if (actionMode == "manage_parcel_shares" && actionItem != null) {
             try {
@@ -334,7 +381,7 @@ internal fun FeatureScreen(
                 availableParcelShares = shareResponse.getAsJsonArray("data") ?: JsonArray()
             } catch (e: Exception) {
                 availableParcelShares = JsonArray()
-                message = friendlyError(e, language)
+                showError(friendlyError(e, language))
             }
         }
     }
@@ -355,9 +402,14 @@ internal fun FeatureScreen(
     }
 
     Column(modifier.background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 14.dp)) {
+        if (successMessage.isNotBlank()) {
+            PremiumMessageStrip(successMessage, isSuccess = true)
+            Spacer(Modifier.height(8.dp))
+        }
         when (route) {
             "dashboard" -> DashboardScreen(
                 response, role, displayName, loading, message,
+                messageIsError = messageIsError,
                 onRetry = { reload() },
                 onNavigate = { target ->
                     when (target) {
@@ -373,14 +425,14 @@ internal fun FeatureScreen(
                                             .forEach { add(it.deepCopy()) }
                                     }
                                     when (pendingCollectionParcels.size()) {
-                                        0 -> message = "No parcels are currently awaiting collection."
+                                        0 -> showInfo("No parcels are currently awaiting collection.")
                                         1 -> {
                                             actionItem = pendingCollectionParcels[0].asJsonObject
                                             actionMode = "verify_collection"
                                         }
                                         else -> showCollectionPicker = true
                                     }
-                                } catch (e: Exception) { message = friendlyError(e, language) }
+                                } catch (e: Exception) { showError(friendlyError(e, language)) }
                             }
                         }
                         "action_create_visitor_pass" -> openVisitorPassForm()
@@ -388,7 +440,15 @@ internal fun FeatureScreen(
                     }
                 },
             )
-            "qrvalidate" -> PremiumQrValidationScreen(api, message = message, onMessage = { message = it }, onRefresh = { reload() })
+            "qrvalidate" -> PremiumQrValidationScreen(
+                api = api,
+                message = message,
+                messageIsError = messageIsError,
+                onMessage = { showInfo(it) },
+                onError = { showError(it) },
+                onSuccess = { showSuccess(it) },
+                onRefresh = { reload() },
+            )
             "profile" -> ProfileContent(
                 response, loading, message,
                 onEditProfile = { actionMode = "edit_profile"; actionItem = JsonObject() },
@@ -429,7 +489,7 @@ internal fun FeatureScreen(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                if (message.isNotBlank()) PremiumMessageStrip(message)
+                if (message.isNotBlank()) PremiumMessageStrip(message, isError = messageIsError)
                 when {
                     loading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = CvpmsTokens.Teal) }
                     response == null -> PremiumEmptyState("Unable to load records", message.ifBlank { "Check your Supabase connection and try again." }, onRetry = { reload() })
@@ -610,7 +670,7 @@ internal fun FeatureScreen(
                                                             ?.takeUnless { it.isJsonNull }
                                                             ?.asString.orEmpty()
                                                     } catch (error: Exception) {
-                                                        message = friendlyError(error, language)
+                                                        showError(friendlyError(error, language))
                                                         ""
                                                     }
                                                     onKeyLoaded(keyValue)
@@ -650,12 +710,12 @@ internal fun FeatureScreen(
             units = visitorUnits,
             busy = busy,
             errorMessage = message,
-            onDismiss = { showWalkInVisitorDialog = false; message = "" },
+            onDismiss = { showWalkInVisitorDialog = false; clearInlineMessage() },
             onSubmit = { payload ->
                 scope.launch {
                     if (submit("visitors/", payload)) {
                         showWalkInVisitorDialog = false
-                        message = ""
+                        clearInlineMessage()
                     }
                 }
             },
@@ -668,12 +728,12 @@ internal fun FeatureScreen(
             busy = busy,
             loadResidents = { unitId -> api.unitResidents(unitId) },
             errorMessage = message,
-            onDismiss = { showParcelDialog = false; message = "" },
+            onDismiss = { showParcelDialog = false; clearInlineMessage() },
             onSubmit = { payload ->
                 scope.launch {
                     if (submit("parcels/", payload)) {
                         showParcelDialog = false
-                        message = ""
+                        clearInlineMessage()
                     }
                 }
             },
@@ -684,7 +744,7 @@ internal fun FeatureScreen(
         VisitorPassFormDialog(
             busy = busy,
             errorMessage = message,
-            onDismiss = { showForm = false; message = "" },
+            onDismiss = { showForm = false; clearInlineMessage() },
             onSubmit = { payload ->
                 scope.launch {
                     val submitted = submit(formEndpoint, payload) { data ->
@@ -692,12 +752,12 @@ internal fun FeatureScreen(
                         qrVisitorName = data.get("visitor_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                         qrExpiresAt = formatVisitorDateTime(data.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty())
                     }
-                    if (submitted) { showForm = false; message = "" }
+                    if (submitted) { showForm = false; clearInlineMessage() }
                 }
             },
         )
     } else if (showForm) {
-        CvpmsFormDialog(title = formTitle, fields = formSpec, busy = busy, errorMessage = message, onDismiss = { showForm = false; message = "" }, onSubmit = { payload ->
+        CvpmsFormDialog(title = formTitle, fields = formSpec, busy = busy, errorMessage = message, onDismiss = { showForm = false; clearInlineMessage() }, onSubmit = { payload ->
             scope.launch {
                 val submitted = submit(formEndpoint, payload) { data ->
                     if (formEndpoint == "units/" && data.has("unit_access_key")) {
@@ -713,7 +773,7 @@ internal fun FeatureScreen(
                 }
                 if (submitted) {
                     showForm = false
-                    message = ""
+                    clearInlineMessage()
                 }
             }
         })
@@ -731,7 +791,7 @@ internal fun FeatureScreen(
                 scope.launch {
                     val authUserId = actionItem?.get("auth_user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     if (authUserId.isBlank()) {
-                        message = accountIdMissingMessage
+                        showError(accountIdMissingMessage)
                     } else if (submit("admin/accounts/$authUserId/approval/", jsonObject("action" to "approve_guard"))) {
                         actionItem = null
                         actionMode = ""
@@ -749,7 +809,7 @@ internal fun FeatureScreen(
                     val residentId = actionItem?.get("auth_user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     val unitId = actionItem?.get("residential_units_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     if (residentId.isBlank() || unitId.isBlank()) {
-                        message = residentUnitMissingMessage
+                        showError(residentUnitMissingMessage)
                     } else {
                         val completed = submit("residents/$residentId/remove-from-unit/", jsonObject("residential_units_id" to unitId)) { data ->
                             val newKey = data.get("unit_access_key")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
@@ -759,7 +819,7 @@ internal fun FeatureScreen(
                                 secretDescription = "Old key invalid. Save the new key and share it only with remaining Unit Residents. Parcels returned to staff: $unassigned."
                                 secretValue = newKey
                             } else {
-                                message = "Resident removed. The Unit is inactive, so its existing key was revoked; no new key was generated."
+                                appendSuccess("Resident removed. The Unit is inactive, so its existing key was revoked; no new key was generated.")
                             }
                         }
                         if (completed) {
@@ -782,7 +842,7 @@ internal fun FeatureScreen(
                 scope.launch {
                     val residentId = actionItem?.get("auth_user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     if (residentId.isBlank()) {
-                        message = accountIdMissingMessage
+                        showError(accountIdMissingMessage)
                     } else if (submit("admin/accounts/$residentId/status/", jsonObject("action" to "deactivate", "role" to "RESIDENT"))) {
                         actionItem = null
                         actionMode = ""
@@ -802,7 +862,7 @@ internal fun FeatureScreen(
                 scope.launch {
                     val residentId = actionItem?.get("auth_user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     if (residentId.isBlank()) {
-                        message = accountIdMissingMessage
+                        showError(accountIdMissingMessage)
                     } else if (submit("admin/accounts/$residentId/status/", jsonObject("action" to "activate", "role" to "RESIDENT"))) {
                         actionItem = null
                         actionMode = ""
@@ -820,7 +880,7 @@ internal fun FeatureScreen(
                     val authUserId = actionItem?.get("auth_user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     val accountRole = actionItem?.get("role")?.takeUnless { it.isJsonNull }?.asString ?: "RESIDENT"
                     if (authUserId.isBlank()) {
-                        message = accountIdMissingMessage
+                        showError(accountIdMissingMessage)
                     } else if (submit("admin/accounts/$authUserId/status/", jsonObject("action" to "deactivate", "role" to accountRole))) {
                         actionItem = null
                         actionMode = ""
@@ -838,7 +898,7 @@ internal fun FeatureScreen(
                     val authUserId = actionItem?.get("auth_user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     val accountRole = actionItem?.get("role")?.takeUnless { it.isJsonNull }?.asString ?: "RESIDENT"
                     if (authUserId.isBlank()) {
-                        message = accountIdMissingMessage
+                        showError(accountIdMissingMessage)
                     } else if (submit("admin/accounts/$authUserId/status/", jsonObject("action" to "activate", "role" to accountRole))) {
                         actionItem = null
                         actionMode = ""
@@ -872,7 +932,7 @@ internal fun FeatureScreen(
                     scope.launch {
                         val unitId = actionItem?.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                         if (unitId.isBlank()) {
-                            message = unitIdMissingMessage
+                            showError(unitIdMissingMessage)
                         } else {
                             val completed = submitPatch("units/$unitId/", JsonObject().apply {
                                 addProperty("status", targetStatus)
@@ -921,7 +981,7 @@ internal fun FeatureScreen(
                     val passId = actionItem?.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     val visitorName = actionItem?.get("visitor_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     if (passId.isBlank()) {
-                        message = visitorPassIdMissingMessage
+                        showError(visitorPassIdMissingMessage)
                     } else {
                         var regeneratedPayload = ""
                         val completed = submit("visitor-pre-approvals/$passId/regenerate/", JsonObject()) { data ->
@@ -936,7 +996,7 @@ internal fun FeatureScreen(
                             actionItem = null
                             actionMode = ""
                         } else if (completed) {
-                            message = visitorPassQrPayloadMissingMessage
+                            showError(visitorPassQrPayloadMissingMessage)
                         }
                     }
                 }
@@ -964,7 +1024,7 @@ internal fun FeatureScreen(
                 onRevoke = { shareId ->
                     scope.launch {
                         if (submit("parcel-shares/$shareId/revoke/", JsonObject())) {
-                            message = ""
+                            clearInlineMessage()
                             val currentParcelId = actionItem?.get("id")?.asString.orEmpty()
                             if (currentParcelId.isNotBlank()) {
                                 try {
@@ -972,10 +1032,10 @@ internal fun FeatureScreen(
                                     if (isSuccess(shareResponse)) {
                                         availableParcelShares = shareResponse.getAsJsonArray("data") ?: JsonArray()
                                     } else {
-                                        message = responseMessage(shareResponse)
+                                        showError(responseMessage(shareResponse))
                                     }
                                 } catch (error: Exception) {
-                                    message = friendlyError(error, language)
+                                    showError(friendlyError(error, language))
                                 }
                             }
                         }
@@ -1016,7 +1076,7 @@ internal fun FeatureScreen(
                         actionItem = null
                         actionMode = ""
                     } else if (completed) {
-                        message = parcelOtpMissingMessage
+                        showError(parcelOtpMissingMessage)
                     }
                 }
             }
@@ -1041,7 +1101,7 @@ internal fun FeatureScreen(
                         actionItem = null
                         actionMode = ""
                     } else if (completed) {
-                        message = unitAccessKeyMissingMessage
+                        showError(unitAccessKeyMissingMessage)
                     }
                 }
             }
@@ -1186,12 +1246,21 @@ internal fun FeatureScreen(
                                         var expiry = pass?.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                                         if (token.isBlank() && pass?.get("can_regenerate_qr")?.asBoolean == true) {
                                             val refreshed = api.post("visitor-pre-approvals/$relatedEntityId/regenerate/")
-                                            val data = refreshed.get("data")?.takeIf { it.isJsonObject }?.asJsonObject
-                                            token = data?.get("pass_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-                                            if (expiry.isBlank()) expiry = data?.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                            if (isSuccess(refreshed)) {
+                                                val data = refreshed.get("data")?.takeIf { it.isJsonObject }?.asJsonObject
+                                                token = data?.get("pass_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                                if (expiry.isBlank()) expiry = data?.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                                if (token.isNotBlank()) {
+                                                    showSuccess(responseMessage(refreshed))
+                                                } else {
+                                                    showError(qrUnavailableMessage)
+                                                }
+                                            } else {
+                                                showError(responseMessage(refreshed))
+                                            }
                                         }
                                         if (token.isBlank()) {
-                                            message = qrUnavailableMessage
+                                            showError(qrUnavailableMessage)
                                         } else {
                                             qrPayload = token
                                             qrVisitorName = visitorName
@@ -1199,7 +1268,7 @@ internal fun FeatureScreen(
                                             selectedNotification = null
                                         }
                                     } catch (error: Exception) {
-                                        message = friendlyError(error, language)
+                                        showError(friendlyError(error, language))
                                     } finally {
                                         notificationQrLoading = false
                                     }
