@@ -79,8 +79,12 @@ private fun CvpmsRoot(
         }
     }
 
+    fun notificationsPermissionGranted(): Boolean =
+        Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
     fun syncCurrentAccountNotifications() {
-        if (authUserId.isBlank()) return
+        if (authUserId.isBlank() || !notificationsPermissionGranted()) return
         scope.launch {
             runCatching {
                 syncNotificationsOnAppOpen(context.applicationContext, api, authUserId)
@@ -90,10 +94,13 @@ private fun CvpmsRoot(
 
     LaunchedEffect(authUserId) {
         if (authUserId.isBlank()) return@LaunchedEffect
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (!notificationsPermissionGranted()) {
+            val permissionPreferences = context.getSharedPreferences("cvpms_notification_preferences", android.content.Context.MODE_PRIVATE)
+            val alreadyAsked = permissionPreferences.getBoolean("notification_permission_prompted", false)
+            if (!alreadyAsked) {
+                permissionPreferences.edit().putBoolean("notification_permission_prompted", true).apply()
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
             return@LaunchedEffect
         }
         runCatching {
