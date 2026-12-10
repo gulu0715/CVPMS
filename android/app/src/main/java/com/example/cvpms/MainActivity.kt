@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,9 +29,6 @@ import com.example.cvpms.ui.CvpmsTheme
 import com.example.cvpms.ui.navigation.CvpmsNativeShell
 import com.google.gson.JsonObject
 import kotlinx.coroutines.launch
-import com.google.firebase.messaging.FirebaseMessaging
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
 import retrofit2.HttpException
 import java.io.IOException
 
@@ -70,22 +68,24 @@ private fun CvpmsRoot(
     val context = LocalContext.current
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { /* Permission state is rechecked before displaying each notification. */ }
+    ) { granted ->
+        if (granted && authUserId.isNotBlank()) {
+            scope.launch {
+                runCatching {
+                    syncNotificationsOnAppOpen(context.applicationContext, api, authUserId)
+                }
+            }
+        }
+    }
 
     val authUserId = currentUser?.get("auth_user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
 
-    suspend fun seedNotificationHistory(user: JsonObject) {
-        val userId = user.get("auth_user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-        if (userId.isBlank()) return
-        runCatching {
-            val response = api.get("notifications/")
-            val rows = response.get("data")
-                ?.takeIf { it.isJsonArray }
-                ?.asJsonArray
-                ?.filter { it.isJsonObject }
-                ?.map { it.asJsonObject }
-                .orEmpty()
-            NotificationDeliveryState(context).initializeFromExisting(userId, rows)
+    fun syncCurrentAccountNotifications() {
+        if (authUserId.isBlank()) return
+        scope.launch {
+            runCatching {
+                syncNotificationsOnAppOpen(context.applicationContext, api, authUserId)
+            }
         }
     }
 
@@ -95,21 +95,31 @@ private fun CvpmsRoot(
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return@LaunchedEffect
         }
-        // Firebase configuration is optional until google-services.json is installed locally.
         runCatching {
-            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
-                if (token.isNotBlank()) scope.launch { runCatching { api.registerDeviceToken(token) } }
-            }
+            syncNotificationsOnAppOpen(context.applicationContext, api, authUserId)
         }
     }
 
-    NotificationPollingEffect(
-        context = context.applicationContext,
-        api = api,
-        userId = authUserId,
-        lifecycle = activityLifecycle,
-    )
+    DisposableEffect(authUserId, activityLifecycle) {
+        if (authUserId.isBlank()) {
+            onDispose { }
+        } else {
+            var firstResume = true
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    if (firstResume) {
+                        firstResume = false
+                    } else {
+                        syncCurrentAccountNotifications()
+                    }
+                }
+            }
+            activityLifecycle.addObserver(observer)
+            onDispose { activityLifecycle.removeObserver(observer) }
+        }
+    }
 
     LaunchedEffect(Unit) {
         val existing = store.accessToken()
@@ -118,7 +128,6 @@ private fun CvpmsRoot(
                 val response = api.get("auth/me/")
                 if (isSuccess(response)) {
                     val profile = response.getAsJsonObject("data")
-                    seedNotificationHistory(profile)
                     currentUser = profile
                 } else globalMessage = responseMessage(response)
             } catch (e: Exception) {
@@ -139,12 +148,7 @@ private fun CvpmsRoot(
             PremiumAuthScreen(
                 api = api,
                 store = store,
-                onSignedIn = { signedInUser ->
-                    scope.launch {
-                        seedNotificationHistory(signedInUser)
-                        currentUser = signedInUser
-                    }
-                },
+                onSignedIn = { signedInUser -> currentUser = signedInUser },
                 externalMessage = globalMessage,
                 onMessage = { globalMessage = it },
                 language = language,
@@ -160,11 +164,6 @@ private fun CvpmsRoot(
                 initialNotificationEntityId = initialNotificationEntityId,
                 onLogout = {
                     scope.launch {
-                        // Best effort: detach this installation from the account before sign-out.
-                        try {
-                            val token = fetchCurrentFcmToken()
-                            if (!token.isNullOrBlank()) api.unregisterDeviceToken(token)
-                        } catch (_: Exception) { }
                         try { api.post("auth/logout/", jsonObject("refresh" to (store.refreshToken() ?: ""))) } catch (_: Exception) { }
                         store.clear()
                         currentUser = null
@@ -210,16 +209,4 @@ internal fun friendlyError(error: Exception, language: String = "en"): String = 
     is CvpmsAccountNotActiveException -> accountAccessMessage(error.status, language)
     is IOException -> "Cannot reach Supabase. Check your internet connection and Supabase project status."
     else -> error.message ?: "Unexpected error."
-}
-
-private suspend fun fetchCurrentFcmToken(): String? = suspendCancellableCoroutine { continuation ->
-    try {
-        FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
-            if (continuation.isActive) {
-                continuation.resume(if (task.isSuccessful) task.result?.takeIf { it.isNotBlank() } else null)
-            }
-        }
-    } catch (_: Exception) {
-        if (continuation.isActive) continuation.resume(null)
-    }
 }

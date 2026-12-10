@@ -11,11 +11,3 @@ verify_jwt = false
 [auth.email]
 enable_signup = true
 enable_confirmations = false
-
-# Authenticated Android devices register FCM tokens in Supabase Auth app_metadata.
-[functions.cvpms-device-token]
-verify_jwt = true
-
-# Database Webhooks call this function with a dedicated shared-secret header.
-[functions.cvpms-push-notification]
-verify_jwt = false

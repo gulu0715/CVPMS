@@ -136,15 +136,13 @@ Never claim Android build, pgTAP, emulator, or physical-device acceptance from s
 - The Android workflow remains manual-only under `AGENTS.md`. A current build requires the user to run Actions → Android CI → Run workflow on `main`, or build locally with the configured Supabase publishable key.
 - No API client, Supabase Auth, PostgREST, RPC, RLS, migration, grant, hosted data, test account, OTP, email or SMS behavior was changed.
 
-## 2026-12-10 notification delivery and device-local timestamps
+## 2026-12-10 notification sync and device-local timestamps
 
-- Canonical source is GitHub `main`; notification implementation was committed in 9958e2db474592b4d9d6853ebacde6ec2eccb572, with the newest-notification deduplication follow-up in 1ac6f0b9f9a61b30477f023ba9445d024ead95b0.
-- Android now uses one shared device-time formatter for notification timestamps and visitor expected/expiry timestamps. Supabase timestamptz values, server-side sorting and expiry comparisons remain unchanged.
-- Android foreground notification delivery reads the existing notifications API while the Activity is STARTED. New notification rows are displayed with Android NotificationManager; a device-local, per-account ID ledger suppresses historical replay and duplicate delivery.
-- Visitor QR alerts now use the same notification-record delivery path rather than a separate QR-only local-notification call.
-- FCM background delivery is implemented in CvpmsFirebaseMessagingService. Device tokens are registered through the authenticated cvpms-device-token Edge Function and held in Supabase Auth app_metadata; no CVPMS PostgreSQL table, column, migration or entity was added.
-- Supabase Edge Functions cvpms-device-token and cvpms-push-notification were deployed as ACTIVE version 1. The push function requires FCM_SERVICE_ACCOUNT_JSON and CVPMS_PUSH_WEBHOOK_SECRET. Two INSERT Database Webhooks must be configured in the Supabase Dashboard for public.user_notifications and public.parcel_notifications before background FCM delivery can begin.
-- Firebase project configuration is not yet installed in Android: android/app/google-services.json is intentionally gitignored. Register both com.example.cvpms and com.example.cvpms.debug Firebase Android app IDs, then follow docs/NOTIFICATIONS_AND_FCM_SETUP.md.
-- Hosted schema inspection after this work still returned 21 public entity tables plus the one app_private entity (22 total). No new migration was applied; the existing migration list was unchanged.
-- DeviceDateTimeTest.kt adds deterministic timezone tests. Android Gradle compilation, JUnit execution, APK generation, Emulator testing and physical-device acceptance have not been run for this commit. Do not treat the source change or Edge Function deployment as proof that the Android APK or end-to-end push delivery has passed.
-- Android force-stop via Settings remains subject to Android OS restrictions; FCM does not guarantee delivery until the user manually launches the app again.
+- Android converts Supabase timestamptz values to the device timezone for display. Server timestamps, database sorting and expiry comparisons remain unchanged.
+- Notification checking is limited to one API sync after successful login/session restore and whenever the app returns to the foreground.
+- The app reads the existing notifications API, which combines the signed-in user's rows from public.user_notifications and public.parcel_notifications under the current RLS rules.
+- New unread items are posted through Android NotificationManager. A per-account device-local delivery ledger avoids repeated alerts. Existing read history is not replayed.
+- No periodic polling, background worker, Firebase SDK, FCM device token, push Edge Function, Database Webhook or database schema change is needed for this behavior.
+- The previously deployed Supabase functions cvpms-device-token and cvpms-push-notification remain ACTIVE v1 but are no longer called by Android. They have no FCM secrets or notification-table webhooks configured from this work. Remove them from the Supabase Dashboard if you want to clean up the unused hosted functions; the connected management tools do not expose a function-delete action.
+- The repository no longer includes the experimental FCM function source or Firebase build configuration. The 22 application entities and existing table columns remain unchanged; no new migration was applied.
+- DeviceDateTimeTest.kt contains deterministic timezone tests. Android Gradle compilation, JUnit execution, APK generation, Emulator testing and physical-device acceptance have not yet been run for this simplified implementation.

@@ -31,6 +31,3 @@ Thumbs.db
 
 # Local before/after snapshots from Supabase CLI migration-history reconciliation
 .cvpms-migration-backups/
-
-# Firebase app-specific configuration must not be committed.
-android/app/google-services.json

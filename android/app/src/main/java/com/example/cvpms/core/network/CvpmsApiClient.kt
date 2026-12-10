@@ -805,24 +805,6 @@ class CvpmsApiClient(private val sessions: SecureSessionStore) {
     }
 
 
-    suspend fun registerDeviceToken(token: String) {
-        updateDeviceToken("register", token)
-    }
-
-    suspend fun unregisterDeviceToken(token: String) {
-        updateDeviceToken("unregister", token)
-    }
-
-    private suspend fun updateDeviceToken(action: String, token: String) {
-        require(token.isNotBlank()) { "The Firebase device token is missing." }
-        val payload = JsonObject().apply {
-            addProperty("action", action)
-            addProperty("token", token)
-        }
-        val response = authenticated { auth -> api.updateFcmDeviceToken(apiKey, auth, payload) }
-        body(response)
-    }
-
     suspend fun get(path: String, query: Map<String, String> = emptyMap()): JsonObject {
         ensureConfigured()
         return when (path.trim('/')) {
