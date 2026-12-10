@@ -2,7 +2,6 @@
 
 **Status:** User-confirmed product baseline.  
 **Canonical implementation branch:** `main`  
-**Draft integration PR:** https://github.com/gulu0715/CVPMS/pull/3
 
 This is the controlling product specification. It records what the product must do; it does not claim every item has passed CI, database validation, or physical-device acceptance.
 
