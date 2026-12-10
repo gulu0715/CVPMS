@@ -1,10 +1,10 @@
 # CVPMS Architecture
 
 ## Canonical implementation
-- Native Android: Kotlin + Jetpack Compose (\`android/\`).
-- Backend: Supabase Auth, PostgreSQL, PostgREST, security-checked RPCs and \`resident-registration\` Edge Function.
+- Native Android: Kotlin + Jetpack Compose (`android/`).
+- Backend: Supabase Auth, PostgreSQL, PostgREST, security-checked RPCs and `resident-registration` Edge Function.
 - Android uses a Supabase publishable key only; service-role credentials remain server-side.
-- All development happens on the \`main\` branch.
+- All development happens on the `main` branch.
 
 ## Six official modules
 1. User Account Management
