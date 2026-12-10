@@ -44,10 +44,12 @@ jobs:
         run: |
           set -euo pipefail
           apk="android/app/build/outputs/apk/debug/app-debug.apk"
+          apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           test -s "$apk"
+          test -x "$apksigner"
           mkdir -p artifacts
           cp "$apk" artifacts/CVPMS-debug.apk
-          apksigner verify --verbose artifacts/CVPMS-debug.apk
+          "$apksigner" verify --verbose artifacts/CVPMS-debug.apk
           sha256sum artifacts/CVPMS-debug.apk > artifacts/SHA256SUMS.txt
           ls -lh artifacts/
 
