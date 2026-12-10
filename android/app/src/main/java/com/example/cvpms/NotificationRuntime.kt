@@ -73,11 +73,8 @@ internal class NotificationDeliveryState(context: Context) {
     }
 }
 
-private fun notificationKey(row: JsonObject): String {
-    val id = row.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-    val source = row.get("source")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-    return if (id.isBlank()) "" else "$source:$id"
-}
+private fun notificationKey(row: JsonObject): String =
+    row.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
 
 internal object CvpmsNotificationCenter {
     fun ensureChannel(context: Context) {
