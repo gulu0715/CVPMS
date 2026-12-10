@@ -29,28 +29,28 @@ CVPMS 是 Kotlin + Jetpack Compose 原生 Android 应用，使用 Supabase Auth�
 
 ## 相关文档
 
-- \`docs/CONFIRMED_CHANGE_SPEC_2026-11-16.md\`：产品需求规格。
-- \`docs/ARCHITECTURE.md\`：整体架构。
-- \`docs/ACCEPTANCE_TESTS.md\`：Admin、Guard、Resident 验收流程。
-- \`docs/RPC_REFERENCE.md\`：后端接口说明。
-- \`docs/DATABASE_ERD.md\`：数据库模型。
-- \`docs/NOTIFICATIONS_AND_DEVICE_SYNC.md\`：通知同步与设备本地时区说明。
-- \`supabase/README.md\`：从零搭建 Supabase 数据库的完整指南。
+- `docs/CONFIRMED_CHANGE_SPEC_2026-11-16.md`：产品需求规格。
+- `docs/ARCHITECTURE.md`：整体架构。
+- `docs/ACCEPTANCE_TESTS.md`：Admin、Guard、Resident 验收流程。
+- `docs/RPC_REFERENCE.md`：后端接口说明。
+- `docs/DATABASE_ERD.md`：数据库模型。
+- `docs/NOTIFICATIONS_AND_DEVICE_SYNC.md`：通知同步与设备本地时区说明。
+- `supabase/README.md`：从零搭建 Supabase 数据库的完整指南。
 
 ## 编译
 
-需要 JDK 17、Android SDK Platform 35 和本机 Supabase publishable key。在 \`android/local.properties\` 中设置：
+需要 JDK 17、Android SDK Platform 35 和本机 Supabase publishable key。在 `android/local.properties` 中设置：
 
-\`\`\`properties
+```properties
 supabase.url=https://kungburtizbyaxiifkck.supabase.co
 supabase.publishableKey=sb_publishable_REPLACE_WITH_YOUR_PROJECT_KEY
-\`\`\`
+```
 
 仅使用 publishable key。绝不能把 service-role / secret key、数据库密码或 OTP 明文放进 Android、资源文件或 Git。
 
-\`\`\`bash
+```bash
 cd android
 ./gradlew clean testDebugUnitTest assembleDebug
-\`\`\`
+```
 
-本地 fixture 只可运行于 disposable localhost Supabase，详情见 \`docs/TEST_DATA_GUIDE.md\`。
+本地 fixture 只可运行于 disposable localhost Supabase，详情见 `docs/TEST_DATA_GUIDE.md`。
