@@ -66,6 +66,7 @@ private fun CvpmsRoot(
     var language by remember { mutableStateOf(store.language()) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val authUserId = currentUser?.get("auth_user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -77,8 +78,6 @@ private fun CvpmsRoot(
             }
         }
     }
-
-    val authUserId = currentUser?.get("auth_user_id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
 
     fun syncCurrentAccountNotifications() {
         if (authUserId.isBlank()) return
