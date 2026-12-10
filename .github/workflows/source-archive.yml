@@ -17,7 +17,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          archive="CVPMS-source-\${GITHUB_SHA}.zip"
+          archive="CVPMS-source-${GITHUB_SHA}.zip"
           zip -r "$archive" \
             README.md README_CN.md .gitignore .github android supabase scripts \
             docs/ACCEPTANCE_TESTS.md \
@@ -46,9 +46,9 @@ jobs:
       - name: Upload source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: CVPMS-source-main-\${{ github.run_number }}
+          name: CVPMS-source-main-${{ github.run_number }}
           path: |
-            CVPMS-source-\${{ github.sha }}.zip
-            CVPMS-source-\${{ github.sha }}.zip.sha256
+            CVPMS-source-${{ github.sha }}.zip
+            CVPMS-source-${{ github.sha }}.zip.sha256
           if-no-files-found: error
           retention-days: 30
