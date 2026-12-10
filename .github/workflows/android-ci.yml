@@ -3,14 +3,13 @@ name: Android CI
 on:
   workflow_dispatch:
 
-# Android PR builds only need repository read access. Artifact upload uses
-# the Actions runtime token and does not require contents:write.
+# The manually dispatched workflow needs read-only repository access.
 permissions:
   contents: read
 
-# A new commit on the same PR supersedes the previous build.
+# A newer run for the same branch supersedes the older run.
 concurrency:
-  group: cvpms-android-ci-${{ github.event.pull_request.number || github.ref }}
+  group: cvpms-android-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

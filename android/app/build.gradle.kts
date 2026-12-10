@@ -61,7 +61,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // 👈 终极兼容：使用完全限定的强类型全路径调用，100% 解决符号无法解析的问题
     tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
         compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }

@@ -17,8 +17,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          archive="CVPMS-source-${GITHUB_SHA}.zip"
-          zip -r "$archive" README.md README_CN.md SECURITY_NOTE_CN.txt .gitignore .github android docs supabase \
+          archive="CVPMS-source-\${GITHUB_SHA}.zip"
+          zip -r "$archive" \
+            README.md README_CN.md .gitignore .github android supabase scripts \
+            docs/ACCEPTANCE_TESTS.md \
+            docs/ANDROID_SUPABASE_INTEGRATION.md \
+            docs/ANDROID_UI_COPY_AND_EMPTY_VALUE_RULES.md \
+            docs/ARCHITECTURE.md \
+            docs/CONFIRMED_CHANGE_SPEC_2026-11-16.md \
+            docs/DATABASE_AND_MODULES.md \
+            docs/DATABASE_ERD.md \
+            docs/NOTIFICATIONS_AND_DEVICE_SYNC.md \
+            docs/RECORD_DETAILS_UI.md \
+            docs/RPC_REFERENCE.md \
+            docs/TEST_DATA_GUIDE.md \
             -x 'android/.gradle/*' \
                'android/**/.gradle/*' \
                'android/**/build/*' \
@@ -26,16 +38,17 @@ jobs:
                'android/**/local.properties' \
                'supabase/.temp/*' \
                'supabase/.branches/*' \
-               '*.jks' '*.keystore' '*.p12' '*.env' '*.env.*'
+               '*.jks' '*.keystore' '*.p12' '*.env' '*.env.*' \
+               '*.log' '.DS_Store' 'Thumbs.db'
           unzip -t "$archive"
           sha256sum "$archive" > "$archive.sha256"
 
       - name: Upload source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: CVPMS-source-main-${{ github.run_number }}
+          name: CVPMS-source-main-\${{ github.run_number }}
           path: |
-            CVPMS-source-${{ github.sha }}.zip
-            CVPMS-source-${{ github.sha }}.zip.sha256
+            CVPMS-source-\${{ github.sha }}.zip
+            CVPMS-source-\${{ github.sha }}.zip.sha256
           if-no-files-found: error
           retention-days: 30

@@ -28,7 +28,7 @@ Use these current role workflows. Do not add the retired household-invitation fl
 ## Guard workflows
 - Visitor: valid QR one-time check-in, repeated/expired/rejected QR denial, walk-in registration and check-out.
 - Parcel: register for a selected Owner or leave unassigned; Owner-only notification; Guard cannot see OTP plaintext; Owner/Delegate generates personal OTP; Guard selects actual collector and verifies.
-- Verify wrong/expired/used/revoked/locked OTP outcomes and separate \`collected_by\` / \`verified_by\`.
+- Verify wrong/expired/used/revoked/locked OTP outcomes and separate `collected_by` / `verified_by`.
 
 ## Non-functional
 - English/Chinese labels are consistent; no duplicate navigation entries.
