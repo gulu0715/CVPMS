@@ -46,11 +46,12 @@ internal class NotificationDeliveryState(context: Context) {
             if (isInitialized(userId)) return
             val key = seenKey(userId)
             val ids = readIds(key)
-            rows.forEach { row ->
+            // The API returns newest-first. Store oldest-first so trimming from
+            // the front keeps the latest IDs and never replays historical alerts.
+            rows.asReversed().take(MAX_SEEN_IDS).forEach { row ->
                 val id = row.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                 if (id.isNotBlank()) ids.put(id)
             }
-            while (ids.length() > MAX_SEEN_IDS) ids.remove(0)
             preferences.edit()
                 .putString(key, ids.toString())
                 .putBoolean(initializedKey(userId), true)
