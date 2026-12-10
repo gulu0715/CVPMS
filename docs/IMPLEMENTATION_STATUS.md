@@ -138,7 +138,7 @@ Never claim Android build, pgTAP, emulator, or physical-device acceptance from s
 
 ## 2026-12-10 notification delivery and device-local timestamps
 
-- Canonical source update is commit 9958e2db474592b4d9d6853ebacde6ec2eccb572 on main.
+- Canonical source is GitHub `main`; notification implementation was committed in 9958e2db474592b4d9d6853ebacde6ec2eccb572, with the newest-notification deduplication follow-up in 1ac6f0b9f9a61b30477f023ba9445d024ead95b0.
 - Android now uses one shared device-time formatter for notification timestamps and visitor expected/expiry timestamps. Supabase timestamptz values, server-side sorting and expiry comparisons remain unchanged.
 - Android foreground notification delivery reads the existing notifications API while the Activity is STARTED. New notification rows are displayed with Android NotificationManager; a device-local, per-account ID ledger suppresses historical replay and duplicate delivery.
 - Visitor QR alerts now use the same notification-record delivery path rather than a separate QR-only local-notification call.
