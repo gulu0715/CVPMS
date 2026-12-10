@@ -239,10 +239,12 @@ internal fun FeatureScreen(
         val id = item.get("id")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
         val source = item.get("source")?.takeUnless { it.isJsonNull }?.asString.orEmpty().lowercase()
         if (status == "UNREAD" && id.isNotBlank() && source in setOf("user", "parcel")) {
+            clearOperationFeedback()
             scope.launch {
                 try {
                     val result = api.post("notifications/$source/$id/read/")
                     if (isSuccess(result)) {
+                        selectedNotification = selectedNotification?.deepCopy()?.apply { addProperty("status", "READ") }
                         showSuccess(if (language == "zh") "通知已标为已读。" else "Notification marked as read.")
                         reload()
                     } else {
@@ -445,7 +447,7 @@ internal fun FeatureScreen(
                 message = message,
                 messageIsError = messageIsError,
                 onMessage = { showInfo(it) },
-                onError = { showError(it) },
+                onError = { clearOperationFeedback(); showError(it) },
                 onSuccess = { showSuccess(it) },
                 onRefresh = { reload() },
             )
@@ -1244,7 +1246,9 @@ internal fun FeatureScreen(
                                         var token = pass?.get("qr_payload")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                                         val visitorName = pass?.get("visitor_name")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                                         var expiry = pass?.get("expires_at")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                                        var regenerationError = ""
                                         if (token.isBlank() && pass?.get("can_regenerate_qr")?.asBoolean == true) {
+                                            clearOperationFeedback()
                                             val refreshed = api.post("visitor-pre-approvals/$relatedEntityId/regenerate/")
                                             if (isSuccess(refreshed)) {
                                                 val data = refreshed.get("data")?.takeIf { it.isJsonObject }?.asJsonObject
@@ -1253,14 +1257,14 @@ internal fun FeatureScreen(
                                                 if (token.isNotBlank()) {
                                                     showSuccess(responseMessage(refreshed))
                                                 } else {
-                                                    showError(qrUnavailableMessage)
+                                                    regenerationError = qrUnavailableMessage
                                                 }
                                             } else {
-                                                showError(responseMessage(refreshed))
+                                                regenerationError = responseMessage(refreshed).ifBlank { qrUnavailableMessage }
                                             }
                                         }
                                         if (token.isBlank()) {
-                                            showError(qrUnavailableMessage)
+                                            showError(regenerationError.ifBlank { qrUnavailableMessage })
                                         } else {
                                             qrPayload = token
                                             qrVisitorName = visitorName
